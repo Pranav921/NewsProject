@@ -79,5 +79,5 @@ truncate it.
 
 ## Out of scope
 
-- Frequency semantics, the article window and the email size cap (ticket 04).
-- Batching, concurrency and `maxDuration` (ticket 06).
+- Frequency semantics, the article window and the email size cap (ticket 09).
+- Batching, concurrency and `maxDuration` (ticket 11).
