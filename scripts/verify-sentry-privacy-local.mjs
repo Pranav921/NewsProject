@@ -44,6 +44,8 @@ Sentry.captureMessage(`Question was ${SENTINEL}`, "error");
 Sentry.captureEvent({ message: SENTINEL, extra: { prompt: SENTINEL }, request: { data: SENTINEL }, tags: { model: SENTINEL } });
 Sentry.startSpan({ name: "POST /api/ai/ask", op: "http.server", attributes: { "http.request.body": SENTINEL, question: SENTINEL } }, () => {
   Sentry.startSpan({ name: `anthropic.messages ${SENTINEL}`, attributes: { prompt: SENTINEL } }, () => {});
+  // Newer SDKs can send gen_ai spans as separate `span` items, outside the transaction.
+  Sentry.startSpan({ name: `chat ${SENTINEL}`, op: "gen_ai.chat", attributes: { "gen_ai.input.messages": SENTINEL } }, () => {});
 });
 Sentry.logger?.info?.(`log line ${SENTINEL}`);
 await Sentry.flush(3000);
@@ -53,7 +55,7 @@ const items = envelopes.flatMap(([, list]) => list.map(([header]) => header.type
 console.log(`Captured ${envelopes.length} envelopes; item types: ${[...new Set(items)].join(", ")}`);
 assert.ok(items.filter((type) => type === "event").length >= 3, "error events were captured (test is not vacuous)");
 assert.ok(items.includes("transaction"), "a transaction was captured (test is not vacuous)");
-for (const forbidden of ["attachment", "log", "replay_event", "replay_recording", "session", "sessions"]) assert.ok(!items.includes(forbidden), `${forbidden} item was sent`);
+for (const forbidden of ["attachment", "log", "replay_event", "replay_recording", "session", "sessions", "span"]) assert.ok(!items.includes(forbidden), `${forbidden} item was sent`);
 assert.ok(!serialized.includes(SENTINEL), `sentinel leaked: ${serialized.slice(Math.max(0, serialized.indexOf(SENTINEL) - 200), serialized.indexOf(SENTINEL) + 60)}`);
 assert.doesNotMatch(serialized, /203\.0\.113\.9|sb-access-token|Bearer |question\.txt/);
 console.log("PASS no question/answer/prompt/cookie/header/user/IP/attachment/log text in any outgoing envelope (headers included)");

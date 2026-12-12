@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
     // lockfiles outside the project and fail the build on Windows permissions.
     root: path.join(__dirname),
   },
+  experimental: {
+    // Next 16.4+ adds upgrade reminders to `next dev` and `next build`, with its
+    // own block in AGENTS.md. Off, as before the upgrade; see docs/readiness/UPGRADES.md.
+    agentUpgrade: false,
+  },
 };
 
 // Source maps and Sentry releases are produced only by builds running on Vercel.

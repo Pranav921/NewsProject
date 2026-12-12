@@ -2,7 +2,7 @@
 
 A deep reference for how this codebase actually works: every feature, the data that
 flows through it, and the rules each subsystem follows. Written against the code as
-it stands (Next.js 16.2.0 App Router, React 19.2.4, Supabase, Resend, Vercel).
+it stands (Next.js 16.5.1 App Router, React 19.2.4, Supabase, Resend, Vercel).
 
 For the short version, see [README.md](README.md). For contributor rules, see
 [AGENTS.md](AGENTS.md).
@@ -61,7 +61,7 @@ else intact. Never introduce a second notion of article identity.
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 16.2.0, App Router, Turbopack |
+| Framework | Next.js 16.5.1, App Router, Turbopack |
 | UI | React 19.2.4, Tailwind CSS v4 (`@import "tailwindcss"` + `@theme inline`) |
 | Language | TypeScript 5 (strict), `@/*` path alias to repo root |
 | Auth + DB | Supabase (Postgres + Auth) via `@supabase/ssr` and `@supabase/supabase-js` |
