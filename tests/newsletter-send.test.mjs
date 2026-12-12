@@ -14,8 +14,12 @@ const { webcrypto } = nodeCrypto;
 const productionEnv = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key" };
 const localEnv = { NODE_ENV: "development", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key" };
 
-function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null } = {}) {
-  const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [], timeouts = [];
+const fixtureArticle = { title: "Astronauts prepare next space station mission", link: "https://example.com/story", source: "NASA", category: "science", summary: null, publishedAt: new Date().toISOString() };
+
+// `fail` turns a matching query into a database error, `beforeQuery` stands in
+// for a concurrent writer, and `maxRows` is the server's row limit.
+function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null, articles = [fixtureArticle], history = [], maxRows = 1000, fail = null, beforeQuery = null, provider = null } = {}) {
+  const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [], timeouts = [], rendered = [], tokens = [];
   const subscriptions = ["reader@example.com", "other@example.com"].map((email, index) => ({
     id: index + 1, user_id: null, email, is_active: true, frequency: "daily",
     custom_frequency: null, article_mode: "all_missed", email_format: "standard",
@@ -23,47 +27,70 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     ...(migrated ? { sort_order: "category" } : {}),
   }));
   subscriptions.push({ ...subscriptions[0], id: 3, email: "paused@example.com", is_active: false });
+  const tables = { newsletter_subscriptions: subscriptions, newsletter_sent_articles: history.map(row => ({ ...row })) };
+  // In memory. Each query runs in one synchronous step, so a conditional update
+  // is atomic, and reads return copies, as a real database would.
   const supabase = { from(table) {
-    let columns = "*", payload = null, action = null;
-    const filters = [];
+    let columns = "*", payload = null, action = null, window = null;
+    const filters = [], orders = [];
     const result = () => {
+      const query = { table, action, payload, columns, filters };
+      beforeQuery?.(query, tables);
+      if (fail?.(query)) return { data: null, count: null, error: { message: "fixture database failure" } };
+      const rows = (tables[table] ??= []);
+      const matching = () => rows.filter(row => filters.every(([key, value, operator]) => operator === "gte" ? row[key] >= value : row[key] === value));
       if (action) {
         writes.push({ table, action, payload, filters });
-        return { data: { id: "send-log" }, error: null };
+        if (action === "insert") {
+          rows.push(...[payload].flat().map(row => ({ ...row })));
+          return { data: { id: "send-log" }, error: null };
+        }
+        const updated = matching();
+        updated.forEach(row => Object.assign(row, payload));
+        return { data: updated.map(row => ({ ...row })), error: null };
       }
-      reads.push({ table, columns, filters });
-      if (table === "newsletter_subscriptions") {
-        if (!migrated && columns.includes("sort_order")) return { data: null, error: { code: "42703", message: "column newsletter_subscriptions.sort_order does not exist" } };
-        return { data: subscriptions.filter(row => filters.every(([key, value]) => row[key] === value)), error: null };
-      }
-      return { data: [], error: null };
+      reads.push({ table, columns, filters, window });
+      if (table === "newsletter_subscriptions" && !migrated && columns.includes("sort_order")) return { data: null, error: { code: "42703", message: "column newsletter_subscriptions.sort_order does not exist" } };
+      const found = matching().sort((a, b) => {
+        for (const [key, ascending] of orders) {
+          if (a[key] !== b[key]) return (a[key] > b[key] ? 1 : -1) * (ascending ? 1 : -1);
+        }
+        return 0;
+      });
+      const [from, to] = window ?? [0, Infinity];
+      return { data: found.slice(from, Math.min(to + 1, from + maxRows)).map(row => ({ ...row })), count: found.length, error: null };
     };
     const builder = {
       select(value) { columns = value; return this; },
-      eq(key, value) { filters.push([key, value]); return this; },
-      in() { return this; }, order() { return this; }, limit() { return this; },
+      eq(key, value) { filters.push([key, value, "eq"]); return this; },
+      is(key, value) { filters.push([key, value, "is"]); return this; },
+      gte(key, value) { filters.push([key, value, "gte"]); return this; },
+      order(key, { ascending = true } = {}) { orders.push([key, ascending]); return this; },
+      range(from, to) { window = [from, to]; return this; },
+      in() { return this; }, limit() { return this; },
       update(value) { action = "update"; payload = value; return this; },
       insert(value) { action = "insert"; payload = value; return this; },
       upsert(value) { action = "upsert"; payload = value; return this; },
       delete() { action = "delete"; return this; },
       async single() { return result(); },
-      then(resolve, reject) { return Promise.resolve(result()).then(resolve, reject); },
+      async maybeSingle() { const { data, error } = result(); return { data: data?.[0] ?? null, error }; },
+      then(resolve, reject) { return Promise.resolve().then(result).then(resolve, reject); },
     };
     return builder;
   }, async rpc(name, payload) { writes.push({ table: name, action: "rpc", payload }); return { data: null, error: null }; } };
-  const article = { title: "Astronauts prepare next space station mission", link: "https://example.com/story", source: "NASA", category: "science", summary: null, publishedAt: new Date().toISOString() };
   const imports = {
-    "@/lib/rss": { async getAllNewsItems() { return [article]; } },
+    "@/lib/rss": { async getAllNewsItems() { return articles; } },
     "node:buffer": nodeBuffer,
     "node:crypto": nodeCrypto,
     "@/lib/newsletter-delivery-mode": deliveryMode,
     "@/lib/api-logging": { logApiError(...args) { errors.push(args); }, logApiInfo() {} },
     "@/lib/newsletter": { ...newsletter,
-      buildNewsletterUnsubscribeUrl: () => "https://example.com/unsubscribe",
-      buildNewsletterEmailHtml(...args) { sorts.push(args[5]); return "<p>Newsletter</p>"; },
+      buildNewsletterUnsubscribeUrl: value => { tokens.push(value); return "https://example.com/unsubscribe"; },
+      buildNewsletterEmailHtml(...args) { sorts.push(args[5]); rendered.push(args[0].map(item => item.link)); return "<p>Newsletter</p>"; },
       buildNewsletterEmailText: () => "Newsletter",
     },
-    "@/lib/newsletter-deduplication": { deduplicateNewsletterArticles },
+    // Generated fixture stories are near-identical, so grouping would merge them.
+    "@/lib/newsletter-deduplication": { deduplicateNewsletterArticles: articles.length > 1 ? items => items : deduplicateNewsletterArticles },
     "@/lib/personalization": { selectNewsletterArticlesForUser },
     "@/lib/supabase/admin": { createSupabaseAdminClient: () => supabase },
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
@@ -90,10 +117,11 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
       if (delivery.to[0] === hangFor) {
         return new Promise((resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
       }
+      if (provider) return provider(tables);
       return Response.json(providerStatus === 200 ? { id: "provider-id" } : { message: "Provider unavailable" }, { status: providerStatus });
     },
   });
-  return { handler: exports.GET, deliveries, writes, sorts, reads, providerRequests, errors, timeouts };
+  return { handler: exports.GET, deliveries, writes, sorts, reads, providerRequests, errors, timeouts, rendered, tokens, tables, subscriptions };
 }
 function request(query = "", authorized = true) { return new Request(`https://example.com/api/send-newsletter${query}`, { headers: authorized ? { authorization: "Bearer fixture-secret" } : {} }); }
 
@@ -130,11 +158,12 @@ test("targeted delivery preserves the normal duplicate-send and active-subscript
   assert.equal((await (await handler(request("?email=paused@example.com"))).json()).sent, 0);
 });
 test("provider failure is recorded without marking the subscription as sent", async () => {
-  const { handler, writes } = loadSender({ providerStatus: 503 });
+  const { handler, writes, subscriptions } = loadSender({ providerStatus: 503 });
   const response = await handler(request("?email=reader@example.com"));
+  assert.equal(response.status, 500);
   assert.equal((await response.json()).failed, 1);
   assert.ok(writes.some(row => row.table === "newsletter_subscriptions" && row.payload.last_status === "failed"));
-  assert.ok(!writes.some(row => row.table === "newsletter_subscriptions" && row.payload.last_sent_at));
+  assert.equal(subscriptions[0].last_sent_at, null);
 });
 
 for (const [name, env, authorization] of [
@@ -155,7 +184,7 @@ for (const [name, env, authorization] of [
 test("production defaults to live with the provider request and response unchanged", async () => {
   const { handler, providerRequests, deliveries } = loadSender();
   const response = await handler(request());
-  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, sent: 2, skipped: 0 });
+  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, partial: 0, sent: 2, skipped: 0 });
   const [{ method, headers }] = providerRequests;
   assert.equal(method, "POST");
   assert.deepEqual(Object.keys(headers), ["Authorization", "Content-Type", "Idempotency-Key", "User-Agent"]);
@@ -235,7 +264,7 @@ test("capture sends the live provider request to the loopback server and writes 
   const capture = loadSender({ env: captureEnv, providerUrl: captureUrl });
   await live.handler(request());
   const response = await capture.handler(request());
-  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, sent: 2, skipped: 0 });
+  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, partial: 0, sent: 2, skipped: 0 });
   const comparable = ({ method, headers, body }) => ({ method, body, headers: { ...headers, "Idempotency-Key": typeof headers["Idempotency-Key"] } });
   assert.deepEqual(capture.providerRequests.map(comparable), live.providerRequests.map(comparable));
   const shape = ({ table, action }) => `${table}:${action}`;
@@ -280,7 +309,9 @@ test("the delivery mode helper accepts every loopback host for capture", () => {
 
 test("a provider timeout is recorded as a failure and the next subscriber is still processed", async () => {
   const { handler, deliveries, writes, timeouts } = loadSender({ hangFor: "reader@example.com" });
-  const body = await (await handler(request())).json();
+  const response = await handler(request());
+  assert.equal(response.status, 200);
+  const body = await response.json();
   assert.deepEqual([body.failed, body.sent], [1, 1]);
   assert.deepEqual(timeouts, [15_000, 15_000]);
   assert.deepEqual(deliveries.map(delivery => delivery.to[0]), ["reader@example.com", "other@example.com"]);
@@ -291,6 +322,136 @@ test("a provider timeout is recorded as a failure and the next subscriber is sti
   assert.match(update.payload.last_error, /timeout/);
   assert.equal(update.payload.last_sent_at, undefined);
 });
+
+const reader = "?email=reader@example.com";
+const twoDaysAgo = () => new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+const skipReasons = writes => writes.filter(row => row.table === "email_send_logs" && row.payload.status === "skipped").map(row => row.payload.error);
+
+for (const [name, lastSent] of [["never sent", null], ["sent before", twoDaysAgo()]]) {
+  test(`two concurrent runs over a subscriber ${name} make one provider call`, async () => {
+    const { handler, providerRequests, writes, subscriptions } = loadSender({ lastSent });
+    const responses = await Promise.all([handler(request(reader)), handler(request(reader))]);
+    assert.deepEqual(responses.map(response => response.status), [200, 200]);
+    const bodies = await Promise.all(responses.map(response => response.json()));
+    assert.deepEqual(bodies.map(body => body.sent).sort(), [0, 1]);
+    assert.deepEqual(bodies.map(body => body.attempted).sort(), [0, 1]);
+    assert.equal(providerRequests.length, 1);
+    assert.deepEqual(skipReasons(writes), ["claimed-by-another-run"]);
+    assert.equal(providerRequests[0].headers["Idempotency-Key"], `newsletter-1-${subscriptions[0].last_sent_at}`);
+  });
+}
+
+test("a failed claim write sends nothing and is reported as a failure", async () => {
+  const { handler, deliveries, subscriptions } = loadSender({ fail: ({ action, payload }) => action === "update" && Boolean(payload.last_sent_at) });
+  const response = await handler(request(reader));
+  assert.equal(response.status, 500);
+  assert.equal((await response.json()).failed, 1);
+  assert.equal(deliveries.length, 0);
+  assert.equal(subscriptions[0].last_sent_at, null);
+});
+
+for (const [name, provider] of [
+  ["an error response", () => Response.json({ message: "Unavailable" }, { status: 503 })],
+  ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
+  ["a timeout", () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"))],
+]) {
+  test(`${name} releases the claim so a later run can deliver`, async () => {
+    const lastSent = twoDaysAgo();
+    let failing = true;
+    const { handler, deliveries, subscriptions } = loadSender({ lastSent, provider: () => failing ? provider() : Response.json({ id: "provider-id" }) });
+    assert.equal((await handler(request(reader))).status, 500);
+    assert.equal(subscriptions[0].last_sent_at, lastSent);
+    assert.equal(subscriptions[0].last_status, "failed");
+    failing = false;
+    assert.equal((await (await handler(request(reader))).json()).sent, 1);
+    assert.equal(deliveries.length, 2);
+  });
+}
+
+test("releasing a claim leaves a newer value written by someone else", async () => {
+  const newer = "2099-01-01T00:00:00.000Z";
+  const { handler, subscriptions } = loadSender({ provider(tables) {
+    tables.newsletter_subscriptions[0].last_sent_at = newer;
+    return Response.json({ message: "Unavailable" }, { status: 503 });
+  } });
+  await handler(request(reader));
+  assert.equal(subscriptions[0].last_sent_at, newer);
+});
+
+test("an accepted email with an unreadable response body counts as sent", async () => {
+  const { handler, subscriptions } = loadSender({ provider: () => new Response("not json", { status: 200 }) });
+  const response = await handler(request(reader));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).sent, 1);
+  assert.ok(subscriptions[0].last_sent_at);
+});
+
+for (const [name, fail] of [
+  ["the send log", ({ table, action }) => table === "email_send_logs" && action === "insert"],
+  ["the sent-article rows", ({ table, action }) => table === "newsletter_sent_articles" && action === "insert"],
+  ["the final status", ({ action, payload }) => action === "update" && payload.last_status === "sent"],
+]) {
+  test(`a delivered email is partial and not sent again when ${name} cannot be written`, async () => {
+    const { handler, deliveries, subscriptions } = loadSender({ fail });
+    const response = await handler(request(reader));
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), { attempted: 1, eligible_users: 1, failed: 0, partial: 1, sent: 1, skipped: 0 });
+    assert.ok(subscriptions[0].last_sent_at);
+    assert.equal((await handler(request(reader))).status, 200);
+    assert.equal(deliveries.length, 1);
+  });
+}
+
+test("a token stored first by a concurrent writer is the one in the email", async () => {
+  const { handler, deliveries, tokens, subscriptions } = loadSender({ token: null, beforeQuery({ action, payload }, tables) {
+    if (action === "update" && payload.unsubscribe_token) tables.newsletter_subscriptions[0].unsubscribe_token = "their-token";
+  } });
+  assert.equal((await (await handler(request(reader))).json()).sent, 1);
+  assert.deepEqual(tokens, ["their-token"]);
+  assert.equal(subscriptions[0].unsubscribe_token, "their-token");
+  assert.equal(deliveries.length, 1);
+});
+
+test("a new token is stored and used in the email", async () => {
+  const { handler, tokens, subscriptions } = loadSender({ token: null });
+  await handler(request(reader));
+  assert.match(subscriptions[0].unsubscribe_token, /^[0-9a-f]{32}$/);
+  assert.deepEqual(tokens, [subscriptions[0].unsubscribe_token]);
+});
+
+for (const [name, env] of [["a live run", productionEnv], ["a dry run", localEnv]]) {
+  test(`${name} skips a subscriber whose sent history cannot be read`, async () => {
+    const { handler, deliveries, writes, errors } = loadSender({ env, fail: ({ table, action }) => table === "newsletter_sent_articles" && !action });
+    const response = await handler(request(reader));
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual([body.skipped, body.attempted, deliveries.length], [1, 0, 0]);
+    assert.equal(errors.length, 1);
+    if (env === localEnv) {
+      assert.equal(body.subscribers[0].reason, "sent-history-unavailable");
+      assert.equal(writes.length, 0);
+    } else {
+      assert.deepEqual(skipReasons(writes), ["sent-history-unavailable"]);
+      assert.equal(writes.length, 1);
+    }
+  });
+}
+
+for (const [maxRows, pages] of [[1000, 3], [400, 7]]) {
+  test(`every page of sent history is excluded with a server limit of ${maxRows} rows`, async () => {
+    const link = index => `https://example.com/sent-${index}`;
+    const sent = Array.from({ length: 2500 }, (_, index) => ({ subscription_id: 1, article_link: link(index), sent_at: twoDaysAgo() }));
+    const old = { subscription_id: 1, article_link: "https://example.com/old", sent_at: new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString() };
+    const other = { subscription_id: 2, article_link: "https://example.com/other", sent_at: twoDaysAgo() };
+    const articles = [...sent, old, other].map(row => ({ ...fixtureArticle, link: row.article_link }));
+    const { handler, rendered, reads } = loadSender({ articles, history: [...sent, old, other], maxRows });
+    assert.equal((await (await handler(request(reader))).json()).sent, 1);
+    assert.deepEqual([...rendered[0]].sort(), [old.article_link, other.article_link]);
+    const lookups = reads.filter(row => row.table === "newsletter_sent_articles");
+    assert.equal(lookups.length, pages);
+    assert.ok(lookups.every(row => row.window[1] - row.window[0] === 999));
+  });
+}
 
 test("the delivery mode helper resolves defaults from the deployment environment", () => {
   const resolve = deliveryMode.resolveNewsletterDeliveryMode;

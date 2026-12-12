@@ -23,6 +23,8 @@ import { NextResponse } from "next/server";
 const NEWSLETTER_FROM = "Kicker News <latest@kicker.news>";
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
 const PROVIDER_TIMEOUT_MS = 15_000;
+const SENT_HISTORY_WINDOW_MS = 8 * 24 * 60 * 60 * 1000;
+const SENT_HISTORY_PAGE_SIZE = 1000;
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,6 +33,8 @@ type SendResultSummary = {
   attempted: number;
   eligible_users: number;
   failed: number;
+  // Delivered, but not fully recorded. These are also counted in `sent`.
+  partial: number;
   sent: number;
   skipped: number;
 };
@@ -127,6 +131,7 @@ export async function GET(request: Request) {
     attempted: 0,
     eligible_users: 0,
     failed: 0,
+    partial: 0,
     sent: 0,
     skipped: activeSubscriptions.length - filteredSubscriptions.length,
   };
@@ -198,7 +203,32 @@ export async function GET(request: Request) {
     const sentArticleLinks = await getSentArticleLinksForSubscription(
       supabase,
       subscription.id,
+      now,
     );
+
+    // Without the history a repeat cannot be ruled out, so do not send.
+    if (!sentArticleLinks) {
+      summary.skipped += 1;
+
+      if (isDryRun) {
+        reportDryRunSkip(subscription.id, true, "sent-history-unavailable");
+        continue;
+      }
+
+      await insertEmailSendLog(supabase, {
+        articleCount: 0,
+        email: subscription.email,
+        error: "sent-history-unavailable",
+        sentAt: now.toISOString(),
+        status: "skipped",
+        sendLogId: crypto.randomUUID(),
+        subscriptionId: subscription.id,
+        userId: subscription.user_id,
+      });
+
+      continue;
+    }
+
     const rankedArticles = selectNewsletterArticlesForUser(
       recentArticles,
       getPersonalizationProfile(subscription, personalizationMaps),
@@ -258,14 +288,13 @@ export async function GET(request: Request) {
       continue;
     }
 
-    summary.attempted += 1;
-
     const unsubscribeToken = await ensureUnsubscribeToken(
       supabase,
       subscription,
     );
 
     if (!unsubscribeToken) {
+      summary.attempted += 1;
       summary.failed += 1;
 
       await insertEmailSendLog(supabase, {
@@ -294,27 +323,73 @@ export async function GET(request: Request) {
       email: subscription.email,
     };
 
+    // Render before claiming, so nothing but the provider call can fail while
+    // the claim is held and unsent.
+    const html = buildNewsletterEmailHtml(
+      rankedArticles,
+      now,
+      unsubscribeUrl,
+      subscription.email_format === "compact" ? "compact" : "standard",
+      trackingContext,
+      subscription.sort_order ?? "default",
+    );
+    const text = buildNewsletterEmailText(
+      rankedArticles,
+      unsubscribeUrl,
+      subscription.email_format === "compact" ? "compact" : "standard",
+      subscription.sort_order ?? "default",
+    );
+
+    const claimedAt = now.toISOString();
+    const claim = await claimSubscription(supabase, subscription, claimedAt);
+
+    if (claim === "taken") {
+      summary.skipped += 1;
+
+      await insertEmailSendLog(supabase, {
+        articleCount: 0,
+        email: subscription.email,
+        error: "claimed-by-another-run",
+        sentAt: now.toISOString(),
+        status: "skipped",
+        sendLogId: trackingContext.sendLogId,
+        subscriptionId: subscription.id,
+        userId: subscription.user_id,
+      });
+
+      continue;
+    }
+
+    summary.attempted += 1;
+
+    if (claim === "error") {
+      summary.failed += 1;
+
+      // The write may have applied even though its response was an error.
+      await releaseClaim(supabase, subscription, claimedAt);
+      await insertEmailSendLog(supabase, {
+        articleCount: rankedArticles.length,
+        email: subscription.email,
+        error: "claim-failed",
+        sentAt: now.toISOString(),
+        status: "failed",
+        sendLogId: trackingContext.sendLogId,
+        subscriptionId: subscription.id,
+        userId: subscription.user_id,
+      });
+
+      continue;
+    }
+
     const sendResult = await sendNewsletterEmail({
       captureBaseUrl,
       email: subscription.email,
       debug: isDevelopment,
-      html: buildNewsletterEmailHtml(
-        rankedArticles,
-        now,
-        unsubscribeUrl,
-        subscription.email_format === "compact" ? "compact" : "standard",
-        trackingContext,
-        subscription.sort_order ?? "default",
-      ),
-      idempotencyKey: crypto.randomUUID(),
+      html,
+      idempotencyKey: `newsletter-${subscription.id}-${claimedAt}`,
       headers: emailHeaders,
       subject: buildNewsletterEmailSubject(rankedArticles.length),
-      text: buildNewsletterEmailText(
-        rankedArticles,
-        unsubscribeUrl,
-        subscription.email_format === "compact" ? "compact" : "standard",
-        subscription.sort_order ?? "default",
-      ),
+      text,
     });
 
     if (sendResult.ok) {
@@ -331,16 +406,16 @@ export async function GET(request: Request) {
         userId: subscription.user_id,
       });
 
-      if (sendLogId) {
-        await insertSentArticles(supabase, {
-          articles: rankedArticles,
-          email: subscription.email,
-          sentAt: now.toISOString(),
-          sendLogId,
-          subscriptionId: subscription.id,
-          userId: subscription.user_id,
-        });
-      }
+      const articlesRecorded = sendLogId
+        ? await insertSentArticles(supabase, {
+            articles: rankedArticles,
+            email: subscription.email,
+            sentAt: now.toISOString(),
+            sendLogId,
+            subscriptionId: subscription.id,
+            userId: subscription.user_id,
+          })
+        : false;
 
       const { error: updateError } = await supabase
         .from("newsletter_subscriptions")
@@ -357,11 +432,17 @@ export async function GET(request: Request) {
         });
       }
 
+      // The claim stays: the email has gone, whatever was or wasn't recorded.
+      if (!articlesRecorded || updateError) {
+        summary.partial += 1;
+      }
+
       continue;
     }
 
     summary.failed += 1;
 
+    await releaseClaim(supabase, subscription, claimedAt);
     await insertEmailSendLog(supabase, {
       articleCount: rankedArticles.length,
       email: subscription.email,
@@ -394,6 +475,7 @@ export async function GET(request: Request) {
     durationMs: Date.now() - startedAt,
     eligible: summary.eligible_users,
     failed: summary.failed,
+    partial: summary.partial,
     recentArticles: recentArticles.length,
     sent: summary.sent,
     skipped: summary.skipped,
@@ -408,7 +490,10 @@ export async function GET(request: Request) {
     });
   }
 
-  return NextResponse.json(summary);
+  const runFailed =
+    summary.partial > 0 || (summary.attempted > 0 && summary.sent === 0);
+
+  return NextResponse.json(summary, { status: runFailed ? 500 : 200 });
 }
 
 function isAuthorizedCronRequest(
@@ -505,7 +590,11 @@ async function sendNewsletterEmail({
       };
     }
 
-    const responseBody = (await response.json()) as { id?: string };
+    // The provider has accepted the email. An unreadable body must not release
+    // the claim and send it again.
+    const responseBody = (await response.json().catch(() => ({}))) as {
+      id?: string;
+    };
 
     if (debug) {
       logApiInfo("[newsletter][send][resend-debug-success]", {
@@ -746,13 +835,14 @@ async function ensureUnsubscribeToken(
   }
 
   const nextToken = crypto.randomUUID().replace(/-/g, "");
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("newsletter_subscriptions")
     .update({
       unsubscribe_token: nextToken,
     })
     .eq("id", subscription.id)
-    .is("unsubscribe_token", null);
+    .is("unsubscribe_token", null)
+    .select("id");
 
   if (error) {
     logApiError("[newsletter][send][unsubscribe-token]", error, {
@@ -761,7 +851,70 @@ async function ensureUnsubscribeToken(
     return null;
   }
 
-  return nextToken;
+  if (data?.length) {
+    return nextToken;
+  }
+
+  // Another run stored a token first. Only the stored one can unsubscribe.
+  const { data: stored, error: readError } = await supabase
+    .from("newsletter_subscriptions")
+    .select("unsubscribe_token")
+    .eq("id", subscription.id)
+    .maybeSingle();
+
+  if (readError) {
+    logApiError("[newsletter][send][unsubscribe-token-read]", readError, {
+      subscriptionId: subscription.id,
+    });
+    return null;
+  }
+
+  return (stored?.unsubscribe_token as string | null | undefined) || null;
+}
+
+// Compare-and-set on `last_sent_at`: of all the runs that loaded the same value,
+// only one can move it, and only that run may call the provider.
+async function claimSubscription(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  subscription: NewsletterSubscriptionRow,
+  claimedAt: string,
+) {
+  const update = supabase
+    .from("newsletter_subscriptions")
+    .update({ last_sent_at: claimedAt })
+    .eq("id", subscription.id);
+  const { data, error } = await (
+    subscription.last_sent_at === null
+      ? update.is("last_sent_at", null)
+      : update.eq("last_sent_at", subscription.last_sent_at)
+  ).select("id");
+
+  if (error) {
+    logApiError("[newsletter][send][claim]", error, {
+      subscriptionId: subscription.id,
+    });
+    return "error";
+  }
+
+  return data?.length ? "claimed" : "taken";
+}
+
+async function releaseClaim(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  subscription: NewsletterSubscriptionRow,
+  claimedAt: string,
+) {
+  const { error } = await supabase
+    .from("newsletter_subscriptions")
+    .update({ last_sent_at: subscription.last_sent_at })
+    .eq("id", subscription.id)
+    .eq("last_sent_at", claimedAt);
+
+  if (error) {
+    logApiError("[newsletter][send][release-claim]", error, {
+      subscriptionId: subscription.id,
+    });
+  }
 }
 
 function appendUnique<TKey>(
@@ -871,20 +1024,39 @@ async function insertEmailSendLog(
 async function getSentArticleLinksForSubscription(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   subscriptionId: number,
+  now: Date,
 ) {
-  const { data, error } = await supabase
-    .from("newsletter_sent_articles")
-    .select("article_link")
-    .eq("subscription_id", subscriptionId);
+  const since = new Date(now.getTime() - SENT_HISTORY_WINDOW_MS).toISOString();
+  const links = new Set<string>();
+  let offset = 0;
 
-  if (error) {
-    logApiError("[newsletter][send][sent-articles]", error, {
-      subscriptionId,
-    });
-    return new Set<string>();
+  while (true) {
+    const { data, error, count } = await supabase
+      .from("newsletter_sent_articles")
+      // The count comes with each page, so a server row limit below the page
+      // size cannot end the loop early.
+      .select("article_link", { count: "exact" })
+      .eq("subscription_id", subscriptionId)
+      .gte("sent_at", since)
+      .order("sent_at", { ascending: true })
+      .order("article_link", { ascending: true })
+      .range(offset, offset + SENT_HISTORY_PAGE_SIZE - 1);
+
+    if (error) {
+      logApiError("[newsletter][send][sent-articles]", error, {
+        subscriptionId,
+      });
+      return null;
+    }
+
+    const rows = data ?? [];
+    rows.forEach((row) => links.add(row.article_link));
+    offset += rows.length;
+
+    if (rows.length === 0 || offset >= (count ?? 0)) {
+      return links;
+    }
   }
-
-  return new Set((data ?? []).map((row) => row.article_link));
 }
 
 async function insertSentArticles(
@@ -926,4 +1098,6 @@ async function insertSentArticles(
       articleCount: articles.length,
     });
   }
+
+  return !error;
 }

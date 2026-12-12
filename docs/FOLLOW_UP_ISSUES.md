@@ -55,15 +55,21 @@ Regression tests cover freshness, single-flight, failure backoff, last-good expi
 and API failure metadata. Cache persistence across processes remains a limitation;
 see `PERFORMANCE_REVIEW.md`. No deployment was performed.
 
-## KN-REL-004 — Newsletter duplicate-send guarantee (open)
+## KN-REL-004 — Newsletter duplicate-send guarantee (addressed in code; index left to owner)
 
-The overview says no article is ever sent twice, but
-`getSentArticleLinksForSubscription()` returns an empty set after a database lookup
-error. This can weaken duplicate protection. Concurrent send idempotency also needs
-a separate audit before making an absolute guarantee.
+The sent-history lookup now fails closed (`sent-history-unavailable`) and pages
+through the last 8 days of rows. Each send first claims the subscription with a
+compare-and-set on `last_sent_at`, so overlapping runs cannot both send. A failed
+send releases the claim; a delivered but partly recorded send keeps it and makes
+the run return HTTP 500. Tests cover database errors and concurrent runs.
 
-Acceptance: decide fail-closed behavior for sent-history failures and test database
-errors/concurrent runs. Do not change newsletter delivery as part of the AI milestone.
+This is not absolute exactly-once delivery. A timeout or network error after the
+provider accepted the email can still lead to a resend, and a run killed between
+claim and send skips that subscriber's send window. See `PROJECT_OVERVIEW.md` §10.3.
+
+Remaining (owner): a unique index on
+`newsletter_sent_articles(subscription_id, article_link)` would add
+defence-in-depth. It is a production migration and was not applied.
 
 ## KN-UI-005 — Global form-control font rule overrides Tailwind utilities (resolved locally)
 

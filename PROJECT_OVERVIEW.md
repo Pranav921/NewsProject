@@ -560,19 +560,45 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
 6. **Per subscriber**:
    - Not eligible → log `skipped` with the reason, continue.
    - No recent articles → log `skipped` / `no-recent-articles`.
-   - Load already-sent links from `newsletter_sent_articles` for this subscription.
+   - Load links sent to this subscription in the last 8 days from
+     `newsletter_sent_articles`, in pages of up to 1,000 rows until exhausted.
+     A lookup error → log `skipped` / `sent-history-unavailable`, send nothing.
    - Select articles (§10.5). Empty → log `skipped` / `all-articles-already-sent`.
    - Ensure an unsubscribe token: reuse the existing one, or generate a UUID
      (dashes stripped) with a `.is("unsubscribe_token", null)` guard so two
-     concurrent runs can't overwrite each other. Failure → log `failed`.
-   - Build a tracking context `{ sendLogId: crypto.randomUUID(), subscriptionId, email }`,
-     render HTML + text, POST to Resend with an `Idempotency-Key` and
-     `List-Unsubscribe` / `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers.
-   - On success: log `sent`, insert one `newsletter_sent_articles` row per article,
-     and update `last_sent_at` / `last_status` / clear `last_error`.
-   - On failure: log `failed` with the Resend error (truncated to 1000 chars) and
-     record `last_error`.
-7. Returns a summary: `{ attempted, eligible_users, failed, sent, skipped }`.
+     concurrent runs can't overwrite each other. If the guarded write updates no
+     row, re-read and use the stored token. Failure → log `failed`.
+   - Build a tracking context `{ sendLogId: crypto.randomUUID(), subscriptionId, email }`
+     and render HTML + text.
+   - **Claim** the subscription: set `last_sent_at` to the run's timestamp only if
+     it still holds the value loaded in step 2 (compare-and-set). No row updated →
+     log `skipped` / `claimed-by-another-run`, send nothing. A claim error → log
+     `failed` / `claim-failed`, send nothing.
+   - POST to Resend with `Idempotency-Key: newsletter-<subscription id>-<claim
+     timestamp>` and `List-Unsubscribe` /
+     `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers.
+   - On success (any 2xx): log `sent`, insert one `newsletter_sent_articles` row
+     per article, and update `last_sent_at` / `last_status` / clear `last_error`.
+     If any of these writes fails, the claim stays and the subscriber is counted
+     in `partial` (and in `sent`).
+   - On failure (error response, network error or timeout): release the claim
+     (restore `last_sent_at`, only if it still holds this run's value), log
+     `failed` with the Resend error (truncated to 1000 chars) and record
+     `last_error`, so a later run can deliver.
+7. Returns a summary: `{ attempted, eligible_users, failed, partial, sent, skipped }`,
+   with HTTP 500 if `partial > 0`, or if sends were attempted and none succeeded;
+   otherwise 200.
+
+**Delivery guarantees.** Overlapping runs cannot both send to a subscriber, and a
+delivered email keeps its claim even when recording it fails. This is not an
+absolute exactly-once guarantee:
+
+- A timeout or network error after Resend accepted the email releases the claim,
+  so a later run can send it again (with a new idempotency key).
+- A run killed between the claim and the send leaves the claim in place, so that
+  subscriber misses that send window.
+- After a `partial` send, the send log or sent-article rows may be missing. The
+  claim blocks a repeat only for the subscriber's frequency window.
 
 Sender identity is hardcoded: `Kicker News <latest@kicker.news>`.
 
@@ -622,8 +648,11 @@ Ties break by newer `publishedAt`, then by original index (stable).
 
 `resolveNewsletterArticleSelection()` decides what actually ships:
 
-- Always filters out links already in `newsletter_sent_articles` for that
-  subscription — **no article is ever sent twice.**
+- Always filters out links recorded in `newsletter_sent_articles` for that
+  subscription in the last 8 days (longer than the 24 h article window). If that
+  history cannot be read, nothing is sent. An article can still repeat if its row
+  was never written (a `partial` send, §10.3); no database constraint enforces
+  uniqueness.
 - `all_missed` mode → every unsent recent article, newest first, **uncapped**.
 - `personalized` mode → ranked, diversified, capped at
   `NEWSLETTER_ARTICLE_LIMIT = 20`.
