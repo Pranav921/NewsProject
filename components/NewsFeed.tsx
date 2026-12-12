@@ -40,7 +40,15 @@ import {
   normalizeUserPreferences,
 } from "@/lib/user-preferences";
 import type { FormEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 type NewsFeedProps = {
   activeShellTab?: ShellTab;
@@ -101,6 +109,7 @@ const TIME_FILTER_WINDOWS_MS: Record<Exclude<TimeFilter, "all">, number> = {
 
 const EMPTY_ALERT_KEYWORDS: string[] = [];
 const EMPTY_SAVED_ARTICLES: SavedArticle[] = [];
+const EMPTY_ALERT_IMPORTANCE: Record<string, SmartAlertImportance> = {};
 
 export function NewsFeed({
   activeShellTab = "feed",
@@ -169,9 +178,17 @@ export function NewsFeed({
   );
   const effectiveFeedMode = isPublicViewer ? "all" : feedMode;
   const baseArticles = effectiveFeedMode === "saved" ? savedArticles : articles;
+  // The controls render from the state above at once; the list, counts and empty
+  // state follow from these deferred copies at lower priority.
+  const listSearchQuery = useDeferredValue(searchQuery);
+  const listCoverageFilter = useDeferredValue(coverageFilter);
+  const listCategoryFilter = useDeferredValue(categoryFilter);
+  const listSelectedSource = useDeferredValue(selectedSource);
+  const listTimeFilter = useDeferredValue(timeFilter);
+  const listShowOnlyNew = useDeferredValue(showOnlyNew);
   const coverageFilteredArticles = useMemo(
-    () => filterArticlesByCategory(filterArticlesByCoverage(baseArticles, coverageFilter), categoryFilter),
-    [baseArticles, coverageFilter, categoryFilter],
+    () => filterArticlesByCategory(filterArticlesByCoverage(baseArticles, listCoverageFilter), listCategoryFilter),
+    [baseArticles, listCoverageFilter, listCategoryFilter],
   );
   const sourceOptions = useMemo(
     () => [
@@ -185,11 +202,14 @@ export function NewsFeed({
   const activeSource = sourceOptions.includes(selectedSource)
     ? selectedSource
     : "All Sources";
-  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const listSource = sourceOptions.includes(listSelectedSource)
+    ? listSelectedSource
+    : "All Sources";
+  const normalizedSearchQuery = listSearchQuery.trim().toLowerCase();
   const searchedAndSourceFilteredArticles = useMemo(() => {
     return coverageFilteredArticles.filter((article) => {
       const matchesSource =
-        activeSource === "All Sources" || article.source === activeSource;
+        listSource === "All Sources" || article.source === listSource;
 
       if (!matchesSource) {
         return false;
@@ -209,14 +229,14 @@ export function NewsFeed({
 
       return searchableText.includes(normalizedSearchQuery);
     });
-  }, [activeSource, coverageFilteredArticles, normalizedSearchQuery]);
+  }, [listSource, coverageFilteredArticles, normalizedSearchQuery]);
   const timeFilteredArticles = useMemo(() => {
-    if (timeFilter === "all") {
+    if (listTimeFilter === "all") {
       return searchedAndSourceFilteredArticles;
     }
 
     const currentTime = Date.now();
-    const timeWindow = TIME_FILTER_WINDOWS_MS[timeFilter];
+    const timeWindow = TIME_FILTER_WINDOWS_MS[listTimeFilter];
 
     return searchedAndSourceFilteredArticles.filter((article) => {
       if (!article.publishedAt) {
@@ -231,7 +251,7 @@ export function NewsFeed({
 
       return currentTime - publishedTime <= timeWindow;
     });
-  }, [searchedAndSourceFilteredArticles, timeFilter]);
+  }, [searchedAndSourceFilteredArticles, listTimeFilter]);
   const newArticleLinkSet = useMemo(
     () => new Set(newArticleLinks),
     [newArticleLinks],
@@ -322,12 +342,12 @@ export function NewsFeed({
     );
   }, [alertMatchView, newAlertMatchLinkSet, smartAlertMatches]);
   const newOnlyFilteredArticles = useMemo(() => {
-    if (!showOnlyNew) {
+    if (!listShowOnlyNew) {
       return timeFilteredArticles;
     }
 
     return timeFilteredArticles.filter((article) => newArticleLinkSet.has(article.link));
-  }, [timeFilteredArticles, newArticleLinkSet, showOnlyNew]);
+  }, [timeFilteredArticles, newArticleLinkSet, listShowOnlyNew]);
   const displayedArticles = useMemo(() => {
     if (alertMatchView === "off") {
       return newOnlyFilteredArticles;
@@ -344,11 +364,11 @@ export function NewsFeed({
   );
   const hasActiveFilters =
     normalizedSearchQuery.length > 0 ||
-    coverageFilter !== "all" ||
-    categoryFilter !== "all" ||
-    activeSource !== "All Sources" ||
-    timeFilter !== "all" ||
-    showOnlyNew;
+    listCoverageFilter !== "all" ||
+    listCategoryFilter !== "all" ||
+    listSource !== "All Sources" ||
+    listTimeFilter !== "all" ||
+    listShowOnlyNew;
   const hasFeedError = Boolean(feedErrorMessage) && articles.length === 0;
   const hasSavedArticles = savedArticles.length > 0;
   const hasNewOnlyToggle = newArticleLinks.length > 0;
@@ -571,7 +591,8 @@ export function NewsFeed({
     };
   }
 
-  const emptyState = getEmptyState();
+  // Built only for an empty list, so its new elements never re-render a filled one.
+  const emptyState = displayedArticles.length === 0 ? getEmptyState() : null;
 
   useEffect(() => {
     if (activeShellTab === "feed") {
@@ -871,18 +892,20 @@ export function NewsFeed({
     setIsSavingArticle(false);
   }
 
-  function handleAlertAction(article: NewsItem) {
-    if (isPublicViewer) {
-      setAlertDialogArticle(article);
-      setAlertDraftKeyword(suggestAlertKeywordForArticle(article));
-      setAlertDialogMessage(null);
-      return;
-    }
+  // Stable callbacks keep the memoized list and cards from re-rendering.
+  const toggleSavedArticleRef = useRef(handleToggleSavedArticle);
+  useLayoutEffect(() => {
+    toggleSavedArticleRef.current = handleToggleSavedArticle;
+  });
+  const toggleSavedArticle = useCallback((article: NewsItem) => {
+    void toggleSavedArticleRef.current(article);
+  }, []);
 
+  const handleAlertAction = useCallback((article: NewsItem) => {
     setAlertDialogArticle(article);
     setAlertDraftKeyword(suggestAlertKeywordForArticle(article));
     setAlertDialogMessage(null);
-  }
+  }, []);
 
   async function handleSaveSuggestedAlert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1265,26 +1288,26 @@ export function NewsFeed({
         renderSignedOutTabCta("saved")
       ) : (
         <NewsList
-          alertImportanceByLink={SHOW_ALERTS_UI ? alertImportanceByLink : {}}
+          alertImportanceByLink={SHOW_ALERTS_UI ? alertImportanceByLink : EMPTY_ALERT_IMPORTANCE}
           articles={displayedArticles}
-          emptyStateAction={emptyState.action}
-          filterKey={JSON.stringify([effectiveFeedMode, normalizedSearchQuery, coverageFilter, categoryFilter, activeSource, timeFilter, showOnlyNew, alertMatchView])}
+          emptyStateAction={emptyState?.action}
+          filterKey={JSON.stringify([effectiveFeedMode, normalizedSearchQuery, listCoverageFilter, listCategoryFilter, listSource, listTimeFilter, listShowOnlyNew, alertMatchView])}
           newArticleLinks={newArticleLinks}
           revealNewStory={revealNewStory}
           onAlertAction={SHOW_ALERTS_UI ? handleAlertAction : undefined}
-          onToggleSavedArticle={handleToggleSavedArticle}
+          onToggleSavedArticle={toggleSavedArticle}
           savedArticleLinks={savedArticleLinks}
           saveButtonLabel={isPublicViewer ? "Sign in to save" : "Save article"}
           viewMode={viewMode}
           emptyStateTitle={
             activeShellTab === "saved" && !hasSavedArticles
               ? "No saved stories yet"
-              : emptyState.title
+              : emptyState?.title
           }
           emptyStateMessage={
             activeShellTab === "saved" && !hasSavedArticles
               ? "Tap Save on any story to find it here."
-              : emptyState.message
+              : emptyState?.message
           }
         />
       )}

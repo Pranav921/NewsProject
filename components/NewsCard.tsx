@@ -14,7 +14,7 @@ import {
 } from "@/lib/news-presentation";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 type NewsCardProps = {
   alertImportance?: SmartAlertImportance | null;
@@ -191,7 +191,7 @@ function ArticleActions({
   );
 }
 
-export function NewsCard({
+export const NewsCard = memo(function NewsCard({
   alertImportance = null,
   article,
   isNew = false,
@@ -387,4 +387,4 @@ export function NewsCard({
       )}
     </article>
   );
-}
+});

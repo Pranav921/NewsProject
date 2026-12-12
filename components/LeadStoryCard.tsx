@@ -13,7 +13,7 @@ import {
 } from "@/lib/news-presentation";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 type LeadStoryCardProps = {
   alertImportance?: SmartAlertImportance | null;
@@ -59,7 +59,7 @@ function LeadImagePanel({
   );
 }
 
-export function LeadStoryCard({
+export const LeadStoryCard = memo(function LeadStoryCard({
   alertImportance = null,
   article,
   isNew = false,
@@ -206,4 +206,4 @@ export function LeadStoryCard({
       </div>
     </article>
   );
-}
+});

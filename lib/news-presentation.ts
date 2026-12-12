@@ -8,19 +8,29 @@ export function isBreakingStory(article: NewsItem): boolean {
   return BREAKING_TITLE_PATTERN.test(article.title);
 }
 
+/** The newest breaking story, else the newest story. Ties keep the earlier list position. */
 export function getLeadArticle(articles: NewsItem[]): NewsItem | null {
-  if (articles.length === 0) {
-    return null;
+  let newest: NewsItem | null = null;
+  let newestBreaking: NewsItem | null = null;
+  let newestTime = -Infinity;
+  let newestBreakingTime = -Infinity;
+
+  // Feeds arrive newest-first, but saved stories need not, so compare times.
+  for (const article of articles) {
+    const time = (article.publishedAt && Date.parse(article.publishedAt)) || 0;
+
+    if (time > newestTime) {
+      newest = article;
+      newestTime = time;
+    }
+
+    if (time > newestBreakingTime && isBreakingStory(article)) {
+      newestBreaking = article;
+      newestBreakingTime = time;
+    }
   }
 
-  const sortedArticles = [...articles].sort((left, right) => {
-    const leftTime = left.publishedAt ? Date.parse(left.publishedAt) : 0;
-    const rightTime = right.publishedAt ? Date.parse(right.publishedAt) : 0;
-
-    return rightTime - leftTime;
-  });
-
-  return sortedArticles.find((article) => isBreakingStory(article)) ?? sortedArticles[0] ?? null;
+  return newestBreaking ?? newest;
 }
 
 export function getCoverageLabel(source: string): string {
@@ -48,15 +58,33 @@ export function isNewYorkTimesSource(source: string): boolean {
   );
 }
 
+// A fixed zone keeps server and browser output identical. Eastern matches the newsletter.
+const PUBLISHED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/New_York",
+});
+
+const PUBLISHED_COMPACT_FORMAT = new Intl.DateTimeFormat("en-US", {
+  month: "2-digit",
+  day: "2-digit",
+  year: "2-digit",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "America/New_York",
+});
+
+/** ICU versions differ in the kind of space before AM/PM, so use plain spaces. */
+function formatEastern(format: Intl.DateTimeFormat, publishedAt: string): string {
+  return `${format.format(new Date(publishedAt)).replace(/\s+/g, " ")} ET`;
+}
+
 export function formatPublishedDate(publishedAt: string | null): string {
   if (!publishedAt) {
     return "Date unavailable";
   }
 
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(publishedAt));
+  return formatEastern(PUBLISHED_DATE_FORMAT, publishedAt);
 }
 
 export function formatPublishedCompact(publishedAt: string | null): string {
@@ -64,13 +92,5 @@ export function formatPublishedCompact(publishedAt: string | null): string {
     return "";
   }
 
-  return new Intl.DateTimeFormat("en-US", {
-    month: "2-digit",
-    day: "2-digit",
-    year: "2-digit",
-    hour: "numeric",
-    minute: "2-digit",
-  })
-    .format(new Date(publishedAt))
-    .replace(",", "");
+  return formatEastern(PUBLISHED_COMPACT_FORMAT, publishedAt).replace(",", "");
 }

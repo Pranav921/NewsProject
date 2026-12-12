@@ -5,7 +5,7 @@ import { NewsCard } from "@/components/NewsCard";
 import { getLeadArticle, isBreakingStory } from "@/lib/news-presentation";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 
 type NewsListProps = {
   alertImportanceByLink?: Record<string, SmartAlertImportance>;
@@ -25,7 +25,7 @@ type NewsListProps = {
   viewMode?: "standard" | "compact";
 };
 
-export function NewsList({
+export const NewsList = memo(function NewsList({
   alertImportanceByLink = {},
   articles,
   emptyStateAction,
@@ -159,4 +159,4 @@ export function NewsList({
       ) : null}
     </div>
   );
-}
+});
