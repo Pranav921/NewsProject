@@ -21,6 +21,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { NextResponse } from "next/server";
 
 const NEWSLETTER_FROM = "Kicker News <latest@kicker.news>";
+const RESEND_EMAILS_URL = "https://api.resend.com/emails";
+const PROVIDER_TIMEOUT_MS = 15_000;
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,7 +54,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
   }
 
-  const delivery = resolveNewsletterDeliveryMode(process.env);
+  const delivery = resolveNewsletterDeliveryMode({
+    ...process.env,
+    // Next.js inlines this literal at build time. Passing it makes the capture
+    // rule check the same database URL that the Supabase client writes to.
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  });
 
   if (!delivery.ok) {
     logApiError("[newsletter][send][delivery-mode]", delivery.reason);
@@ -61,6 +68,8 @@ export async function GET(request: Request) {
   }
 
   const isDryRun = delivery.mode === "dry-run";
+  const captureBaseUrl =
+    delivery.mode === "capture" ? delivery.providerBaseUrl : null;
 
   if (!isDryRun && !process.env.RESEND_API_KEY) {
     return NextResponse.json(
@@ -286,6 +295,7 @@ export async function GET(request: Request) {
     };
 
     const sendResult = await sendNewsletterEmail({
+      captureBaseUrl,
       email: subscription.email,
       debug: isDevelopment,
       html: buildNewsletterEmailHtml(
@@ -429,6 +439,7 @@ type PersonalizationMaps = {
 };
 
 async function sendNewsletterEmail({
+  captureBaseUrl,
   debug,
   email,
   headers,
@@ -437,6 +448,7 @@ async function sendNewsletterEmail({
   subject,
   text,
 }: {
+  captureBaseUrl: string | null;
   debug: boolean;
   email: string;
   headers: Record<string, string>;
@@ -446,8 +458,12 @@ async function sendNewsletterEmail({
   text: string;
 }) {
   try {
-    const response = await fetch("https://api.resend.com/emails", {
+    const url = captureBaseUrl ? `${captureBaseUrl}/emails` : RESEND_EMAILS_URL;
+    const response = await fetch(url, {
       method: "POST",
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      // A redirect could carry a captured email off this machine.
+      ...(captureBaseUrl ? { redirect: "error" as const } : {}),
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
         "Content-Type": "application/json",

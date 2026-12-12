@@ -14,8 +14,8 @@ const { webcrypto } = nodeCrypto;
 const productionEnv = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key" };
 const localEnv = { NODE_ENV: "development", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key" };
 
-function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token" } = {}) {
-  const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [];
+function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null } = {}) {
+  const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [], timeouts = [];
   const subscriptions = ["reader@example.com", "other@example.com"].map((email, index) => ({
     id: index + 1, user_id: null, email, is_active: true, frequency: "daily",
     custom_frequency: null, article_mode: "all_missed", email_format: "standard",
@@ -69,18 +69,31 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
   };
   const exports = {};
-  const code = ts.transpileModule(readFileSync(new URL("../app/api/send-newsletter/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  let code = ts.transpileModule(readFileSync(new URL("../app/api/send-newsletter/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  // Mimics the Next.js build, which replaces NEXT_PUBLIC_ reads with literals.
+  if (builtSupabaseUrl) code = code.replaceAll("process.env.NEXT_PUBLIC_SUPABASE_URL", JSON.stringify(builtSupabaseUrl));
+  // Records the requested timeout but expires quickly, so tests do not wait for it.
+  const abortSignal = { timeout(ms) {
+    timeouts.push(ms);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")), 5);
+    return controller.signal;
+  } };
   runInNewContext(code, { exports, require(name) { assert.ok(imports[name], name); return imports[name]; },
     process: { env: { ...env } },
-    URL, Date, crypto: webcrypto, console: { info() {}, error() {} },
+    URL, Date, Error, AbortSignal: abortSignal, crypto: webcrypto, console: { info() {}, error() {} },
     async fetch(url, init) {
-      assert.equal(url, "https://api.resend.com/emails");
+      assert.equal(url, providerUrl);
       providerRequests.push(init);
-      deliveries.push(JSON.parse(init.body));
+      const delivery = JSON.parse(init.body);
+      deliveries.push(delivery);
+      if (delivery.to[0] === hangFor) {
+        return new Promise((resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+      }
       return Response.json(providerStatus === 200 ? { id: "provider-id" } : { message: "Provider unavailable" }, { status: providerStatus });
     },
   });
-  return { handler: exports.GET, deliveries, writes, sorts, reads, providerRequests, errors };
+  return { handler: exports.GET, deliveries, writes, sorts, reads, providerRequests, errors, timeouts };
 }
 function request(query = "", authorized = true) { return new Request(`https://example.com/api/send-newsletter${query}`, { headers: authorized ? { authorization: "Bearer fixture-secret" } : {} }); }
 
@@ -212,6 +225,71 @@ test("live outside production delivers only to the test address", async () => {
   assert.equal((await (await handler(request())).json()).sent, 1);
   assert.equal((await (await handler(request("?email=other@example.com"))).json()).sent, 0);
   assert.deepEqual(deliveries.map(delivery => delivery.to), [["reader@example.com"]]);
+});
+
+const captureEnv = { ...localEnv, NEWSLETTER_DELIVERY_MODE: "capture", RESEND_API_BASE_URL: "http://127.0.0.1:3399", NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321" };
+const captureUrl = "http://127.0.0.1:3399/emails";
+
+test("capture sends the live provider request to the loopback server and writes normally", async () => {
+  const live = loadSender();
+  const capture = loadSender({ env: captureEnv, providerUrl: captureUrl });
+  await live.handler(request());
+  const response = await capture.handler(request());
+  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, sent: 2, skipped: 0 });
+  const comparable = ({ method, headers, body }) => ({ method, body, headers: { ...headers, "Idempotency-Key": typeof headers["Idempotency-Key"] } });
+  assert.deepEqual(capture.providerRequests.map(comparable), live.providerRequests.map(comparable));
+  const shape = ({ table, action }) => `${table}:${action}`;
+  assert.deepEqual(capture.writes.map(shape), live.writes.map(shape));
+  assert.equal(capture.providerRequests[0].redirect, "error");
+  assert.equal(live.providerRequests[0].redirect, undefined);
+});
+
+for (const [name, overrides] of [
+  ["in production on Vercel", { VERCEL: "1", VERCEL_ENV: "production" }],
+  ["with VERCEL_ENV=production outside Vercel", { VERCEL_ENV: "production" }],
+  ["without a provider base URL", { RESEND_API_BASE_URL: undefined }],
+  ["to a non-loopback host", { RESEND_API_BASE_URL: "https://api.resend.com" }],
+  ["to a host that only starts like loopback", { RESEND_API_BASE_URL: "http://localhost.example.com" }],
+  ["over a non-http protocol", { RESEND_API_BASE_URL: "ftp://127.0.0.1:3399" }],
+  ["without a Supabase URL", { NEXT_PUBLIC_SUPABASE_URL: undefined }],
+  ["with a non-loopback Supabase URL", { NEXT_PUBLIC_SUPABASE_URL: "https://project.supabase.co" }],
+]) {
+  test(`capture ${name} is refused with nothing read, sent or written`, async () => {
+    const { handler, deliveries, reads, writes, errors } = loadSender({ env: { ...captureEnv, ...overrides } });
+    const response = await handler(request());
+    assert.equal(response.status, 500);
+    assert.deepEqual([deliveries.length, reads.length, writes.length], [0, 0, 0]);
+    assert.equal(errors.length, 1);
+  });
+}
+
+test("capture checks the Supabase URL that was built into the app", async () => {
+  const { handler, deliveries, reads, writes } = loadSender({ env: captureEnv, builtSupabaseUrl: "https://project.supabase.co" });
+  assert.equal((await handler(request())).status, 500);
+  assert.deepEqual([deliveries.length, reads.length, writes.length], [0, 0, 0]);
+});
+
+test("the delivery mode helper accepts every loopback host for capture", () => {
+  for (const url of ["http://localhost:3399", "https://127.0.0.1", "http://[::1]:3399/"]) {
+    assert.deepEqual(
+      deliveryMode.resolveNewsletterDeliveryMode({ NEWSLETTER_DELIVERY_MODE: "capture", RESEND_API_BASE_URL: url, NEXT_PUBLIC_SUPABASE_URL: url }),
+      { ok: true, mode: "capture", providerBaseUrl: url.replace(/\/$/, "") },
+    );
+  }
+});
+
+test("a provider timeout is recorded as a failure and the next subscriber is still processed", async () => {
+  const { handler, deliveries, writes, timeouts } = loadSender({ hangFor: "reader@example.com" });
+  const body = await (await handler(request())).json();
+  assert.deepEqual([body.failed, body.sent], [1, 1]);
+  assert.deepEqual(timeouts, [15_000, 15_000]);
+  assert.deepEqual(deliveries.map(delivery => delivery.to[0]), ["reader@example.com", "other@example.com"]);
+  const log = writes.find(row => row.table === "email_send_logs" && row.payload.status === "failed");
+  assert.equal(log.payload.email, "reader@example.com");
+  assert.match(log.payload.error, /timeout/);
+  const update = writes.find(row => row.table === "newsletter_subscriptions" && row.payload.last_status === "failed");
+  assert.match(update.payload.last_error, /timeout/);
+  assert.equal(update.payload.last_sent_at, undefined);
 });
 
 test("the delivery mode helper resolves defaults from the deployment environment", () => {

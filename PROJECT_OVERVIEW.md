@@ -541,10 +541,12 @@ Triggered by the Vercel cron in [vercel.json](vercel.json): `0 13 * * *` (13:00 
 daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
 
 1. **Auth** — every environment requires `Authorization: Bearer ${CRON_SECRET}`;
-   otherwise 401. The delivery mode (`live` or `dry-run`) is then resolved by
+   otherwise 401. The delivery mode (`live`, `dry-run` or `capture`) is then
+   resolved by
    [lib/newsletter-delivery-mode.ts](lib/newsletter-delivery-mode.ts): only Vercel
-   production is live by default, and dry-run sends and writes nothing. Missing
-   `RESEND_API_KEY` in live mode → 500.
+   production is live by default, dry-run sends and writes nothing, and capture
+   is limited to a loopback provider URL and a loopback Supabase. Missing
+   `RESEND_API_KEY` in live or capture mode → 500.
 2. **Load subscriptions** — all `is_active` rows, oldest first, using `select("*")`
    so a missing optional preference column does not abort delivery for everyone.
    `?email=<subscriber-email>` trims/lowercases the value and restricts the query

@@ -81,6 +81,7 @@ Copy `.env.example` to `.env.local` and fill in the values you need.
 - `CRON_SECRET`
 - `TEST_NEWSLETTER_EMAIL`
 - `NEWSLETTER_DELIVERY_MODE`
+- `RESEND_API_BASE_URL` (capture mode only)
 - `NEWSLETTER_MAILING_ADDRESS`
 
 ### Optional Analytics
@@ -250,6 +251,18 @@ local machine except to `TEST_NEWSLETTER_EMAIL`, which also requires
 `NEWSLETTER_DELIVERY_MODE=live`. Only Vercel production
 (`VERCEL=1` and `VERCEL_ENV=production`) is live by default. Never set
 `VERCEL_ENV` in local env files.
+
+`NEWSLETTER_DELIVERY_MODE=capture` is for local end-to-end tests. It sends the
+same provider request as live mode to `${RESEND_API_BASE_URL}/emails` (a local
+capture server) and performs the normal database writes. `RESEND_API_KEY` must
+be set, and a placeholder value is enough. Capture is loopback-only: both
+`RESEND_API_BASE_URL` (`http` or `https`) and `NEXT_PUBLIC_SUPABASE_URL` must
+use `localhost`, `127.0.0.1` or `[::1]`, so it needs a local Supabase. It is
+always refused when `VERCEL_ENV=production`. `NEXT_PUBLIC_SUPABASE_URL` is fixed
+at build time, so build the app against the local Supabase too.
+
+Each provider request times out after 15 seconds. A timeout counts as that
+subscriber's failure and the run continues.
 
 New York Times articles are labeled "Subscription required" in both newsletter
 email formats.
