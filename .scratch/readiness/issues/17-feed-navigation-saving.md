@@ -30,6 +30,7 @@
 - [ ] [ui] Tapping Save while signed out shows the sign-in prompt next to the tapped story (or scrolls it into view with focus). Opening the auth panel scrolls it into view and focuses the first field.
 - [ ] Saves are locked per article, not globally: three quick taps on different stories save all three. A failed save reverts that story and shows a visible message. A failed logout shows an error in the account menu. Unit tests cover the per-article lock and the failure message.
 - [ ] [critical] A preferred source that is missing from the current feed is shown as "All Sources" for display only. It is never written back unless the reader changes the filter. Only one representation of "All Sources" is stored. Unit tests cover an outage that removes the preferred source, then its recovery.
+- [ ] [ui] The "N stories · M sources" counter is visible beside the filters at every width from 320 to 1440 px, including 768–1279 px (KN-59).
 - [ ] [critical] [checks] `npm test` passes
 - [ ] [checks] `npm run lint` passes
 

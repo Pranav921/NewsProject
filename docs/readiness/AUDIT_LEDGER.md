@@ -225,6 +225,7 @@ are kept in each entry.
 | KN-56 | The analytics page fetches its own API over HTTP with the user's cookies. Canonical/OG/metadataBase use different URL sources. | ticket 18 / deferred |
 | KN-57 | CI: Node is not pinned, there are no browser tests, and CI does not block deploys. | owner (branch protection); ticket 21 (CI scripts) |
 | KN-58 | Unused Supabase and AI code ships to anonymous visitors. Sentry tracing runs at 10%. | deferred |
+| KN-59 | The "N stories · M sources" counter beside the filters is hidden at 768–1279 px, so tablet and small-laptop readers get no result count while filtering (found by ticket 04's evidence journey). | ticket 17 |
 
 ## Hypotheses needing the owner or live access
 
