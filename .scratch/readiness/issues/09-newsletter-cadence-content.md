@@ -40,7 +40,7 @@ under Gmail's ~102 KB clipping limit. The subject and heading name the right per
   - a daily reader whose previous send was 30 hours ago receiving a 29-hour-old story;
   - a daily reader never receiving a story older than 2 days;
   - the previous-send boundary being exclusive.
-- [ ] [critical] An email contains at most 40 stories in every article mode, including `all_missed`. When more stories qualified, the email says how many more there are and links to the site homepage (`APP_BASE_URL`) through the existing click tracking. Stories that were not included are not recorded as sent, so a later email can still include them.
+- [ ] [critical] An email contains at most 40 stories in every article mode, including `all_missed`. When more stories qualified, the email says how many more there are and links to the site homepage (`APP_BASE_URL`) through the existing click tracking. Stories that were not included are not recorded as sent. They are not carried over to later emails: the "see all" link is how readers reach them (owner decision, 2026-12-12).
 - [ ] [critical] With 40 stories whose titles and summaries are 300 characters each, both sponsor slots filled and the longest tracking URLs, the rendered HTML is below 100,000 bytes in both the standard and compact formats. The unsubscribe link and the mailing address appear within the first 100,000 bytes. A unit test measures this.
 - [ ] The subject, heading and plain-text version name the period:
   - daily: "today's" / "since yesterday";
@@ -63,6 +63,7 @@ under Gmail's ~102 KB clipping limit. The subject and heading name the right per
 ## Decisions
 
 - Owner decision D2: Daily and Weekly only, on the existing daily cron. Legacy Hourly and Custom are treated as Daily in code, with no database change. The window runs since the last send, capped at 2 days (daily) or 7 days (weekly). Cap of 40 stories with a "see all" link.
+- Stories beyond the 40-story cap are reachable only through the "see all" link; each email still covers only what was published since the previous send (owner answer to run 20261212-143051's question, 2026-12-12).
 - The RSS feeds hold only a few days of stories, so a weekly email covers what is still in the feeds. Document this limit rather than adding storage.
 
 ## Relevant files
