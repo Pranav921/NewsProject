@@ -80,6 +80,7 @@ Copy `.env.example` to `.env.local` and fill in the values you need.
 
 - `CRON_SECRET`
 - `TEST_NEWSLETTER_EMAIL`
+- `NEWSLETTER_DELIVERY_MODE`
 - `NEWSLETTER_MAILING_ADDRESS`
 
 ### Optional Analytics
@@ -241,6 +242,14 @@ The category settings migration is still required to save category preferences.
 For a targeted delivery check, `/api/send-newsletter?email=<subscriber-email>`
 uses the same cron authorization and only considers that active subscription.
 Normal frequency checks and previously sent article exclusions still apply.
+
+Every send request needs `Authorization: Bearer <CRON_SECRET>`, including local
+ones. Local runs default to dry-run: no provider call, no database writes, and a
+per-subscriber report without email addresses. Live email is never sent from a
+local machine except to `TEST_NEWSLETTER_EMAIL`, which also requires
+`NEWSLETTER_DELIVERY_MODE=live`. Only Vercel production
+(`VERCEL=1` and `VERCEL_ENV=production`) is live by default. Never set
+`VERCEL_ENV` in local env files.
 
 New York Times articles are labeled "Subscription required" in both newsletter
 email formats.

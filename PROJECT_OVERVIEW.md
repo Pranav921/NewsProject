@@ -540,15 +540,18 @@ within the last 24 hours (and not in the future).
 Triggered by the Vercel cron in [vercel.json](vercel.json): `0 13 * * *` (13:00 UTC
 daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
 
-1. **Auth** — outside development, requires `Authorization: Bearer ${CRON_SECRET}`;
-   otherwise 401. Missing `RESEND_API_KEY` → 500.
+1. **Auth** — every environment requires `Authorization: Bearer ${CRON_SECRET}`;
+   otherwise 401. The delivery mode (`live` or `dry-run`) is then resolved by
+   [lib/newsletter-delivery-mode.ts](lib/newsletter-delivery-mode.ts): only Vercel
+   production is live by default, and dry-run sends and writes nothing. Missing
+   `RESEND_API_KEY` in live mode → 500.
 2. **Load subscriptions** — all `is_active` rows, oldest first, using `select("*")`
    so a missing optional preference column does not abort delivery for everyone.
    `?email=<subscriber-email>` trims/lowercases the value and restricts the query
    to that active subscriber; normal cron authorization and send rules still apply.
 3. **Test gate** — if `TEST_NEWSLETTER_EMAIL` is set, every other subscriber is
    filtered out and counted as skipped. This is the safety valve for production
-   targeted sends. This still sends real email; it is not a dry-run mode.
+   targeted sends. In live mode this still sends real email; it is not a dry-run.
 4. **Build personalization maps** once for the whole batch (§10.4).
 5. **Fetch articles once** — `getAllNewsItems({ fresh: true })` → last-24h filter
    → cross-source story deduplication (§10.5).

@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
 import { getAllNewsItems } from "@/lib/rss";
 import { logApiError, logApiInfo } from "@/lib/api-logging";
 import {
@@ -9,6 +11,7 @@ import {
   getRecentNewsletterArticles,
   type NewsletterSubscriptionRow,
 } from "@/lib/newsletter";
+import { resolveNewsletterDeliveryMode } from "@/lib/newsletter-delivery-mode";
 import { deduplicateNewsletterArticles } from "@/lib/newsletter-deduplication";
 import {
   selectNewsletterArticlesForUser,
@@ -30,20 +33,36 @@ type SendResultSummary = {
   skipped: number;
 };
 
+// What a dry run reports for each subscriber. It must never carry an address.
+type DryRunSubscriber = {
+  subscriptionId: number;
+  eligible: boolean;
+  reason: string;
+  articleCount: number;
+  subject: string | null;
+  htmlBytes: number | null;
+};
+
 export async function GET(request: Request) {
   const startedAt = Date.now();
   const authorizationHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
   const isDevelopment = process.env.NODE_ENV === "development";
 
-  if (
-    !isDevelopment &&
-    (!cronSecret || authorizationHeader !== `Bearer ${cronSecret}`)
-  ) {
+  if (!isAuthorizedCronRequest(authorizationHeader, process.env.CRON_SECRET)) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
   }
 
-  if (!process.env.RESEND_API_KEY) {
+  const delivery = resolveNewsletterDeliveryMode(process.env);
+
+  if (!delivery.ok) {
+    logApiError("[newsletter][send][delivery-mode]", delivery.reason);
+
+    return NextResponse.json({ message: delivery.reason }, { status: 500 });
+  }
+
+  const isDryRun = delivery.mode === "dry-run";
+
+  if (!isDryRun && !process.env.RESEND_API_KEY) {
     return NextResponse.json(
       { message: "Missing RESEND_API_KEY environment variable." },
       { status: 500 },
@@ -102,12 +121,32 @@ export async function GET(request: Request) {
     sent: 0,
     skipped: activeSubscriptions.length - filteredSubscriptions.length,
   };
+  const dryRunSubscribers: DryRunSubscriber[] = [];
+  const reportDryRunSkip = (
+    subscriptionId: number,
+    eligible: boolean,
+    reason: string,
+  ) => {
+    dryRunSubscribers.push({
+      subscriptionId,
+      eligible,
+      reason,
+      articleCount: 0,
+      subject: null,
+      htmlBytes: null,
+    });
+  };
 
   for (const subscription of filteredSubscriptions) {
     const eligibility = canUserReceiveAutomaticNewsletterNow(subscription, now);
 
     if (!eligibility.eligible) {
       summary.skipped += 1;
+
+      if (isDryRun) {
+        reportDryRunSkip(subscription.id, false, eligibility.reason);
+        continue;
+      }
 
       await insertEmailSendLog(supabase, {
         articleCount: recentArticles.length,
@@ -127,6 +166,11 @@ export async function GET(request: Request) {
 
     if (recentArticles.length === 0) {
       summary.skipped += 1;
+
+      if (isDryRun) {
+        reportDryRunSkip(subscription.id, true, "no-recent-articles");
+        continue;
+      }
 
       await insertEmailSendLog(supabase, {
         articleCount: 0,
@@ -157,6 +201,11 @@ export async function GET(request: Request) {
     if (rankedArticles.length === 0) {
       summary.skipped += 1;
 
+      if (isDryRun) {
+        reportDryRunSkip(subscription.id, true, "all-articles-already-sent");
+        continue;
+      }
+
       await insertEmailSendLog(supabase, {
         articleCount: 0,
         email: subscription.email,
@@ -166,6 +215,35 @@ export async function GET(request: Request) {
         sendLogId: crypto.randomUUID(),
         subscriptionId: subscription.id,
         userId: subscription.user_id,
+      });
+
+      continue;
+    }
+
+    if (isDryRun) {
+      // A same-length placeholder keeps the size accurate without saving a token.
+      const html = buildNewsletterEmailHtml(
+        rankedArticles,
+        now,
+        buildNewsletterUnsubscribeUrl(
+          subscription.unsubscribe_token || "0".repeat(32),
+        ),
+        subscription.email_format === "compact" ? "compact" : "standard",
+        {
+          sendLogId: crypto.randomUUID(),
+          subscriptionId: subscription.id,
+          email: subscription.email,
+        },
+        subscription.sort_order ?? "default",
+      );
+
+      dryRunSubscribers.push({
+        subscriptionId: subscription.id,
+        eligible: true,
+        reason: "eligible",
+        articleCount: rankedArticles.length,
+        subject: buildNewsletterEmailSubject(rankedArticles.length),
+        htmlBytes: Buffer.byteLength(html, "utf8"),
       });
 
       continue;
@@ -301,6 +379,7 @@ export async function GET(request: Request) {
   }
 
   logApiInfo("[newsletter][send]", {
+    mode: delivery.mode,
     attempted: summary.attempted,
     durationMs: Date.now() - startedAt,
     eligible: summary.eligible_users,
@@ -311,7 +390,31 @@ export async function GET(request: Request) {
     subscriptionsConsidered: filteredSubscriptions.length,
   });
 
+  if (isDryRun) {
+    return NextResponse.json({
+      mode: delivery.mode,
+      ...summary,
+      subscribers: dryRunSubscribers,
+    });
+  }
+
   return NextResponse.json(summary);
+}
+
+function isAuthorizedCronRequest(
+  authorizationHeader: string | null,
+  cronSecret: string | undefined,
+) {
+  if (!cronSecret || !authorizationHeader) {
+    return false;
+  }
+
+  const received = Buffer.from(authorizationHeader);
+  const expected = Buffer.from(`Bearer ${cronSecret}`);
+
+  return (
+    received.length === expected.length && timingSafeEqual(received, expected)
+  );
 }
 
 type PersonalizationMaps = {
