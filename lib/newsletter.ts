@@ -15,10 +15,12 @@ import { isNewYorkTimesSource } from "./news-presentation.ts";
 import { getArticleCategory, getCategoryLabel, orderNewsletterArticles } from "./news-categories.ts";
 
 const NEWSLETTER_TIME_ZONE = "America/New_York";
-export const NEWSLETTER_ARTICLE_LIMIT = 20;
+export const NEWSLETTER_ARTICLE_LIMIT = 40;
 export const NEWSLETTER_PREHEADER_TEXT =
   "Top headlines from trusted sources in under 5 minutes.";
-const NEWSLETTER_MAILING_ADDRESS = process.env.NEWSLETTER_MAILING_ADDRESS?.trim() ?? "";
+// Long titles in the click URL would push a full email past Gmail's clipping limit.
+const TRACKED_TITLE_LIMIT = 100;
+const SEE_ALL_LINK_TITLE = "See all stories";
 
 export type NewsletterSubscriptionRow = {
   article_mode?: NewsletterArticleMode | null;
@@ -36,140 +38,163 @@ export type NewsletterSubscriptionRow = {
   user_id: string | null;
 };
 
-type NewsletterPlan = {
-  automaticFrequency: "custom" | "daily" | "hourly" | "weekly";
-  requestedCustomFrequencyHours: number | null;
-  requestedFrequency: string;
-  tier: "free";
-};
+export type NewsletterCadence = "daily" | "weekly";
 
 type NewsletterEligibilityResult = {
-  automaticFrequency: "custom" | "daily" | "hourly" | "weekly";
+  automaticFrequency: NewsletterCadence;
   eligible: boolean;
-  reason: "already-sent-recently" | "inactive" | "invalid-custom-frequency";
+  reason: "already-sent-recently" | "inactive";
 };
 
-const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const HOURLY_WINDOW_MS = 60 * 60 * 1000;
-const WEEKLY_WINDOW_MS = 7 * DAILY_WINDOW_MS;
+export type NewsletterRenderOptions = {
+  cadence?: NewsletterCadence;
+  // Qualifying stories left out by the article limit.
+  moreCount?: number;
+};
 
-export function getUserNewsletterPlan(
-  subscription: NewsletterSubscriptionRow,
-): NewsletterPlan {
-  const normalizedFrequency = normalizeFrequency(subscription.frequency);
+type NewsletterTracking = {
+  sendLogId: string;
+  subscriptionId: number;
+  email: string;
+};
 
-  return {
-    automaticFrequency: normalizedFrequency,
-    requestedCustomFrequencyHours: parseCustomFrequencyHours(
-      subscription.custom_frequency,
-    ),
-    requestedFrequency: normalizedFrequency,
-    tier: "free",
-  };
+const DAY_MS = 24 * 60 * 60 * 1000;
+// `sendEveryDays` counts New York calendar days. The window lengths are how far
+// back stories go, without and with a previous send.
+const CADENCES = {
+  daily: { sendEveryDays: 1, firstWindowMs: DAY_MS, maxWindowMs: 2 * DAY_MS },
+  weekly: { sendEveryDays: 7, firstWindowMs: 7 * DAY_MS, maxWindowMs: 7 * DAY_MS },
+};
+
+// Legacy `hourly` and `custom` rows are delivered daily; stored values stay as they are.
+export function getNewsletterCadence(frequency: string): NewsletterCadence {
+  return frequency === "weekly" ? "weekly" : "daily";
 }
 
 export function canUserReceiveAutomaticNewsletterNow(
   subscription: NewsletterSubscriptionRow,
   now: Date,
 ): NewsletterEligibilityResult {
+  const cadence = getNewsletterCadence(subscription.frequency);
+
   if (!subscription.is_active) {
-    return {
-      automaticFrequency: "daily",
-      eligible: false,
-      reason: "inactive",
-    };
+    return { automaticFrequency: cadence, eligible: false, reason: "inactive" };
   }
 
-  const plan = getUserNewsletterPlan(subscription);
-
-  if (plan.automaticFrequency === "daily") {
-    if (!subscription.last_sent_at) {
-      return {
-        automaticFrequency: plan.automaticFrequency,
-        eligible: true,
-        reason: "inactive",
-      };
-    }
-
-    const lastSentTimestamp = Date.parse(subscription.last_sent_at);
-
-    if (Number.isNaN(lastSentTimestamp)) {
-      return {
-        automaticFrequency: plan.automaticFrequency,
-        eligible: true,
-        reason: "inactive",
-      };
-    }
-
-    const lastSentDate = new Date(lastSentTimestamp);
-
-    return {
-      automaticFrequency: plan.automaticFrequency,
-      eligible: !isSameZonedDay(lastSentDate, now, NEWSLETTER_TIME_ZONE),
-      reason: "already-sent-recently",
-    };
-  }
-
-  const sendIntervalMs = getAutomaticSendIntervalMs(plan);
-
-  if (sendIntervalMs === null) {
-    return {
-      automaticFrequency: plan.automaticFrequency,
-      eligible: false,
-      reason: "invalid-custom-frequency",
-    };
-  }
-
-  if (!subscription.last_sent_at) {
-    return {
-      automaticFrequency: plan.automaticFrequency,
-      eligible: true,
-      reason: "inactive",
-    };
-  }
-
-  const lastSentTimestamp = Date.parse(subscription.last_sent_at);
+  const lastSentTimestamp = Date.parse(subscription.last_sent_at ?? "");
 
   if (Number.isNaN(lastSentTimestamp)) {
-    return {
-      automaticFrequency: plan.automaticFrequency,
-      eligible: true,
-      reason: "inactive",
-    };
+    return { automaticFrequency: cadence, eligible: true, reason: "inactive" };
   }
 
   return {
-    automaticFrequency: plan.automaticFrequency,
-    eligible: now.getTime() - lastSentTimestamp >= sendIntervalMs,
+    automaticFrequency: cadence,
+    eligible:
+      getNewYorkDayNumber(now) - getNewYorkDayNumber(new Date(lastSentTimestamp)) >=
+      CADENCES[cadence].sendEveryDays,
     reason: "already-sent-recently",
   };
 }
 
+// The stories for one subscriber: published after their previous send and no
+// further back than their cadence allows. `last_sent_at` must be the value read
+// before any claim.
 export function getRecentNewsletterArticles(
   articles: NewsItem[],
   now: Date,
+  subscription: Pick<NewsletterSubscriptionRow, "frequency" | "last_sent_at">,
 ): NewsItem[] {
+  const { firstWindowMs, maxWindowMs } =
+    CADENCES[getNewsletterCadence(subscription.frequency)];
+  const lastSentTimestamp = Date.parse(subscription.last_sent_at ?? "");
+  const hasPreviousSend = !Number.isNaN(lastSentTimestamp);
+  const earliest = now.getTime() - (hasPreviousSend ? maxWindowMs : firstWindowMs);
+
   return articles.filter((article) => {
-    if (!article.publishedAt) {
-      return false;
-    }
+    const published = Date.parse(article.publishedAt ?? "");
 
-    const publishedTimestamp = Date.parse(article.publishedAt);
-
-    if (Number.isNaN(publishedTimestamp)) {
-      return false;
-    }
-
-    const articleAge = now.getTime() - publishedTimestamp;
-
-    return articleAge >= 0 && articleAge <= DAILY_WINDOW_MS;
+    // A missing or invalid date is NaN, which fails every comparison.
+    return (
+      published <= now.getTime() &&
+      published >= earliest &&
+      (!hasPreviousSend || published > lastSentTimestamp)
+    );
   });
 }
 
-export function buildNewsletterEmailSubject(articleCount: number): string {
-  return articleCount === 1
-    ? "Kicker News: 1 story from the last 24 hours"
-    : `Kicker News: ${articleCount} stories from the last 24 hours`;
+export function buildNewsletterEmailSubject(
+  articleCount: number,
+  cadence: NewsletterCadence = "daily",
+): string {
+  const period = cadence === "weekly" ? "this week's" : "today's";
+
+  return `Kicker News: ${period} ${countStories(articleCount)}`;
+}
+
+function countStories(count: number): string {
+  return count === 1 ? "1 story" : `${count} stories`;
+}
+
+function newsletterHeading(cadence: NewsletterCadence): string {
+  return cadence === "weekly" ? "This week's headlines" : "Today's headlines";
+}
+
+function describeRoundup(
+  cadence: NewsletterCadence,
+  articleCount: number,
+  now?: Date,
+): string {
+  const dateLabel = now
+    ? ` for ${now.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: NEWSLETTER_TIME_ZONE,
+      })}`
+    : "";
+  const period = cadence === "weekly" ? "from the past week" : "since yesterday";
+
+  return `Your ${cadence} roundup${dateLabel}: ${countStories(articleCount)} ${period}.`;
+}
+
+function describeMoreStories(moreCount: number): string {
+  return `${moreCount} more ${moreCount === 1 ? "story" : "stories"} on Kicker News.`;
+}
+
+function buildSeeAllUrl(tracking: NewsletterTracking | null): string {
+  return buildTrackedUrl(getAppBaseUrl(), tracking, SEE_ALL_LINK_TITLE);
+}
+
+// A "see all" click is not a story click, so personalization ignores it.
+export function isNewsletterHomepageLink(link: string): boolean {
+  return link === new URL(getAppBaseUrl()).href;
+}
+
+function buildSeeAllHtml(
+  moreCount: number,
+  tracking: NewsletterTracking | null,
+): string {
+  return moreCount > 0
+    ? `<p style="margin:20px 0 0;color:#475569;font-size:14px;line-height:1.7;">${escapeHtml(describeMoreStories(moreCount))} <a href="${escapeAttribute(buildSeeAllUrl(tracking))}" style="color:#0369a1;font-weight:600;">See all stories</a></p>`
+    : "";
+}
+
+function buildSeeAllText(
+  moreCount: number,
+  tracking: NewsletterTracking | null,
+): string[] {
+  return moreCount > 0
+    ? [describeMoreStories(moreCount), `See all stories: ${buildSeeAllUrl(tracking)}`, ""]
+    : [];
+}
+
+function getMailingAddress(): string {
+  return process.env.NEWSLETTER_MAILING_ADDRESS?.trim() ?? "";
+}
+
+// Indentation is a large share of a full email and changes nothing on screen.
+function stripIndentation(html: string): string {
+  return html.replace(/\n\s+/g, "\n");
 }
 
 export function buildNewsletterEmailHtml(
@@ -177,17 +202,16 @@ export function buildNewsletterEmailHtml(
   now: Date,
   unsubscribeUrl: string,
   emailFormat: "standard" | "compact" = "standard",
-  tracking:
-    | { sendLogId: string; subscriptionId: number; email: string }
-    | null = null,
+  tracking: NewsletterTracking | null = null,
   sortOrder: NewsletterSortOrder = "default",
+  { cadence = "daily", moreCount = 0 }: NewsletterRenderOptions = {},
 ): string {
   articles = orderNewsletterArticles(articles, sortOrder);
   const topSponsor = getNewsletterTopSponsor();
   const midSponsor = getNewsletterMidSponsor();
 
   if (emailFormat === "compact") {
-    return buildCompactNewsletterEmailHtml(
+    return stripIndentation(buildCompactNewsletterEmailHtml(
       articles,
       now,
       unsubscribeUrl,
@@ -195,7 +219,9 @@ export function buildNewsletterEmailHtml(
       topSponsor,
       midSponsor,
       sortOrder,
-    );
+      cadence,
+      moreCount,
+    ));
   }
 
   const midpointIndex =
@@ -247,11 +273,12 @@ export function buildNewsletterEmailHtml(
   const hiddenPreheaderMarkup = buildHiddenPreheaderHtml(
     NEWSLETTER_PREHEADER_TEXT,
   );
-  const mailingAddressMarkup = NEWSLETTER_MAILING_ADDRESS
-    ? `<p style="margin:16px 0 0;color:#64748b;font-size:13px;line-height:1.7;">${escapeHtml(NEWSLETTER_MAILING_ADDRESS)}</p>`
+  const mailingAddress = getMailingAddress();
+  const mailingAddressMarkup = mailingAddress
+    ? `<p style="margin:16px 0 0;color:#64748b;font-size:13px;line-height:1.7;">${escapeHtml(mailingAddress)}</p>`
     : "";
 
-  return `
+  return stripIndentation(`
     <div style="margin:0;padding:32px 16px;background:#f8fafc;font-family:Arial,sans-serif;">
       <div style="margin:0 auto;max-width:720px;background:#ffffff;border:1px solid #e2e8f0;border-radius:24px;padding:32px;box-shadow:0 10px 30px rgba(15,23,42,0.08);">
         ${hiddenPreheaderMarkup}
@@ -260,20 +287,14 @@ export function buildNewsletterEmailHtml(
           <a href="${escapeAttribute(unsubscribeUrl)}" style="display:inline-block;border-radius:9999px;border:1px solid #cbd5e1;color:#475569;padding:8px 14px;font-size:13px;font-weight:600;text-decoration:none;">Unsubscribe</a>
         </p>
         ${topSponsor ? buildSponsorBlockHtml(topSponsor) : ""}
-        <h1 style="margin:14px 0 0;color:#0f172a;font-size:34px;line-height:1.1;">Latest headlines from the last 24 hours</h1>
+        <h1 style="margin:14px 0 0;color:#0f172a;font-size:34px;line-height:1.1;">${escapeHtml(newsletterHeading(cadence))}</h1>
         <p style="margin:14px 0 0;color:#475569;font-size:15px;line-height:1.7;">
-          Your daily roundup for ${escapeHtml(
-            now.toLocaleDateString("en-US", {
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-              timeZone: NEWSLETTER_TIME_ZONE,
-            }),
-          )}.
+          ${escapeHtml(describeRoundup(cadence, articles.length, now))}
         </p>
         <section style="margin-top:28px;">
           ${articleMarkup}
         </section>
+        ${buildSeeAllHtml(moreCount, tracking)}
         <p style="margin:28px 0 0;color:#64748b;font-size:13px;line-height:1.7;">
           You are receiving this email because you subscribed to Kicker News updates.
           <a href="${escapeAttribute(unsubscribeUrl)}" style="color:#0369a1;">Unsubscribe instantly</a>.
@@ -282,7 +303,7 @@ export function buildNewsletterEmailHtml(
         ${trackingPixel}
       </div>
     </div>
-  `;
+  `);
 }
 
 export function buildNewsletterEmailText(
@@ -290,10 +311,20 @@ export function buildNewsletterEmailText(
   unsubscribeUrl: string,
   emailFormat: "standard" | "compact" = "standard",
   sortOrder: NewsletterSortOrder = "default",
+  {
+    cadence = "daily",
+    moreCount = 0,
+    tracking = null,
+  }: NewsletterRenderOptions & { tracking?: NewsletterTracking | null } = {},
 ): string {
   articles = orderNewsletterArticles(articles, sortOrder);
   const topSponsor = getNewsletterTopSponsor();
   const midSponsor = getNewsletterMidSponsor();
+  const introLines = [
+    newsletterHeading(cadence),
+    describeRoundup(cadence, articles.length),
+  ];
+  const seeAllLines = buildSeeAllText(moreCount, tracking);
 
   if (emailFormat === "compact") {
     return buildCompactNewsletterEmailText(
@@ -302,8 +333,12 @@ export function buildNewsletterEmailText(
       topSponsor,
       midSponsor,
       sortOrder,
+      introLines,
+      seeAllLines,
     );
   }
+
+  const mailingAddress = getMailingAddress();
 
   return [
     "Kicker News",
@@ -311,7 +346,7 @@ export function buildNewsletterEmailText(
     `Unsubscribe: ${unsubscribeUrl}`,
     ...(topSponsor ? ["", ...buildSponsorBlockText(topSponsor), ""] : []),
     "",
-    "Latest headlines from the last 24 hours",
+    ...introLines,
     "",
     ...articles.flatMap((article, index) => {
       const publishedLabel = formatPublishedTime(article.publishedAt);
@@ -335,7 +370,8 @@ export function buildNewsletterEmailText(
 
       return lines;
     }),
-    ...(NEWSLETTER_MAILING_ADDRESS ? ["", NEWSLETTER_MAILING_ADDRESS] : []),
+    ...seeAllLines,
+    ...(mailingAddress ? ["", mailingAddress] : []),
     "Unsubscribe:",
     unsubscribeUrl,
   ].filter((line): line is string => Boolean(line)).join("\n");
@@ -345,12 +381,12 @@ function buildCompactNewsletterEmailHtml(
   articles: NewsItem[],
   now: Date,
   unsubscribeUrl: string,
-  tracking:
-    | { sendLogId: string; subscriptionId: number; email: string }
-    | null,
+  tracking: NewsletterTracking | null,
   topSponsor: SponsorConfig | null,
   midSponsor: SponsorConfig | null,
   sortOrder: NewsletterSortOrder,
+  cadence: NewsletterCadence,
+  moreCount: number,
 ): string {
   const midpointIndex =
     midSponsor && articles.length > 3
@@ -391,8 +427,9 @@ function buildCompactNewsletterEmailHtml(
   const hiddenPreheaderMarkup = buildHiddenPreheaderHtml(
     NEWSLETTER_PREHEADER_TEXT,
   );
-  const mailingAddressMarkup = NEWSLETTER_MAILING_ADDRESS
-    ? `<p style="margin:14px 0 0;color:#64748b;font-size:12px;line-height:1.6;">${escapeHtml(NEWSLETTER_MAILING_ADDRESS)}</p>`
+  const mailingAddress = getMailingAddress();
+  const mailingAddressMarkup = mailingAddress
+    ? `<p style="margin:14px 0 0;color:#64748b;font-size:12px;line-height:1.6;">${escapeHtml(mailingAddress)}</p>`
     : "";
 
   return `
@@ -404,20 +441,14 @@ function buildCompactNewsletterEmailHtml(
           <a href="${escapeAttribute(unsubscribeUrl)}" style="display:inline-block;border-radius:9999px;border:1px solid #cbd5e1;color:#475569;padding:6px 12px;font-size:12px;font-weight:600;text-decoration:none;">Unsubscribe</a>
         </div>
         ${topSponsor ? buildSponsorBlockHtml(topSponsor) : ""}
-        <h1 style="margin:14px 0 0;color:#0f172a;font-size:24px;line-height:1.2;">Latest headlines</h1>
+        <h1 style="margin:14px 0 0;color:#0f172a;font-size:24px;line-height:1.2;">${escapeHtml(newsletterHeading(cadence))}</h1>
         <p style="margin:8px 0 0;color:#64748b;font-size:13px;line-height:1.6;">
-          ${escapeHtml(
-            now.toLocaleDateString("en-US", {
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-              timeZone: NEWSLETTER_TIME_ZONE,
-            }),
-          )} - List view
+          ${escapeHtml(describeRoundup(cadence, articles.length, now))}
         </p>
         <section style="margin-top:18px;">
           ${articleMarkup}
         </section>
+        ${buildSeeAllHtml(moreCount, tracking)}
         <p style="margin:18px 0 0;color:#64748b;font-size:12px;line-height:1.6;">
           You are receiving this email because you subscribed to Kicker News updates.
           <a href="${escapeAttribute(unsubscribeUrl)}" style="color:#0369a1;">Unsubscribe instantly</a>.
@@ -435,11 +466,14 @@ function buildCompactNewsletterEmailText(
   topSponsor: SponsorConfig | null,
   midSponsor: SponsorConfig | null,
   sortOrder: NewsletterSortOrder,
+  introLines: string[],
+  seeAllLines: string[],
 ): string {
   const midpointIndex =
     midSponsor && articles.length > 3
       ? Math.min(Math.max(Math.ceil(articles.length / 2), 1), articles.length - 1)
       : -1;
+  const mailingAddress = getMailingAddress();
 
   return [
     "Kicker News",
@@ -447,7 +481,7 @@ function buildCompactNewsletterEmailText(
     `Unsubscribe: ${unsubscribeUrl}`,
     ...(topSponsor ? ["", ...buildSponsorBlockText(topSponsor), ""] : []),
     "",
-    "Latest headlines (list)",
+    ...introLines,
     "",
     ...articles.flatMap((article, index) => {
       const subscriptionLabel = isNewYorkTimesSource(article.source)
@@ -466,7 +500,8 @@ function buildCompactNewsletterEmailText(
 
       return lines;
     }),
-    ...(NEWSLETTER_MAILING_ADDRESS ? ["", NEWSLETTER_MAILING_ADDRESS] : []),
+    ...seeAllLines,
+    ...(mailingAddress ? ["", mailingAddress] : []),
     "Unsubscribe:",
     unsubscribeUrl,
   ].filter((line): line is string => Boolean(line)).join("\n");
@@ -557,7 +592,8 @@ export function buildTrackedUrl(
   });
 
   if (title) {
-    params.set("title", title);
+    // Array.from keeps a surrogate pair from being cut in half.
+    params.set("title", Array.from(title).slice(0, TRACKED_TITLE_LIMIT).join(""));
   }
 
   if (source) {
@@ -567,54 +603,16 @@ export function buildTrackedUrl(
   return `${baseUrl}/api/newsletter/click?${params.toString()}`;
 }
 
-function parseCustomFrequencyHours(value: string | null): number | null {
-  if (!value || !/^[1-9]\d*$/.test(value)) {
-    return null;
-  }
-
-  return Number.parseInt(value, 10);
-}
-
-function getAutomaticSendIntervalMs(plan: NewsletterPlan): number | null {
-  switch (plan.automaticFrequency) {
-    case "hourly":
-      return HOURLY_WINDOW_MS;
-    case "daily":
-      return DAILY_WINDOW_MS;
-    case "weekly":
-      return WEEKLY_WINDOW_MS;
-    case "custom":
-      return plan.requestedCustomFrequencyHours
-        ? plan.requestedCustomFrequencyHours * HOURLY_WINDOW_MS
-        : null;
-    default:
-      return DAILY_WINDOW_MS;
-  }
-}
-
-function normalizeFrequency(
-  value: string,
-): NewsletterPlan["automaticFrequency"] {
-  switch (value) {
-    case "hourly":
-    case "weekly":
-    case "custom":
-      return value;
-    case "daily":
-    default:
-      return "daily";
-  }
-}
-
-function isSameZonedDay(a: Date, b: Date, timeZone: string): boolean {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
+// Counts New York calendar days, so differences ignore send-time drift and DST.
+function getNewYorkDayNumber(date: Date): number {
+  const calendarDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: NEWSLETTER_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  });
+  }).format(date);
 
-  return formatter.format(a) === formatter.format(b);
+  return Date.parse(calendarDate) / DAY_MS;
 }
 
 function formatPublishedTime(value: string | null): string | null {

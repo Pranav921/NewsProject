@@ -18,7 +18,7 @@ const fixtureArticle = { title: "Astronauts prepare next space station mission",
 
 // `fail` turns a matching query into a database error, `beforeQuery` stands in
 // for a concurrent writer, and `maxRows` is the server's row limit.
-function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null, articles = [fixtureArticle], history = [], maxRows = 1000, fail = null, beforeQuery = null, provider = null } = {}) {
+function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null, articles = [fixtureArticle], history = [], maxRows = 1000, fail = null, beforeQuery = null, provider = null, realHtml = false } = {}) {
   const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [], timeouts = [], rendered = [], tokens = [];
   const subscriptions = ["reader@example.com", "other@example.com"].map((email, index) => ({
     id: index + 1, user_id: null, email, is_active: true, frequency: "daily",
@@ -86,7 +86,7 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     "@/lib/api-logging": { logApiError(...args) { errors.push(args); }, logApiInfo() {} },
     "@/lib/newsletter": { ...newsletter,
       buildNewsletterUnsubscribeUrl: value => { tokens.push(value); return "https://example.com/unsubscribe"; },
-      buildNewsletterEmailHtml(...args) { sorts.push(args[5]); rendered.push(args[0].map(item => item.link)); return "<p>Newsletter</p>"; },
+      buildNewsletterEmailHtml(...args) { sorts.push(args[5]); rendered.push(args[0].map(item => item.link)); return realHtml ? newsletter.buildNewsletterEmailHtml(...args) : "<p>Newsletter</p>"; },
       buildNewsletterEmailText: () => "Newsletter",
     },
     // Generated fixture stories are near-identical, so grouping would merge them.
@@ -193,7 +193,7 @@ test("production defaults to live with the provider request and response unchang
     from: "Kicker News <latest@kicker.news>",
     headers: { "List-Unsubscribe": "<https://example.com/unsubscribe>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     html: "<p>Newsletter</p>",
-    subject: "Kicker News: 1 story from the last 24 hours",
+    subject: "Kicker News: today's 1 story",
     text: "Newsletter",
     to: ["reader@example.com"],
   });
@@ -217,7 +217,7 @@ for (const [name, env] of [
     assert.equal(body.sent, 0);
     assert.deepEqual(body.subscribers, [1, 2].map(subscriptionId => ({
       subscriptionId, eligible: true, reason: "eligible", articleCount: 1,
-      subject: "Kicker News: 1 story from the last 24 hours", htmlBytes: 17,
+      subject: "Kicker News: today's 1 story", htmlBytes: 17,
     })));
     assert.deepEqual([deliveries.length, writes.length], [0, 0]);
   });
@@ -452,6 +452,52 @@ for (const [maxRows, pages] of [[1000, 3], [400, 7]]) {
     assert.ok(lookups.every(row => row.window[1] - row.window[0] === 999));
   });
 }
+
+const hoursAgo = hours => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+const storyAged = (name, hours) => ({ ...fixtureArticle, link: `https://example.com/${name}`, publishedAt: hoursAgo(hours) });
+
+test("each subscriber's window starts at their own previous send", async () => {
+  const articles = [storyAged("new", 1), storyAged("older", 29), storyAged("before-send", 31)];
+  const { handler, rendered, subscriptions } = loadSender({ articles });
+  subscriptions[0].last_sent_at = hoursAgo(30);
+  subscriptions[1].frequency = "weekly";
+  assert.equal((await (await handler(request())).json()).sent, 2);
+  assert.deepEqual(rendered.map(links => links.map(link => link.split("/").pop())), [["new", "older"], ["new", "older", "before-send"]]);
+});
+
+test("only the listed stories are recorded as sent when more than 40 qualify", async () => {
+  const articles = Array.from({ length: 45 }, (_, index) => storyAged(`story-${index}`, 1));
+  const { handler, deliveries, tables } = loadSender({ articles });
+  assert.equal((await (await handler(request(reader))).json()).sent, 1);
+  assert.equal(deliveries[0].subject, "Kicker News: today's 40 stories");
+  assert.equal(tables.newsletter_sent_articles.length, 40);
+});
+
+test("stories left out by the limit are not carried into the next day's email", async t => {
+  const previousBaseUrl = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://example.com";
+  t.after(() => { if (previousBaseUrl === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previousBaseUrl; });
+  const articles = Array.from({ length: 45 }, (_, index) => storyAged(`first-${index}`, 1));
+  const { handler, deliveries, rendered, tables, subscriptions } = loadSender({ articles, realHtml: true });
+  await handler(request(reader));
+  const unlisted = articles.map(article => article.link).filter(link => !rendered[0].includes(link));
+  assert.equal(unlisted.length, 5);
+
+  // A day passes: the first send and its stories move 26 hours into the past.
+  const dayEarlier = value => new Date(Date.parse(value) - 26 * 60 * 60 * 1000).toISOString();
+  subscriptions[0].last_sent_at = dayEarlier(subscriptions[0].last_sent_at);
+  tables.newsletter_sent_articles.forEach(row => { row.sent_at = dayEarlier(row.sent_at); });
+  articles.forEach(article => { article.publishedAt = dayEarlier(article.publishedAt); });
+  articles.push(...Array.from({ length: 43 }, (_, index) => storyAged(`second-${index}`, 1)));
+
+  assert.equal((await (await handler(request(reader))).json()).sent, 1);
+  assert.equal(rendered[1].length, 40);
+  assert.ok(rendered[1].every(link => link.includes("/second-")));
+  assert.match(deliveries[1].html, /3 more stories on Kicker News\.[^]*>See all stories</);
+  const recorded = new Set(tables.newsletter_sent_articles.map(row => row.article_link));
+  assert.equal(recorded.size, 80);
+  assert.ok(unlisted.every(link => !recorded.has(link)));
+});
 
 test("the delivery mode helper resolves defaults from the deployment environment", () => {
   const resolve = deliveryMode.resolveNewsletterDeliveryMode;

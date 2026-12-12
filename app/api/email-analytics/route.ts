@@ -247,7 +247,10 @@ export async function GET(request: Request) {
       {
         active_subscriptions: subscriptions.filter((subscription) => subscription.is_active)
           .length,
-        total_articles_sent: sumNumbers(rangedLogs, "article_count"),
+        total_articles_sent: sumNumbers(
+          rangedLogs.filter((row) => row.status === "sent"),
+          "article_count",
+        ),
         total_failed: countByStatus(rangedLogs, "failed"),
         total_sent: countByStatus(rangedLogs, "sent"),
         total_skipped: countByStatus(rangedLogs, "skipped"),

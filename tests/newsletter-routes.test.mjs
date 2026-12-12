@@ -32,6 +32,31 @@ function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "
 }
 function request(body) { return new Request("https://example.com/api/newsletter-subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
 
+test("analytics counts delivered articles from sent runs only", async () => {
+  const log = (status, article_count) => ({ subscription_id: 17, email: "user@example.com", status, error: null, article_count, sent_at: `2026-04-14T13:00:0${article_count % 10}.000Z` });
+  const tables = {
+    newsletter_subscriptions: [{ id: 17, user_id: "user-1", email: "user@example.com", frequency: "daily", is_active: true }],
+    email_send_logs: [log("sent", 3), log("sent", 4), log("skipped", 25), log("failed", 16)],
+  };
+  const admin = { from(table) {
+    const result = { data: tables[table] ?? [], error: null };
+    return { select() { return this; }, eq() { return this; }, in() { return this; }, then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); } };
+  } };
+  const imports = {
+    "@/lib/api-logging": { logApiError() {}, logApiInfo() {} },
+    "@/lib/supabase/admin": { createSupabaseAdminClient: () => admin },
+    "@/lib/supabase/server": { async createSupabaseServerClient() { return { auth: { async getUser() { return { data: { user: { id: "user-1", email: "user@example.com" } } }; } } }; } },
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+  };
+  const code = ts.transpileModule(readFileSync(new URL("../app/api/email-analytics/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports = {};
+  runInNewContext(code, { exports, require(name) { assert.ok(imports[name], `Unexpected dependency ${name}`); return imports[name]; }, URL, Date });
+  const body = await (await exports.GET(new Request("https://example.com/api/email-analytics"))).json();
+  assert.equal(body.overview[0].total_articles_sent, 7);
+  assert.equal(body.overview[0].total_skipped, 1);
+  assert.equal(body.overview[0].total_failed, 1);
+});
+
 for (const [routePath, methods] of [["../app/api/newsletter-subscriptions/route.ts", ["POST", "PUT"]], ["../app/api/newsletter/subscribe/route.ts", ["POST"]]]) {
   for (const method of methods) {
     for (const existing of [null, { id: 17, is_active: false }, ...(method === "PUT" ? [{ id: 17, is_active: true }] : [])]) {

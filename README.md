@@ -237,12 +237,22 @@ The send route is responsible for:
 - unsubscribe handling
 - open and click tracking integration
 
+There are two cadences, counted in New York calendar days: **daily** (one email
+per day) and **weekly** (one every 7 days). Stored `hourly` and `custom`
+subscriptions are delivered daily.
+
+Each email covers the stories published since that subscriber's previous send,
+capped at 2 days (daily) or 7 days (weekly); a first email covers 24 hours or 7
+days. The RSS feeds hold only a few days of stories and none are stored, so a
+weekly email covers only what is still in the feeds. An email lists at most 40
+stories, says how many more there were, and links to the site for them.
+
 The sender reads available subscription columns and defaults missing optional
 preferences, so a pending category migration cannot stop scheduled email delivery.
 The category settings migration is still required to save category preferences.
 For a targeted delivery check, `/api/send-newsletter?email=<subscriber-email>`
 uses the same cron authorization and only considers that active subscription.
-Normal frequency checks and previously sent article exclusions still apply.
+Normal cadence checks and previously sent article exclusions still apply.
 
 Every send request needs `Authorization: Bearer <CRON_SECRET>`, including local
 ones. Local runs default to dry-run: no provider call, no database writes, and a

@@ -150,7 +150,7 @@ export function resolveNewsletterArticleSelection(
     // `articles` already arrive newest-first from the newsletter pipeline, so
     // all_missed mode preserves that stable order after dedupe filtering.
     return {
-      articles: unsentArticles,
+      articles: unsentArticles.slice(0, NEWSLETTER_ARTICLE_LIMIT),
       effectiveMode: "all_missed",
       personalizationReady,
       uniqueClickedArticleCount,
@@ -161,7 +161,7 @@ export function resolveNewsletterArticleSelection(
     // Fall back to all_missed until we have enough distinct newsletter clicks
     // to make ranking reflect real interests instead of noise.
     return {
-      articles: unsentArticles,
+      articles: unsentArticles.slice(0, NEWSLETTER_ARTICLE_LIMIT),
       effectiveMode: "all_missed",
       personalizationReady,
       uniqueClickedArticleCount,

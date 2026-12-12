@@ -74,7 +74,7 @@ for (const mode of ["all_missed", "personalized"]) {
     const profile = { alertKeywords: [], clickedArticleLinks: ["a", "b", "c", "d", "e"], clickedSources: ["NPR"], preferredSource: "NPR" };
     const selected = selectNewsletterArticlesForUser(articles, profile, now, sent, mode);
     const grouped = orderNewsletterArticles(selected, "category");
-    assert.equal(grouped.length, mode === "personalized" ? NEWSLETTER_ARTICLE_LIMIT : articles.length - sent.size);
+    assert.equal(grouped.length, NEWSLETTER_ARTICLE_LIMIT);
     assert.deepEqual(new Set(grouped.map((entry) => entry.link)), new Set(selected.map((entry) => entry.link)));
     assert.ok(grouped.every((entry) => !sent.has(entry.link)));
     for (const category of ["technology", "business"]) {

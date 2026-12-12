@@ -524,16 +524,25 @@ Returns either `{ errorMessage, status }` or the validated settings with
 `canUserReceiveAutomaticNewsletterNow(subscription, now)`:
 
 - Inactive subscription → not eligible.
-- **Daily** uses a calendar-day comparison in `America/New_York`
-  (`Intl.DateTimeFormat("en-CA")`), not a rolling 24 hours — so a daily reader gets
-  at most one email per Eastern day regardless of send time drift.
-- **Hourly / weekly / custom** use rolling windows: 1 h, 7 days, or
-  `customFrequency × 1 h`.
+- There are two cadences, both counted in `America/New_York` calendar days
+  (`Intl.DateTimeFormat("en-CA")`), so send-time drift does not matter.
+  **Daily**: at most one email per Eastern day. **Weekly**: eligible once the
+  previous send's Eastern date is at least 7 days before today's.
+- Stored `hourly` and `custom` frequencies are delivered as daily. The stored
+  values are not changed, and `custom_frequency` is ignored.
 - Never sent before, or an unparseable `last_sent_at` → eligible.
-- A `custom` frequency with an invalid hour value → `invalid-custom-frequency`.
 
-`getRecentNewsletterArticles(articles, now)` then keeps only articles published
-within the last 24 hours (and not in the future).
+`getRecentNewsletterArticles(articles, now, subscription)` then keeps the stories
+in that subscriber's window (never future-dated):
+
+| Cadence | Window | Cap | With no previous send |
+|---|---|---|---|
+| Daily | after the previous `last_sent_at` | 2 days back | 24 hours |
+| Weekly | after the previous `last_sent_at` | 7 days back | 7 days |
+
+The window uses the `last_sent_at` read before the claim; a story published
+exactly then is excluded. Nothing is stored between runs: the RSS feeds hold only
+a few days of stories, so a weekly email covers only what is still in the feeds.
 
 ### 10.3 Send orchestration — [app/api/send-newsletter/route.ts](app/api/send-newsletter/route.ts)
 
@@ -555,8 +564,9 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
    filtered out and counted as skipped. This is the safety valve for production
    targeted sends. In live mode this still sends real email; it is not a dry-run.
 4. **Build personalization maps** once for the whole batch (§10.4).
-5. **Fetch articles once** — `getAllNewsItems({ fresh: true })` → last-24h filter
-   → cross-source story deduplication (§10.5).
+5. **Fetch articles once** — `getAllNewsItems({ fresh: true })`. Each eligible
+   subscriber's window filter (§10.2) and cross-source story deduplication
+   (§10.5) run once per distinct window.
 6. **Per subscriber**:
    - Not eligible → log `skipped` with the reason, continue.
    - No recent articles → log `skipped` / `no-recent-articles`.
@@ -649,13 +659,20 @@ Ties break by newer `publishedAt`, then by original index (stable).
 `resolveNewsletterArticleSelection()` decides what actually ships:
 
 - Always filters out links recorded in `newsletter_sent_articles` for that
-  subscription in the last 8 days (longer than the 24 h article window). If that
-  history cannot be read, nothing is sent. An article can still repeat if its row
-  was never written (a `partial` send, §10.3); no database constraint enforces
+  subscription in the last 8 days (longer than the longest article window). If
+  that history cannot be read, nothing is sent. An article can still repeat if its
+  row was never written (a `partial` send, §10.3); no database constraint enforces
   uniqueness.
-- `all_missed` mode → every unsent recent article, newest first, **uncapped**.
-- `personalized` mode → ranked, diversified, capped at
-  `NEWSLETTER_ARTICLE_LIMIT = 20`.
+- Every mode is capped at `NEWSLETTER_ARTICLE_LIMIT = 40` stories.
+- `all_missed` mode → unsent stories in the window, newest first.
+- `personalized` mode → ranked and diversified.
+- When more stories qualify, the email says how many more there are and links to
+  the site homepage (`APP_BASE_URL`) through click tracking. Homepage clicks do
+  not count towards personalization.
+- **Overflow is not carried over.** Only listed stories are recorded as sent, but
+  the next window starts at this send, so a later email does not include the
+  unlisted ones unless their feed gives them a newer publish date. Readers reach
+  them through the "see all" link, while they are still in the feeds.
 - **Personalization gate:** personalized mode silently falls back to `all_missed`
   until the user has clicked **5 unique newsletter articles**
   (`PERSONALIZATION_MIN_UNIQUE_CLICKS`). Repeat clicks on the same article count
@@ -682,7 +699,11 @@ Both include:
   bottom.
 - `NEWSLETTER_MAILING_ADDRESS` in the footer when configured (CAN-SPAM).
 - A 1×1 tracking pixel when tracking context is present.
-- Subject line: `Kicker News: N stories from the last 24 hours` (singular-aware).
+- Subject line: `Kicker News: today's N stories` or `Kicker News: this week's N
+  stories` (singular-aware). The heading and intro line, in HTML and plain text,
+  say "since yesterday" (daily) or "from the past week" (weekly).
+- Indentation is stripped from the HTML, and titles in click-tracking URLs are cut
+  to 100 characters, to keep a full email under Gmail's ~102 KB clipping limit.
 - Dates rendered in `America/New_York`.
 - New York Times stories labeled **Subscription required** in HTML and plain text.
 - With `sort_order = "category"`, alphabetical category headings in both formats

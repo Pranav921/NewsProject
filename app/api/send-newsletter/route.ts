@@ -8,7 +8,9 @@ import {
   buildNewsletterEmailText,
   buildNewsletterUnsubscribeUrl,
   canUserReceiveAutomaticNewsletterNow,
+  getNewsletterCadence,
   getRecentNewsletterArticles,
+  isNewsletterHomepageLink,
   type NewsletterSubscriptionRow,
 } from "@/lib/newsletter";
 import { resolveNewsletterDeliveryMode } from "@/lib/newsletter-delivery-mode";
@@ -123,9 +125,20 @@ export async function GET(request: Request) {
     filteredSubscriptions,
   );
 
-  const recentArticles = deduplicateNewsletterArticles(
-    getRecentNewsletterArticles(await getAllNewsItems({ fresh: true }), now),
-  );
+  const feedArticles = await getAllNewsItems({ fresh: true });
+  // Each subscriber has their own window. Most share one, so each distinct window
+  // is filtered and deduplicated once.
+  const articlesByWindow = new Map<string, typeof feedArticles>();
+  const getWindowArticles = (subscription: NewsletterSubscriptionRow) => {
+    const key = `${getNewsletterCadence(subscription.frequency)}|${subscription.last_sent_at}`;
+    const articles =
+      articlesByWindow.get(key) ??
+      deduplicateNewsletterArticles(
+        getRecentNewsletterArticles(feedArticles, now, subscription),
+      );
+    articlesByWindow.set(key, articles);
+    return articles;
+  };
 
   const summary: SendResultSummary = {
     attempted: 0,
@@ -163,7 +176,7 @@ export async function GET(request: Request) {
       }
 
       await insertEmailSendLog(supabase, {
-        articleCount: recentArticles.length,
+        articleCount: 0,
         email: subscription.email,
         error: eligibility.reason,
         sentAt: now.toISOString(),
@@ -177,6 +190,9 @@ export async function GET(request: Request) {
     }
 
     summary.eligible_users += 1;
+
+    const cadence = getNewsletterCadence(subscription.frequency);
+    const recentArticles = getWindowArticles(subscription);
 
     if (recentArticles.length === 0) {
       summary.skipped += 1;
@@ -259,6 +275,12 @@ export async function GET(request: Request) {
       continue;
     }
 
+    // Stories past the article limit are not listed or recorded as sent.
+    const moreCount =
+      recentArticles.filter((article) => !sentArticleLinks.has(article.link))
+        .length - rankedArticles.length;
+    const renderOptions = { cadence, moreCount };
+
     if (isDryRun) {
       // A same-length placeholder keeps the size accurate without saving a token.
       const html = buildNewsletterEmailHtml(
@@ -274,6 +296,7 @@ export async function GET(request: Request) {
           email: subscription.email,
         },
         subscription.sort_order ?? "default",
+        renderOptions,
       );
 
       dryRunSubscribers.push({
@@ -281,7 +304,7 @@ export async function GET(request: Request) {
         eligible: true,
         reason: "eligible",
         articleCount: rankedArticles.length,
-        subject: buildNewsletterEmailSubject(rankedArticles.length),
+        subject: buildNewsletterEmailSubject(rankedArticles.length, cadence),
         htmlBytes: Buffer.byteLength(html, "utf8"),
       });
 
@@ -298,7 +321,7 @@ export async function GET(request: Request) {
       summary.failed += 1;
 
       await insertEmailSendLog(supabase, {
-        articleCount: recentArticles.length,
+        articleCount: rankedArticles.length,
         email: subscription.email,
         error: "unsubscribe-token-generation-failed",
         sentAt: now.toISOString(),
@@ -332,12 +355,14 @@ export async function GET(request: Request) {
       subscription.email_format === "compact" ? "compact" : "standard",
       trackingContext,
       subscription.sort_order ?? "default",
+      renderOptions,
     );
     const text = buildNewsletterEmailText(
       rankedArticles,
       unsubscribeUrl,
       subscription.email_format === "compact" ? "compact" : "standard",
       subscription.sort_order ?? "default",
+      { ...renderOptions, tracking: trackingContext },
     );
 
     const claimedAt = now.toISOString();
@@ -388,7 +413,7 @@ export async function GET(request: Request) {
       html,
       idempotencyKey: `newsletter-${subscription.id}-${claimedAt}`,
       headers: emailHeaders,
-      subject: buildNewsletterEmailSubject(rankedArticles.length),
+      subject: buildNewsletterEmailSubject(rankedArticles.length, cadence),
       text,
     });
 
@@ -476,7 +501,11 @@ export async function GET(request: Request) {
     eligible: summary.eligible_users,
     failed: summary.failed,
     partial: summary.partial,
-    recentArticles: recentArticles.length,
+    // Feed stories inside the widest window, before deduplication.
+    recentArticles: getRecentNewsletterArticles(feedArticles, now, {
+      frequency: "weekly",
+      last_sent_at: null,
+    }).length,
     sent: summary.sent,
     skipped: summary.skipped,
     subscriptionsConsidered: filteredSubscriptions.length,
@@ -807,7 +836,7 @@ function getPersonalizationProfile(
     ...(maps.clickedArticleLinksBySubscriptionId.get(subscription.id) ?? []),
     ...(userId ? maps.clickedArticleLinksByUserId.get(userId) ?? [] : []),
     ...(maps.clickedArticleLinksByEmail.get(normalizedEmail) ?? []),
-  ]);
+  ]).filter((link) => !isNewsletterHomepageLink(link));
   const clickedSources = dedupeStrings([
     ...(maps.clickedSourcesBySubscriptionId.get(subscription.id) ?? []),
     ...(userId ? maps.clickedSourcesByUserId.get(userId) ?? [] : []),

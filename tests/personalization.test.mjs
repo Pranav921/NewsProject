@@ -323,7 +323,7 @@ test("users with 0 clicks receive all missed articles even if personalized is re
   assert.equal(result.effectiveMode, "all_missed");
   assert.equal(result.personalizationReady, false);
   assert.equal(result.uniqueClickedArticleCount, 0);
-  assert.equal(result.articles.length, articles.length);
+  assert.equal(result.articles.length, NEWSLETTER_ARTICLE_LIMIT);
 });
 
 test("users with 4 unique clicks still receive all missed articles", () => {
@@ -353,7 +353,7 @@ test("users with 4 unique clicks still receive all missed articles", () => {
   assert.equal(result.effectiveMode, "all_missed");
   assert.equal(result.personalizationReady, false);
   assert.equal(result.uniqueClickedArticleCount, 4);
-  assert.equal(result.articles.length, articles.length);
+  assert.equal(result.articles.length, NEWSLETTER_ARTICLE_LIMIT);
 });
 
 test("users with 5 unique clicks can receive personalized ranking", () => {
@@ -489,7 +489,7 @@ test("all_missed mode never uses personalization", () => {
   );
 
   assert.equal(result.effectiveMode, "all_missed");
-  assert.equal(result.articles.length, articles.length - 1);
+  assert.equal(result.articles.length, NEWSLETTER_ARTICLE_LIMIT);
   assert.ok(
     !result.articles.some((article) => article.link === "https://example.com/all-missed-1"),
   );
@@ -545,7 +545,7 @@ test("selectNewsletterArticlesForUser defaults missing article_mode to all_misse
     null,
   );
 
-  assert.equal(selected.length, articles.length);
+  assert.equal(selected.length, NEWSLETTER_ARTICLE_LIMIT);
 });
 
 test("getValidatedNewsletterSettings defaults article_mode to all_missed", () => {
