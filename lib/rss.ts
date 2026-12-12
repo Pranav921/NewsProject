@@ -4,6 +4,7 @@ import { normalizeArticleLink } from "./news-updates.ts";
 import { cleanSummary, stripCdata, stripHtml } from "./rss-format.ts";
 import type { FeedDefinition, FeedIssue, FeedStatus, NewsItem } from "./types.ts";
 import { createFeedCache } from "./feed-cache.ts";
+import { readNewsFixtureSnapshot } from "./news-fixture.ts";
 
 const cacheGlobal = globalThis as typeof globalThis & { __kickerFeedCache?: ReturnType<typeof createFeedCache<NewsItem>> };
 const feedCache = cacheGlobal.__kickerFeedCache ??= createFeedCache<NewsItem>();
@@ -420,6 +421,9 @@ export async function getAllNewsItems(
 }
 
 export async function getNewsSnapshot(options: GetAllNewsItemsOptions = {}) {
+  const fixtureSnapshot = await readNewsFixtureSnapshot(process.env);
+  if (fixtureSnapshot) return fixtureSnapshot;
+
   const feedResults = await Promise.all(
     RSS_FEEDS.map((feed) => feedCache.read(feed.url, () => fetchFeed(feed), options.fresh)),
   );

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs"
+    "test": "node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "ui-evidence": "playwright test ui-evidence.spec.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

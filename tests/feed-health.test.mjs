@@ -23,7 +23,8 @@ function loadRss(fetchImpl, logs = []) {
   return loadAiModule("../../lib/rss.ts", {
     "./news-categories.ts": categories, "./feeds.ts": { RSS_FEEDS: FEEDS }, "./news-updates.ts": updates,
     "./rss-format.ts": format, "./feed-cache.ts": feedCache,
-  }, { fetch: fetchImpl, console: { info() {}, error() {}, warn: (label, data) => logs.push({ label, ...data }) } });
+    "./news-fixture.ts": { readNewsFixtureSnapshot: async () => null },
+  },{ fetch: fetchImpl, console: { info() {}, error() {}, warn: (label, data) => logs.push({ label, ...data }) } });
 }
 
 test("feed failures map to fixed, sanitized categories", () => {
