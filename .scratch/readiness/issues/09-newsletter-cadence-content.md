@@ -27,6 +27,8 @@ under Gmail's ~102 KB clipping limit. The subject and heading name the right per
 
 **Before and after:** no
 
+<!-- Answer to run 20261212-141909's question: the e2e command was configured too early by the lead and has been removed. No browser suite exists until ticket 04 lands, so this ticket has no browser check; do not add or stub an e2e script. -->
+
 ## Acceptance criteria
 
 - [ ] [critical] Eligibility uses New York calendar days. Daily: eligible when there is no previous send, or the previous send was on an earlier New York date (as today). Weekly: eligible when there is no previous send, or the previous send's New York date is at least 7 calendar days before today's. `hourly` and `custom` subscriptions follow the daily rule. A 21-day simulation at the cron time with ±1 hour jitter in both directions proves it:

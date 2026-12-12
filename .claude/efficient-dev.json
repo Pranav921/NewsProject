@@ -1,7 +1,3 @@
 {
-  "auto_commit": true,
-  "commands": {
-    "e2e": "npm run test:e2e",
-    "e2e_targeted": "npx playwright test {specs}"
-  }
+  "auto_commit": true
 }
