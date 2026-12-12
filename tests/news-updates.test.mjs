@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  getAnnouncedArticles,
   getNewArticleLinks,
+  mergeNewArticles,
   normalizeArticleLink,
   resolveCurrentLinks,
 } from "../lib/news-updates.ts";
@@ -86,4 +88,51 @@ test("normalizeArticleLink remains the canonical identity comparison key", () =>
     normalizeArticleLink("https://example.com/story-a/#fragment"),
     "https://example.com/story-a",
   );
+});
+
+const story = (id, publishedAt, extra = {}) => ({
+  title: id, link: `https://example.com/${id}`, source: "BBC News", summary: null, publishedAt, ...extra,
+});
+const titles = (articles) => articles.map((article) => article.title);
+
+test("merge returns newest first, keeps ties in order and sorts a missing date as 0", () => {
+  const current = [story("tie-a", "2026-12-01T10:00:00Z"), story("tie-b", "2026-12-01T10:00:00Z"), story("undated", null)];
+  const incoming = [story("old", "2026-11-01T00:00:00Z"), story("newest", "2026-12-01T11:00:00Z"), story("tie-c", "2026-12-01T10:00:00Z")];
+
+  assert.deepEqual(titles(mergeNewArticles(current, incoming)), ["newest", "tie-a", "tie-b", "tie-c", "old", "undated"]);
+});
+
+test("merge keeps the existing object for a link that is already present", () => {
+  const existing = story("a", "2026-12-01T10:00:00Z");
+  const incoming = [
+    { ...existing, link: `${existing.link}/#top`, title: "rewritten" },
+    story("b", "2026-12-01T09:00:00Z"),
+    story("b", "2026-12-01T09:00:00Z", { title: "b again" }),
+  ];
+  const merged = mergeNewArticles([existing], incoming);
+
+  assert.equal(merged[0], existing);
+  assert.deepEqual(titles(merged), ["a", "b"]);
+});
+
+test("merge is a union: it never removes a current story or mutates its inputs", () => {
+  const current = [story("a", "2026-12-01T10:00:00Z"), story("b", "2026-12-01T09:00:00Z")];
+
+  assert.deepEqual(titles(mergeNewArticles(current, [])), ["a", "b"]);
+  assert.deepEqual(titles(mergeNewArticles(current, [story("c", "2026-12-01T11:00:00Z")])), ["c", "a", "b"]);
+  assert.deepEqual(titles(current), ["a", "b"]);
+});
+
+test("a recovered feed is not announced", () => {
+  const current = [story("a", null), story("n", null, { source: "NPR" })];
+  const detected = [
+    story("fresh", null),
+    story("absent-source", null, { source: "NASA" }),
+    story("was-unavailable", null, { source: "NPR" }),
+  ];
+  const status = (state) => ({ failedFeeds: 1, staleFeeds: 0, issues: [{ source: "NPR", topic: "headlines", state, lastSuccessAt: null }] });
+
+  assert.deepEqual(titles(getAnnouncedArticles(current, detected, status("unavailable"))), ["fresh"]);
+  assert.deepEqual(titles(getAnnouncedArticles(current, detected, status("stale"))), ["fresh", "was-unavailable"]);
+  assert.deepEqual(titles(getAnnouncedArticles(current, detected, null)), ["fresh", "was-unavailable"]);
 });

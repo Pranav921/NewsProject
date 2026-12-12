@@ -13,7 +13,11 @@ type NewsListProps = {
   emptyStateAction?: ReactNode;
   emptyStateMessage?: string;
   emptyStateTitle?: string;
+  /** Changes whenever the reader changes what the list is filtered to. */
+  filterKey?: string;
   newArticleLinks?: string[];
+  /** Mount enough cards to include the first new story. */
+  revealNewStory?: boolean;
   onAlertAction?: (article: NewsItem) => void;
   onToggleSavedArticle?: (article: NewsItem) => void;
   savedArticleLinks?: string[];
@@ -27,7 +31,9 @@ export function NewsList({
   emptyStateAction,
   emptyStateMessage = "The RSS parser is ready, but no articles were returned right now. This can happen if a feed is temporarily unavailable while developing locally.",
   emptyStateTitle = "No news yet",
+  filterKey = "",
   newArticleLinks = [],
+  revealNewStory = false,
   onAlertAction,
   onToggleSavedArticle,
   savedArticleLinks = [],
@@ -36,13 +42,24 @@ export function NewsList({
 }: NewsListProps) {
   // All filters/counts still operate on the complete feed. Bound mounted cards
   // instead of hydrating hundreds of hidden mobile/desktop action components.
-  const [page, setPage] = useState({ articles, limit: 30 });
-  const visibleLimit = page.articles === articles ? page.limit : 30;
+  const [page, setPage] = useState({ articles, filterKey, limit: 30 });
+  // Stories merged in by a poll keep what the reader loaded; a filter change or a
+  // replaced list starts again. Adjusted during render, so no short list is painted.
+  if (page.articles !== articles || page.filterKey !== filterKey) {
+    const links = new Set(articles.map((article) => article.link));
+    const onlyAdded = page.filterKey === filterKey && page.articles.every((article) => links.has(article.link));
+    setPage({ articles, filterKey, limit: onlyAdded ? page.limit : 30 });
+  }
   const newArticleLinkSet = new Set(newArticleLinks);
   const savedArticleLinkSet = new Set(savedArticleLinks);
   const leadArticle = getLeadArticle(articles);
   const shouldShowMobileHero = Boolean(leadArticle && isBreakingStory(leadArticle));
-  const visibleArticles = (leadArticle ? [leadArticle, ...articles.filter((article) => article.link !== leadArticle.link)] : articles).slice(0, visibleLimit);
+  const orderedArticles = leadArticle ? [leadArticle, ...articles.filter((article) => article.link !== leadArticle.link)] : articles;
+  const visibleLimit = Math.max(
+    page.limit,
+    revealNewStory ? orderedArticles.findIndex((article) => newArticleLinkSet.has(article.link)) + 1 : 0,
+  );
+  const visibleArticles = orderedArticles.slice(0, visibleLimit);
   const desktopArticles = leadArticle
     ? visibleArticles.filter((article) => article.link !== leadArticle.link)
     : visibleArticles;
@@ -134,7 +151,7 @@ export function NewsList({
       {visibleLimit < articles.length ? (
         <div className="flex flex-wrap items-center justify-center gap-3 py-3">
           <p className="text-sm text-text-sub">Showing {visibleArticles.length} of {articles.length} stories</p>
-          <button type="button" onClick={() => setPage({ articles, limit: visibleLimit + 30 })}
+          <button type="button" onClick={() => setPage({ articles, filterKey, limit: visibleLimit + 30 })}
             className="min-h-11 rounded-xl border border-border-strong bg-surface px-5 py-2 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Show more stories
           </button>

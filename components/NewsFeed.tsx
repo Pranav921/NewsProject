@@ -13,6 +13,7 @@ import { NEWS_CATEGORIES, filterArticlesByCategory, getArticleCategory } from "@
 import { filterArticlesByCoverage } from "@/lib/feeds";
 import {
   getNewArticleLinks,
+  HANDLED_NEW_ARTICLE_LINKS_KEY,
   PENDING_NEW_ARTICLE_LINKS_KEY,
   PENDING_PREVIOUS_LINKS_KEY,
   resolveCurrentLinks,
@@ -39,7 +40,7 @@ import {
   normalizeUserPreferences,
 } from "@/lib/user-preferences";
 import type { FormEvent, ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type NewsFeedProps = {
   activeShellTab?: ShellTab;
@@ -159,6 +160,9 @@ export function NewsFeed({
     [articles],
   );
   const [newArticleLinks, setNewArticleLinks] = useState<string[]>([]);
+  const [revealNewStory, setRevealNewStory] = useState(false);
+  const focusNewStoryRef = useRef(false);
+  const feedRef = useRef<HTMLDivElement>(null);
   const savedArticleLinks = useMemo(
     () => savedArticles.map((article) => article.link),
     [savedArticles],
@@ -670,9 +674,12 @@ export function NewsFeed({
     const pendingNewLinks = sessionStorage.getItem(PENDING_NEW_ARTICLE_LINKS_KEY);
 
     if (!savedPreviousLinks && !pendingNewLinks) {
-      setNewArticleLinks([]);
+      // A quiet merge of a recovered feed leaves existing badges in place.
+      setNewArticleLinks((links) => resolveCurrentLinks(currentLinks, links));
       return;
     }
+
+    setRevealNewStory(Boolean(pendingNewLinks));
 
     let shouldClearPendingLinks = true;
 
@@ -687,6 +694,12 @@ export function NewsFeed({
         setNewArticleLinks(resolvedPromptDetectedLinks);
         shouldClearPendingLinks =
           resolvedPromptDetectedLinks.length === promptDetectedLinks.length;
+
+        if (shouldClearPendingLinks) {
+          // Written only now that the stories are in the list; the next poll clears it.
+          sessionStorage.setItem(HANDLED_NEW_ARTICLE_LINKS_KEY, pendingNewLinks);
+          focusNewStoryRef.current = true;
+        }
 
         return;
       }
@@ -707,6 +720,35 @@ export function NewsFeed({
       }
     }
   }, [currentLinks]);
+
+  // After the pill is used, take keyboard and screen-reader users to the first new story.
+  useEffect(() => {
+    if (!focusNewStoryRef.current) return;
+    focusNewStoryRef.current = false;
+    let attempts = 0;
+    let frame = 0;
+
+    function focusFirstNewStory() {
+      const feed = feedRef.current;
+      if (!feed) return;
+      const story = Array.from(feed.querySelectorAll<HTMLElement>("[data-new-story]"))
+        .find((link) => link.getClientRects().length > 0);
+
+      if (story) {
+        story.focus();
+      } else if (attempts++ < 30) {
+        // The feed panel may still be hidden while the dashboard switches sections.
+        frame = requestAnimationFrame(focusFirstNewStory);
+      } else {
+        // The filters hide every new story: stay in the feed.
+        feed.tabIndex = -1;
+        feed.focus({ preventScroll: true });
+      }
+    }
+
+    focusFirstNewStory();
+    return () => cancelAnimationFrame(frame);
+  }, [newArticleLinks]);
 
   useEffect(() => {
     if (newArticleLinks.length === 0 && showOnlyNew) {
@@ -908,7 +950,7 @@ export function NewsFeed({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 focus:outline-none" ref={feedRef}>
       <section className="border-y border-[var(--border)] bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(26,24,20,0.03)] sm:px-4 sm:py-3.5 lg:-mx-7 lg:px-7 xl:-mx-7 xl:px-[28px] xl:py-[10px] 2xl:-mx-8 2xl:px-8">
         <div
           className="flex flex-col gap-2.5 xl:flex-row xl:flex-wrap xl:items-center xl:gap-[10px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -1226,7 +1268,9 @@ export function NewsFeed({
           alertImportanceByLink={SHOW_ALERTS_UI ? alertImportanceByLink : {}}
           articles={displayedArticles}
           emptyStateAction={emptyState.action}
+          filterKey={JSON.stringify([effectiveFeedMode, normalizedSearchQuery, coverageFilter, categoryFilter, activeSource, timeFilter, showOnlyNew, alertMatchView])}
           newArticleLinks={newArticleLinks}
+          revealNewStory={revealNewStory}
           onAlertAction={SHOW_ALERTS_UI ? handleAlertAction : undefined}
           onToggleSavedArticle={handleToggleSavedArticle}
           savedArticleLinks={savedArticleLinks}

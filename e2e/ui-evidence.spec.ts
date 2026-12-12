@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
+import { openWithPendingStories, showPendingStories, updatePill } from "./support/new-updates";
 import { axeViolations, expect, fixture, isolate, openHome, test } from "./support/test";
 
 type Capture = {
@@ -9,7 +10,9 @@ type Capture = {
   height: number;
   journey: string;
   action: string;
-  open: (page: Page) => Promise<void>;
+  /** Defaults to true. False shows what the reader sees after the focus scroll. */
+  fullPage?: boolean;
+  open: (page: Page) => Promise<void | Record<string, unknown>>;
 };
 
 const CAPTURES: Capture[] = [
@@ -44,13 +47,67 @@ const CAPTURES: Capture[] = [
       await page.waitForLoadState("networkidle");
     },
   },
+  {
+    state: "pill-visible-desktop",
+    label: "New updates pill, desktop",
+    width: 1440,
+    height: 900,
+    journey: "new-updates",
+    action: "Let a poll find 3 new stories",
+    fullPage: false,
+    open: (page) => openWithPendingStories(page),
+  },
+  {
+    state: "pill-clicked-desktop",
+    label: "After using the pill, desktop",
+    width: 1440,
+    height: 900,
+    journey: "new-updates",
+    action: "Click the 3 new updates pill",
+    fullPage: false,
+    open: async (page) => {
+      await openWithPendingStories(page);
+      await showPendingStories(page);
+    },
+  },
+  {
+    state: "pill-clicked-filtered-mobile",
+    label: "After using the pill with a category filter, phone",
+    width: 390,
+    height: 844,
+    journey: "new-updates",
+    action: "Choose Technology, then tap the pill",
+    fullPage: false,
+    open: async (page) => {
+      await openWithPendingStories(page, "technology");
+      await showPendingStories(page);
+    },
+  },
+  {
+    state: "pill-visible-mobile",
+    label: "New updates pill, phone",
+    width: 390,
+    height: 844,
+    journey: "new-updates",
+    action: "Let a poll find 3 new stories",
+    fullPage: false,
+    open: async (page) => {
+      await openWithPendingStories(page);
+      // Polled because the pill scales in.
+      const height = async () => (await updatePill(page).boundingBox())!.height;
+      await expect.poll(height).toBeGreaterThanOrEqual(44);
+      return { pillHeight: await height() };
+    },
+  },
 ];
 
 test("saves screenshots and a manifest for UI review", async ({ browser, contextOptions, baseURL }) => {
+  // One test drives every capture, which outgrows the per-test default.
+  test.setTimeout(180_000);
   await mkdir("ui-evidence", { recursive: true });
   const captures = [];
 
-  for (const { open, width, height, ...capture } of CAPTURES) {
+  for (const { open, width, height, fullPage = true, ...capture } of CAPTURES) {
     const touch = width < 1024;
     const context = await browser.newContext({
       ...contextOptions,
@@ -63,16 +120,16 @@ test("saves screenshots and a manifest for UI review", async ({ browser, context
     });
     await isolate(context);
     const page = await context.newPage();
-    await open(page);
+    const measured = await open(page);
 
     const file = `ui-evidence/${capture.state}.png`;
-    await page.screenshot({ path: file, fullPage: true, animations: "disabled", style: "nextjs-portal { display: none; }" });
+    await page.screenshot({ path: file, fullPage, animations: "disabled", style: "nextjs-portal { display: none; }" });
     const violations = await axeViolations(page);
     captures.push({
       file,
       ...capture,
       viewport: `${width}x${height}`,
-      measurements: { axeViolations: Object.fromEntries(violations.map((violation) => [violation.id, violation.nodes.length])) },
+      measurements: { ...measured, axeViolations: Object.fromEntries(violations.map((violation) => [violation.id, violation.nodes.length])) },
     });
     await context.close();
   }

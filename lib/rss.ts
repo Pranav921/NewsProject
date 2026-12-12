@@ -1,6 +1,6 @@
 import { categoryFromPublisherLabels, getArticleCategory } from "./news-categories.ts";
 import { RSS_FEEDS } from "./feeds.ts";
-import { normalizeArticleLink } from "./news-updates.ts";
+import { compareNewestFirst, normalizeArticleLink } from "./news-updates.ts";
 import { cleanSummary, stripCdata, stripHtml } from "./rss-format.ts";
 import type { FeedDefinition, FeedIssue, FeedStatus, NewsItem } from "./types.ts";
 import { createFeedCache } from "./feed-cache.ts";
@@ -406,12 +406,7 @@ function dedupeByLink(items: NewsItem[]): NewsItem[] {
 }
 
 function sortNewestFirst(items: NewsItem[]): NewsItem[] {
-  return [...items].sort((left, right) => {
-    const leftTime = left.publishedAt ? Date.parse(left.publishedAt) : 0;
-    const rightTime = right.publishedAt ? Date.parse(right.publishedAt) : 0;
-
-    return rightTime - leftTime;
-  });
+  return [...items].sort(compareNewestFirst);
 }
 
 export async function getAllNewsItems(

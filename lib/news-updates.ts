@@ -1,3 +1,5 @@
+import type { FeedStatus, NewsItem } from "./types";
+
 export const PENDING_PREVIOUS_LINKS_KEY = "breaking-news-previous-links";
 export const PENDING_NEW_ARTICLE_LINKS_KEY = "breaking-news-pending-new-links";
 export const HANDLED_NEW_ARTICLE_LINKS_KEY = "breaking-news-handled-new-links";
@@ -14,10 +16,48 @@ export function preparePendingNewArticleRefresh(
     PENDING_NEW_ARTICLE_LINKS_KEY,
     JSON.stringify(newArticleLinks),
   );
-  sessionStorage.setItem(
-    HANDLED_NEW_ARTICLE_LINKS_KEY,
-    JSON.stringify(newArticleLinks),
+}
+
+/** Newest first; a missing date sorts as 0. Shared with the server feed. */
+export function compareNewestFirst(left: NewsItem, right: NewsItem): number {
+  const leftTime = left.publishedAt ? Date.parse(left.publishedAt) : 0;
+  const rightTime = right.publishedAt ? Date.parse(right.publishedAt) : 0;
+
+  return rightTime - leftTime;
+}
+
+/** Stories in `incoming` whose link is not in `current`, each once. */
+export function getNewArticles(current: NewsItem[], incoming: NewsItem[]): NewsItem[] {
+  const seenLinks = new Set(current.map((article) => normalizeArticleLink(article.link)));
+
+  return incoming.filter((article) => {
+    const link = normalizeArticleLink(article.link);
+    if (!link || seenLinks.has(link)) return false;
+    seenLinks.add(link);
+    return true;
+  });
+}
+
+/** A union, never a replacement: a poll may cover fewer feeds than the current list. */
+export function mergeNewArticles(current: NewsItem[], incoming: NewsItem[]): NewsItem[] {
+  return [...current, ...getNewArticles(current, incoming)].sort(compareNewestFirst);
+}
+
+/**
+ * The new stories worth announcing. A source with nothing on screen, or one
+ * reported unavailable, is a recovered feed rather than fresh news.
+ */
+export function getAnnouncedArticles(
+  current: NewsItem[],
+  detected: NewsItem[],
+  feedStatus: FeedStatus | null,
+): NewsItem[] {
+  const shownSources = new Set(current.map((article) => article.source));
+  const unavailableSources = new Set(
+    feedStatus?.issues?.filter((issue) => issue.state === "unavailable").map((issue) => issue.source),
   );
+
+  return detected.filter((article) => shownSources.has(article.source) && !unavailableSources.has(article.source));
 }
 
 export function normalizeArticleLink(link: string): string {

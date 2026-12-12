@@ -3,7 +3,7 @@
 import { AppShell, type ShellTab } from "@/components/AppShell";
 import { AiHub } from "@/components/AiHub";
 import { DashboardTabs, type DashboardSection } from "@/components/DashboardTabs";
-import { NewArticlesPrompt } from "@/components/NewArticlesPrompt";
+import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
 import { NewsFeed } from "@/components/NewsFeed";
 import { fetchLatestNews } from "@/lib/news-client";
 import type { FeedStatus, NewsItem, SavedArticle, UserPreferences } from "@/lib/types";
@@ -42,8 +42,6 @@ export function DashboardView({
   const [currentFeedError, setCurrentFeedError] = useState(feedErrorMessage);
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);
   const [activeShellTab, setActiveShellTab] = useState<ShellTab>("feed");
-  const [pendingUpdateCount, setPendingUpdateCount] = useState(0);
-  const [pendingUpdateLinks, setPendingUpdateLinks] = useState<string[]>([]);
   const articleLinks = currentArticles.map((article) => article.link);
   const [, setSavedArticleCount] = useState(
     initialSavedArticles.length,
@@ -96,12 +94,26 @@ export function DashboardView({
     setCurrentFeedStatus(feedStatus);
   }
 
+  const updates = useNewsUpdates({
+    articles: currentArticles,
+    feedStatus: currentFeedStatus,
+    setArticles: setCurrentArticles,
+    setFeedError: setCurrentFeedError,
+    setFeedStatus: setCurrentFeedStatus,
+    onShow: () => {
+      selectSection("news");
+      setActiveShellTab("feed");
+    },
+  });
+
   async function refreshArticles() {
     // Refreshed stories appear in the News Feed, so show it instead of updating a hidden panel.
     selectSection("news");
-    const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
-    setCurrentArticles(latestArticles);
-    setCurrentFeedError(null);
+    await updates.trackRefresh(async () => {
+      const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
+      setCurrentArticles(latestArticles);
+      setCurrentFeedError(null);
+    });
   }
 
   return (
@@ -111,8 +123,10 @@ export function DashboardView({
         activeTab={activeShellTab}
         onRefresh={refreshArticles}
         onTabChange={setActiveShellTab}
-        pendingUpdateCount={pendingUpdateCount}
-        pendingUpdateLinks={pendingUpdateLinks}
+        onShowUpdates={updates.showPending}
+        pendingUpdateCount={updates.pendingCount}
+        isRefreshing={updates.isRefreshing}
+        updateAnnouncement={updates.announcement}
         refreshLinks={articleLinks}
         userEmail={userEmail}
         viewerMode="authenticated"
@@ -121,8 +135,7 @@ export function DashboardView({
       <NewArticlesPrompt
         key={articleLinks.join("|")}
         initialLinks={articleLinks}
-        onPendingCountChange={setPendingUpdateCount}
-        onPendingLinksChange={setPendingUpdateLinks}
+        onDetected={updates.handleDetected}
       />
 
       {aiAvailable && <DashboardTabs ref={tabsRef} section={section} onSelect={selectSection} />}

@@ -1,5 +1,4 @@
 import { AccountMenu } from "@/components/AccountMenu";
-import { preparePendingNewArticleRefresh } from "@/lib/news-updates";
 import Image from "next/image";
 
 export type ShellTab = "feed" | "saved" | "alerts";
@@ -7,10 +6,12 @@ export type ShellTab = "feed" | "saved" | "alerts";
 type AppShellProps = {
   activeTab: ShellTab;
   onRefresh?: () => Promise<void> | void;
+  onShowUpdates?: () => void;
   onTabChange: (tab: ShellTab) => void;
   pendingUpdateCount?: number;
-  pendingUpdateLinks?: string[];
   refreshLinks?: string[];
+  isRefreshing?: boolean;
+  updateAnnouncement?: string;
   userEmail?: string | null;
   viewerMode: "authenticated" | "public";
 };
@@ -18,10 +19,12 @@ type AppShellProps = {
 export function AppShell({
   activeTab,
   onRefresh,
+  onShowUpdates,
   onTabChange,
   pendingUpdateCount = 0,
-  pendingUpdateLinks = [],
   refreshLinks = [],
+  isRefreshing = false,
+  updateAnnouncement = "",
   userEmail = null,
   viewerMode,
 }: AppShellProps) {
@@ -32,17 +35,10 @@ export function AppShell({
       ? "1 new update"
       : `${pendingUpdateCount} new updates`;
 
-  async function handlePendingRefresh() {
-    if (pendingUpdateLinks.length === 0) {
-      return;
-    }
-
-    preparePendingNewArticleRefresh(refreshLinks, pendingUpdateLinks);
-    await onRefresh?.();
-  }
-
   return (
     <header className="relative -mx-3 border-b border-[var(--border)] bg-white sm:-mx-6 lg:-mx-7 2xl:-mx-8">
+      {/* Always mounted, so screen readers hear changes to its text. */}
+      <p aria-live="polite" className="sr-only" role="status">{updateAnnouncement}</p>
       <div className="mx-auto w-full px-3 py-2 sm:px-6 md:flex md:min-h-[52px] md:items-center md:justify-between md:px-[40px]">
         <div className="flex items-center justify-between gap-3 md:min-w-0 md:flex-1 md:flex-wrap md:gap-y-2">
           <div className="flex shrink-0 items-center gap-4 md:mr-8">
@@ -71,11 +67,10 @@ export function AppShell({
             {pendingUpdateCount > 0 ? (
               <button
                 aria-label={`Refresh to show ${updateLabel}`}
-                className="badge-in hidden min-h-9 cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-[14px] text-white shadow-[0_2px_12px_rgba(173,0,104,0.27)] transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 md:inline-flex"
+                className="badge-in hidden min-h-9 cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-[14px] text-white shadow-[0_2px_12px_rgba(173,0,104,0.27)] transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 md:inline-flex"
+                disabled={isRefreshing}
                 type="button"
-                onClick={() => {
-                  void handlePendingRefresh();
-                }}
+                onClick={onShowUpdates}
               >
                 <span className="inline-flex h-[5px] w-[5px] rounded-full bg-white shadow-[0_0_0_0_rgba(255,255,255,0.35)] animate-[live-dot-pulse_1.8s_ease-out_infinite]" />
                 {updateLabel}
@@ -98,11 +93,10 @@ export function AppShell({
             <div className="flex justify-start border-t border-[var(--border)] pt-2.5">
               <button
                 aria-label={`Refresh to show ${updateLabel}`}
-                className="badge-in inline-flex min-h-9 cursor-pointer items-center justify-center rounded-full bg-[var(--accent)] px-[18px] py-[7px] text-white shadow-[0_2px_12px_rgba(173,0,104,0.27)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+                className="badge-in inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-[var(--accent)] px-[18px] py-[7px] text-white shadow-[0_2px_12px_rgba(173,0,104,0.27)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isRefreshing}
                 type="button"
-                onClick={() => {
-                  void handlePendingRefresh();
-                }}
+                onClick={onShowUpdates}
               >
                 {updateLabel}
               </button>

@@ -245,6 +245,7 @@ export function NewsCard({
 
             <a
               aria-label={`Open article: ${article.title}`}
+              data-new-story={isNew || undefined}
               className="mb-[7px] block text-balance text-[14px] font-semibold leading-[1.45] text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
               href={article.link}
               rel="noreferrer noopener"
@@ -297,6 +298,7 @@ export function NewsCard({
 
               <a
                 aria-label={`Open article: ${article.title}`}
+                data-new-story={isNew || undefined}
                 className={`mb-[7px] block text-balance text-[15px] font-semibold leading-[1.45] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
                   isBreaking ? "text-[var(--breaking)]" : ""
                 }`}
@@ -350,6 +352,7 @@ export function NewsCard({
 
           <a
             aria-label={`Open article: ${article.title}`}
+            data-new-story={isNew || undefined}
             className={`mb-[8px] text-balance text-[16px] font-semibold leading-[1.4] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
               isBreaking ? "text-[var(--breaking)]" : ""
             }`}

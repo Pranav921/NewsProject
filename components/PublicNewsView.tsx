@@ -2,7 +2,7 @@
 
 import { AuthPanel } from "@/components/AuthPanel";
 import { AppShell, type ShellTab } from "@/components/AppShell";
-import { NewArticlesPrompt } from "@/components/NewArticlesPrompt";
+import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
 import { NewsFeed } from "@/components/NewsFeed";
 import { PublicFooter } from "@/components/PublicFooter";
 import { fetchLatestNews } from "@/lib/news-client";
@@ -25,9 +25,15 @@ export function PublicNewsView({
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);
   const [activeShellTab, setActiveShellTab] = useState<ShellTab>("feed");
   const [isAuthPanelVisible, setIsAuthPanelVisible] = useState(false);
-  const [pendingUpdateCount, setPendingUpdateCount] = useState(0);
-  const [pendingUpdateLinks, setPendingUpdateLinks] = useState<string[]>([]);
   const articleLinks = currentArticles.map((article) => article.link);
+  const updates = useNewsUpdates({
+    articles: currentArticles,
+    feedStatus: currentFeedStatus,
+    setArticles: setCurrentArticles,
+    setFeedError: setCurrentFeedError,
+    setFeedStatus: setCurrentFeedStatus,
+    onShow: () => setActiveShellTab("feed"),
+  });
 
   // Reset local refresh results only when a new server snapshot arrives.
   const [serverSnapshot, setServerSnapshot] = useState({ articles, feedErrorMessage, feedStatus });
@@ -57,9 +63,11 @@ export function PublicNewsView({
   }, []);
 
   async function refreshArticles() {
-    const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
-    setCurrentArticles(latestArticles);
-    setCurrentFeedError(null); // stories loaded, so any earlier "no stories" error is resolved
+    await updates.trackRefresh(async () => {
+      const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
+      setCurrentArticles(latestArticles);
+      setCurrentFeedError(null); // stories loaded, so any earlier "no stories" error is resolved
+    });
   }
 
   return (
@@ -68,8 +76,10 @@ export function PublicNewsView({
         activeTab={activeShellTab}
         onRefresh={refreshArticles}
         onTabChange={setActiveShellTab}
-        pendingUpdateCount={pendingUpdateCount}
-        pendingUpdateLinks={pendingUpdateLinks}
+        onShowUpdates={updates.showPending}
+        pendingUpdateCount={updates.pendingCount}
+        isRefreshing={updates.isRefreshing}
+        updateAnnouncement={updates.announcement}
         refreshLinks={articleLinks}
         viewerMode="public"
       />
@@ -77,8 +87,7 @@ export function PublicNewsView({
       <NewArticlesPrompt
         key={articleLinks.join("|")}
         initialLinks={articleLinks}
-        onPendingCountChange={setPendingUpdateCount}
-        onPendingLinksChange={setPendingUpdateLinks}
+        onDetected={updates.handleDetected}
       />
 
       {isAuthPanelVisible ? (
