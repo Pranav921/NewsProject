@@ -1,4 +1,3 @@
-import { AdvertiseContactForm } from "@/components/AdvertiseContactForm";
 import { PublicPageShell } from "@/components/PublicPageShell";
 import { buildPageMetadata } from "@/lib/seo";
 import type { Metadata } from "next";
@@ -9,6 +8,10 @@ export const metadata: Metadata = buildPageMetadata({
   pathname: "/advertise",
   title: "Advertise with Kicker News",
 });
+
+const ADVERTISING_MAILTO = `mailto:latest@kicker.news?subject=${encodeURIComponent(
+  "Advertising inquiry",
+)}&body=${encodeURIComponent("Company:\r\nGoals:\r\nTiming:\r\n")}`;
 
 export default function AdvertisePage() {
   return (
@@ -27,15 +30,19 @@ export default function AdvertisePage() {
         sponsor slots, and in-feed website placements for brands aligned with
         news, productivity, research, media, and information tools.
       </p>
-      <p>
-        To start the conversation, email{" "}
-        <a className="font-medium text-[var(--accent)] hover:text-[var(--navy)]" href="mailto:latest@kicker.news">
-          latest@kicker.news
-        </a>{" "}
-        with a short note about your campaign goals, target audience, and desired
-        timing.
-      </p>
-      <AdvertiseContactForm />
+      <p>In your email, include your company, campaign goals and desired timing.</p>
+      <div className="flex flex-col items-start gap-3">
+        <a
+          className="editorial-primary-button inline-flex min-h-11 items-center justify-center px-4.5 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+          href={ADVERTISING_MAILTO}
+        >
+          Email latest@kicker.news
+        </a>
+        <p>
+          No mail app? Copy the address:{" "}
+          <span className="select-all font-medium text-[var(--foreground)]">latest@kicker.news</span>
+        </p>
+      </div>
     </PublicPageShell>
   );
 }

@@ -12,10 +12,10 @@ test("a confirmed user signs in through the UI and is cleaned up", async ({ page
   const panel = page.locator("#public-auth-panel");
   await panel.getByLabel("Email address").fill(email);
   await panel.getByLabel("Password").fill(password);
-  // The first "Log in" is the mode tab; the last submits.
-  await panel.getByRole("button", { name: "Log in", exact: true }).last().click();
+  // The first "Sign in" is the mode tab; the last submits.
+  await panel.getByRole("button", { name: "Sign in", exact: true }).last().click();
 
-  await expect(page.getByRole("button", { name: "Log out" }).filter({ visible: true })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Sign out" }).filter({ visible: true })).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByRole("link", { name: "Account settings" }).filter({ visible: true })).toBeVisible();

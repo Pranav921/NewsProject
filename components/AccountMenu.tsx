@@ -93,7 +93,7 @@ export function AccountMenu({
             type="button"
             onClick={() => handlePublicAuthOpen("login")}
           >
-            {isMobileLayout ? "Sign in" : "Log in"}
+            Sign in
           </button>
           {isMobileLayout ? null : (
             <button

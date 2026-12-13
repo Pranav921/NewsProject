@@ -1,5 +1,6 @@
 import { AccountMenu } from "@/components/AccountMenu";
 import { BrandIcon } from "@/components/BrandLogo";
+import { countLabel } from "@/lib/plural";
 
 export type ShellTab = "feed" | "saved" | "alerts";
 
@@ -30,10 +31,7 @@ export function AppShell({
 }: AppShellProps) {
   void activeTab;
   void onTabChange;
-  const updateLabel =
-    pendingUpdateCount === 1
-      ? "1 new update"
-      : `${pendingUpdateCount} new updates`;
+  const updateLabel = countLabel(pendingUpdateCount, "new update");
 
   return (
     <header className="relative -mx-3 border-b border-[var(--border)] bg-white sm:-mx-6 lg:-mx-7 2xl:-mx-8">

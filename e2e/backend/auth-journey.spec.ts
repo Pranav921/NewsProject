@@ -26,8 +26,8 @@ test("a reader signs up, confirms, resets the password and signs back in", async
   const accountLink = page.getByRole("link", { name: "Account settings" }).filter({ visible: true });
 
   async function signOut() {
-    await visibleButton("Log out").click();
-    await expect(visibleButton("Log in").first()).toBeVisible({ timeout: 30_000 });
+    await visibleButton("Sign out").click();
+    await expect(visibleButton("Sign in").first()).toBeVisible({ timeout: 30_000 });
   }
 
   // A form submitted natively would put the password in the address.
@@ -55,6 +55,12 @@ test("a reader signs up, confirms, resets the password and signs back in", async
     await visibleButton("Confirm your email").click();
     await expect(page.getByRole("status").filter({ hasText: "Email confirmed" })).toBeVisible({ timeout: 30_000 });
     await expect(accountLink).toBeVisible();
+    await page.goto("/account");
+    await expect(page.getByRole("link", { name: "contact support" })).toHaveAttribute(
+      "href",
+      "mailto:latest@kicker.news?subject=Account%20deletion%20or%20data%20export%20request",
+    );
+    await page.goto("/");
     await signOut();
 
     await page.goto("/#public-auth-panel-login");

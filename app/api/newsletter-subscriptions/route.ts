@@ -1,4 +1,5 @@
 import {
+  describeNewSubscription,
   getRequestedContentColumns,
   getValidatedNewsletterSettings,
   type NewsletterSubscriptionRequest,
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
 
     if (!user?.id || !user.email) {
       return NextResponse.json(
-        { message: "You must be logged in to manage newsletter settings." },
+        { message: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
       emailFormat: validatedSettings.emailFormat,
       frequency: validatedSettings.frequency,
       requestedContent: getRequestedContentColumns(body, validatedSettings),
-      successMessage: "You are subscribed. Your first email goes out with the next daily send that has new stories.",
+      successMessage: describeNewSubscription(validatedSettings.frequency),
       supabase,
       userEmail: user.email,
       userId: user.id,
@@ -81,7 +82,7 @@ export async function PUT(request: Request) {
 
     if (!user?.email) {
       return NextResponse.json(
-        { message: "You must be logged in to manage newsletter settings." },
+        { message: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -133,7 +134,7 @@ export async function DELETE(request: Request) {
 
     if (!user?.email) {
       return NextResponse.json(
-        { message: "You must be logged in to manage newsletter settings." },
+        { message: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -305,7 +306,7 @@ async function upsertNewsletterSubscription({
     });
 
     return NextResponse.json({
-      message: actionLabel === "POST" ? "You have been resubscribed." : successMessage,
+      message: actionLabel === "POST" ? describeNewSubscription(frequency, true) : successMessage,
     });
   }
 

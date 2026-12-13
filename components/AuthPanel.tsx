@@ -185,7 +185,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
           }}
           aria-pressed={authMode === "login"}
         >
-          Log in
+          Sign in
         </button>
         <button
           className={`hit-target rounded-full px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 ${
@@ -209,7 +209,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
       </h2>
       <p className="mt-1.5 text-sm leading-5 text-slate-500">
         {authMode === "login"
-          ? "Log in to your feed, saved stories, and newsletter settings."
+          ? "Sign in to your feed, saved stories, and newsletter settings."
           : "Create an account to sync saved stories and newsletter preferences."}
       </p>
 
@@ -269,7 +269,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
           {isSubmitting
             ? "Working..."
             : authMode === "login"
-              ? "Log in"
+              ? "Sign in"
               : "Sign up"}
         </button>
       </form>

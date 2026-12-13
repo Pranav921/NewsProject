@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GET as getEmailAnalytics } from "@/app/api/email-analytics/route";
 import { AccountUnavailablePage } from "@/components/AccountUnavailable";
+import { pluralWord } from "@/lib/plural";
 import { getPageAuth } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -744,7 +745,7 @@ function HistoryList({ data }: { data: Array<Record<string, unknown>> }) {
               <div>
                 <p className="text-sm font-semibold text-[var(--foreground)]">{label}</p>
                 <p className="mt-1 text-sm text-[var(--text-sub)]">
-                  {formatNumber(total)} total send{total === 1 ? "" : "s"}
+                  {formatNumber(total)} {pluralWord(total, "total send")}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-medium">

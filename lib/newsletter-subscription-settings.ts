@@ -40,6 +40,17 @@ export const NEWSLETTER_CADENCE_OPTIONS: Array<{
 export const NEWSLETTER_CADENCE_DESCRIPTION =
   "Daily is a once-a-day email of recent stories from your sources. Weekly is a once-a-week email of top stories from your sources, not a complete record of the week.";
 
+// Shown after joining. A new reader is due at the next send; a returning one only
+// once their cadence has passed since their last email.
+export function describeNewSubscription(frequency: string, returning = false) {
+  const [name, sendName, period] =
+    frequency === "weekly" ? ["Weekly", "send", "week"] : ["Daily", "daily send", "day"];
+
+  return returning
+    ? `You have been resubscribed. Your next ${name} email goes out once a ${period} has passed since your last one and there are new stories.`
+    : `You are subscribed to the ${name} newsletter. Your first email goes out with the next ${sendName} that has new stories.`;
+}
+
 // The cadence shown for a stored value: legacy `hourly` and `custom` are Daily.
 export function toNewsletterCadence(
   frequency: string | null | undefined,

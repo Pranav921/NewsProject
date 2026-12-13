@@ -193,8 +193,8 @@ export const LeadStoryCard = memo(function LeadStoryCard({
             </button>
             <ShareArticleButton appearance="dark" article={article} />
             <a
-              aria-label={`Read original article: ${article.title}`}
-              className="hidden min-h-10 items-center justify-center rounded-xl bg-white px-4.5 py-2 text-sm font-semibold text-[var(--navy)] transition-colors hover:bg-white/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] lg:inline-flex"
+              aria-label={`Read article: ${article.title}`}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4.5 py-2 text-sm font-semibold text-[var(--navy)] transition-colors hover:bg-white/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] lg:min-h-10"
               href={article.link}
               rel="noopener noreferrer"
               target="_blank"

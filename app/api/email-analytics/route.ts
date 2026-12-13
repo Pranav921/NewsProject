@@ -77,7 +77,7 @@ export async function GET(request: Request) {
 
   if (!user) {
     return NextResponse.json(
-      { message: "You must be logged in to view analytics." },
+      { message: "You must be signed in to view analytics." },
       { status: 401 },
     );
   }

@@ -1,4 +1,5 @@
 import {
+  describeNewSubscription,
   getRequestedContentColumns,
   getValidatedNewsletterSettings,
   type NewsletterSubscriptionRequest,
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
 
     if (!user?.id || !user.email) {
       return NextResponse.json(
-        { error: "You must be logged in to manage newsletter settings." },
+        { error: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json({
-        message: "You have been resubscribed.",
+        message: describeNewSubscription(validatedSettings.frequency, true),
       });
     }
 
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({
-      message: "You are subscribed. Your first email goes out with the next daily send that has new stories.",
+      message: describeNewSubscription(validatedSettings.frequency),
     });
   } catch (error) {
     logApiError("[newsletter][subscribe][unexpected]", error);

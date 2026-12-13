@@ -10,6 +10,7 @@ import {
   preparePendingNewArticleRefresh,
 } from "@/lib/news-updates";
 import { fetchLatestNews } from "@/lib/news-client";
+import { countLabel } from "@/lib/plural";
 import type { FeedStatus, NewsItem } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 
@@ -29,7 +30,7 @@ type NewsUpdatesOptions = {
 };
 
 function describeStories(count: number) {
-  return count === 1 ? "1 new story" : `${count} new stories`;
+  return countLabel(count, "new story", "new stories");
 }
 
 /** Holds the stories the poll found until the reader asks for them. */

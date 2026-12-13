@@ -114,6 +114,34 @@ test("the lead headline is clickable below the desktop layout",async ({ page, is
   }
 });
 
+test("the lead has a visible Read article link below the desktop layout", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Sets its own widths, so the desktop project covers it.");
+  await openHome(page);
+  const link = page.getByRole("link", { name: `Read article: ${LEAD_TITLE}`, exact: true }).filter({ visible: true });
+
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(link, `link at ${width}px`).toBeVisible();
+    await expect(link).toHaveAttribute("href", LEAD.link);
+    await expect(link).toHaveAttribute("target", "_blank");
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("advertising is a mail link and an address, with no form", async ({ page }) => {
+  await page.goto("/advertise");
+  const main = page.locator("main");
+
+  await expect(page.locator("form")).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Email latest@kicker.news" })).toHaveAttribute(
+    "href",
+    /^mailto:latest@kicker\.news\?subject=Advertising%20inquiry&body=Company/,
+  );
+  await expect(main.getByText("latest@kicker.news", { exact: true })).toBeVisible();
+  await expect(main).not.toContainText(/\b(sent|submitted|thanks)\b/i);
+  await page.waitForLoadState("networkidle");
+});
+
 test("the share menu works from the keyboard and reports a failed copy", async ({ page }) => {
   await openHome(page);
   await page.evaluate(() => {

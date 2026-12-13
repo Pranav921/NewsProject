@@ -18,6 +18,7 @@ import {
   PENDING_PREVIOUS_LINKS_KEY,
   resolveCurrentLinks,
 } from "@/lib/news-updates";
+import { countLabel } from "@/lib/plural";
 import { createSavedToggler, toSavedArticle, toSavedArticleRow } from "@/lib/saved-articles";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -1190,8 +1191,8 @@ export function NewsFeed({
 
             <div className="hidden xl:ml-auto xl:col-auto xl:block xl:shrink-0 xl:text-right">
               <div className="mono-meta text-left text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] xl:text-right">
-                <span className="block">{filteredStoryCount} stories</span>
-                <span className="mt-1 block">{filteredSourceCount} sources</span>
+                <span className="block">{countLabel(filteredStoryCount, "story", "stories")}</span>
+                <span className="mt-1 block">{countLabel(filteredSourceCount, "source")}</span>
               </div>
             </div>
           </div>
@@ -1216,7 +1217,7 @@ export function NewsFeed({
                   href={authCtaHref}
                   style={{ color: "#ffffff" }}
                 >
-                  Log in
+                  Sign in
                 </a>
                 <a
                   className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
@@ -1230,7 +1231,7 @@ export function NewsFeed({
 
           <div className="flex items-center justify-between gap-2 xl:hidden">
             <div className="mono-meta text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              {filteredStoryCount} stories · {filteredSourceCount} sources
+              {`${countLabel(filteredStoryCount, "story", "stories")} · ${countLabel(filteredSourceCount, "source")}`}
             </div>
 
             {newArticleLinks.length > 0 ? (
@@ -1257,12 +1258,12 @@ export function NewsFeed({
                 <>
                   {importantAlertMatchCount > 0 ? (
                     <StatusBadge tone="rose">
-                      {importantAlertMatchCount} important {importantAlertMatchCount === 1 ? "match" : "matches"}
+                      {countLabel(importantAlertMatchCount, "important match", "important matches")}
                     </StatusBadge>
                   ) : null}
                   {normalAlertMatchCount > 0 ? (
                     <StatusBadge tone="amber">
-                      {normalAlertMatchCount} normal {normalAlertMatchCount === 1 ? "match" : "matches"}
+                      {countLabel(normalAlertMatchCount, "normal match", "normal matches")}
                     </StatusBadge>
                   ) : null}
                 </>

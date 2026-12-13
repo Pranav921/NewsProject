@@ -11,6 +11,7 @@ import {
   getNewsletterTopSponsor,
 } from "./sponsors.ts";
 import { isNewYorkTimesSource } from "./news-presentation.ts";
+import { countLabel } from "./plural.ts";
 
 import { getArticleCategory, getCategoryLabel, orderNewsletterArticles } from "./news-categories.ts";
 
@@ -135,7 +136,7 @@ export function buildNewsletterEmailSubject(
 }
 
 function countStories(count: number): string {
-  return count === 1 ? "1 story" : `${count} stories`;
+  return countLabel(count, "story", "stories");
 }
 
 // The oldest and newest publish times among the listed stories.
@@ -220,7 +221,7 @@ function describeRoundup(
 }
 
 function describeMoreStories(moreCount: number): string {
-  return `${moreCount} more ${moreCount === 1 ? "story" : "stories"} on Kicker News.`;
+  return `${countLabel(moreCount, "more story", "more stories")} on Kicker News.`;
 }
 
 function buildSeeAllUrl(tracking: NewsletterTracking | null): string {

@@ -11,6 +11,7 @@ import {
   toNewsletterCadence,
 } from "@/lib/newsletter-subscription-settings";
 import { PERSONALIZATION_MIN_UNIQUE_CLICKS } from "@/lib/personalization";
+import { countLabel, pluralWord } from "@/lib/plural";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { sourcePreferenceOptions } from "@/lib/user-preferences";
 import type {
@@ -465,7 +466,7 @@ export function AccountSettings({
           the latest headlines on Kicker News.
         </p>
 
-        <div className="mt-4 max-w-sm">
+        <div className="mt-4">
           <label className="text-sm font-medium text-slate-700" htmlFor="newsletter-email">
             Email
           </label>
@@ -599,8 +600,8 @@ export function AccountSettings({
             recommendations are based on real interests.
           </p>
           <p className="mt-1.5 text-sm font-medium text-slate-700">
-            Personalization progress: {personalizationProgressLabel} article
-            click{initialNewsletterClickedArticleCount === 1 ? "" : "s"}
+            Personalization progress: {personalizationProgressLabel}{" "}
+            {pluralWord(initialNewsletterClickedArticleCount, "article click")}
           </p>
           {personalizedSelectedButNotReady ? (
             <p className="mt-1.5 text-sm text-amber-700">
@@ -655,9 +656,7 @@ export function AccountSettings({
                     </p>
                     <p className="mt-1 text-sm text-slate-600">
                       {log.articleCount !== null
-                        ? `${log.articleCount} article${
-                            log.articleCount === 1 ? "" : "s"
-                          }`
+                        ? countLabel(log.articleCount, "article")
                         : "Article count unavailable"}
                     </p>
                   </div>
@@ -694,7 +693,14 @@ export function AccountSettings({
           Account Management
         </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-sub)]">
-          To delete your account or export your data, contact support.
+          To delete your account or export your data,{" "}
+          <a
+            className="hit-target inline-block underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            href="mailto:latest@kicker.news?subject=Account%20deletion%20or%20data%20export%20request"
+          >
+            <span className="font-medium text-[var(--accent)]">contact support</span>
+          </a>
+          .
         </p>
       </section>
     </div>

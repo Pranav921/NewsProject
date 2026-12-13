@@ -306,6 +306,86 @@ const CAPTURES: Capture[] = [
     action: "Open a recovery-type /auth/confirm link",
     open: (page) => openEmailLink(page, "recovery", "Continue to reset your password"),
   },
+  ...[
+    { state: "lead-read-article-mobile", width: 390, height: 844 },
+    { state: "lead-read-article-tablet", width: 820, height: 1180 },
+  ].map((size) => ({
+    ...size,
+    label: `Lead story with its Read article link, ${size.width}px`,
+    journey: "browse",
+    action: "Open / and scroll to the lead's actions",
+    fullPage: false,
+    open: async (page: Page) => {
+      await openHome(page);
+      const link = page.getByRole("link", { name: /^Read article:/ }).filter({ visible: true }).first();
+      await link.scrollIntoViewIfNeeded();
+      return { readArticleHeight: (await link.boundingBox())!.height };
+    },
+  })),
+  {
+    state: "counts-singular-mobile",
+    label: "A search that leaves one story from one source, phone",
+    width: 390,
+    height: 844,
+    journey: "browse",
+    action: "Search for floating library",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      await page.getByLabel("Search articles").fill("floating library");
+      await expect(page.getByText("1 story · 1 source", { exact: true })).toBeVisible();
+    },
+  },
+  ...[
+    { state: "header-signin-mobile", width: 390, height: 844 },
+    { state: "header-signin-desktop", width: 1440, height: 900 },
+  ].map((size) => ({
+    ...size,
+    label: `Signed-out header, ${size.width}px`,
+    journey: "auth",
+    action: "Open /",
+    fullPage: false,
+    open: async (page: Page) => {
+      await openHome(page);
+      await expect(page.locator("header").getByRole("button", { name: "Sign in", exact: true }).filter({ visible: true })).toBeVisible();
+    },
+  })),
+  ...[
+    { state: "account-email-mobile", width: 390, height: 844 },
+    { state: "account-email-desktop", width: 1440, height: 900 },
+  ].map((size) => ({
+    ...size,
+    label: `Account email field and support link, ${size.width}px`,
+    journey: "account",
+    action: "Open /account and show a 32-character address in the email field",
+    signedIn: true,
+    open: async (page: Page) => {
+      await page.goto("/account");
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("link", { name: "contact support" })).toBeVisible();
+      // The test identity's address has its own length, so only the display is replaced.
+      return page.locator("#newsletter-email").evaluate((element) => {
+        const input = element as HTMLInputElement;
+        input.value = "alexandra.reader-99@example.test";
+        return { addressLength: input.value.length, fieldWidth: input.clientWidth, textWidth: input.scrollWidth };
+      });
+    },
+  })),
+  ...[
+    { state: "advertise-mobile", path: "/advertise", width: 390, height: 844 },
+    { state: "advertise-desktop", path: "/advertise", width: 1440, height: 900 },
+    { state: "contact-desktop", path: "/contact", width: 1440, height: 900 },
+  ].map(({ path, ...size }) => ({
+    ...size,
+    label: `${path} page, ${size.width}px`,
+    journey: "contact",
+    action: `Open ${path}`,
+    open: async (page: Page) => {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+    },
+  })),
 ];
 
 // Opening the link verifies nothing, so a made-up token shows the real page.
@@ -345,8 +425,8 @@ async function authPanelViolations(page: Page) {
 
 test("saves screenshots and a manifest for UI review", async ({ browser, contextOptions, baseURL }) => {
   // One test drives every capture, which outgrows the per-test default. A slow
-  // dev server can take 45 s per capture, so allow that for all twenty.
-  test.setTimeout(900_000);
+  // dev server can take 45 s per capture, so allow that for all of them.
+  test.setTimeout(1_500_000);
   await mkdir("ui-evidence", { recursive: true });
   const captures = [];
 

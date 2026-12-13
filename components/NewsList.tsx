@@ -3,6 +3,7 @@
 import { LeadStoryCard } from "@/components/LeadStoryCard";
 import { NewsCard } from "@/components/NewsCard";
 import { getLeadArticle, isBreakingStory } from "@/lib/news-presentation";
+import { countLabel } from "@/lib/plural";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
 import { memo, useState, type ReactNode } from "react";
@@ -152,7 +153,7 @@ export const NewsList = memo(function NewsList({
       </div>
       {visibleLimit < articles.length ? (
         <div className="flex flex-wrap items-center justify-center gap-3 py-3">
-          <p className="text-sm text-text-sub">Showing {visibleArticles.length} of {articles.length} stories</p>
+          <p className="text-sm text-text-sub">Showing {visibleArticles.length} of {countLabel(articles.length, "story", "stories")}</p>
           <button type="button" onClick={() => setPage({ articles, filterKey, limit: visibleLimit + 30 })}
             className="min-h-11 rounded-xl border border-border-strong bg-surface px-5 py-2 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Show more stories

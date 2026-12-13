@@ -27,7 +27,7 @@ export function UserMenu({
     const { error } = await supabase.auth.signOut().catch((error: unknown) => ({ error }));
 
     if (error) {
-      setMessage("Couldn't log out. Please try again.");
+      setMessage("Couldn't sign out. Please try again.");
       setIsPending(false);
       return;
     }
@@ -45,7 +45,7 @@ export function UserMenu({
           onClick={handleSignOut}
           disabled={isPending}
         >
-          {isPending ? "Logging out..." : "Log out"}
+          {isPending ? "Signing out…" : "Sign out"}
         </button>
         {message ? (
           <p className="col-span-full text-sm text-rose-700" role="alert">
@@ -73,7 +73,7 @@ export function UserMenu({
           onClick={handleSignOut}
           disabled={isPending}
         >
-          {isPending ? "Logging out..." : "Log out"}
+          {isPending ? "Signing out…" : "Sign out"}
         </button>
         {message ? (
           <p
@@ -99,7 +99,7 @@ export function UserMenu({
           onClick={handleSignOut}
           disabled={isPending}
         >
-          {isPending ? "Logging out..." : "Log out"}
+          {isPending ? "Signing out…" : "Sign out"}
         </button>
         {message ? (
           <p
@@ -132,7 +132,7 @@ export function UserMenu({
             onClick={handleSignOut}
             disabled={isPending}
           >
-            {isPending ? "Logging out..." : "Log out"}
+            {isPending ? "Signing out…" : "Sign out"}
           </button>
         </div>
       </div>

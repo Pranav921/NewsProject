@@ -1,6 +1,10 @@
 // Browser-safe helpers for the Ask Kicker panel. Type-only imports keep every
 // server module (prompts, tools, Redis, provider) out of the client bundle.
 import type { AskAnswer } from "./ask-answer.ts";
+import { countLabel, pluralWord } from "../plural.ts";
+
+// Re-exported so the panel counts the same way without a second import.
+export { countLabel, pluralWord };
 
 export const ASK_UI_LIMITS = Object.freeze({
   questionCharacters: 500, bodyBytes: 2048,
@@ -112,8 +116,8 @@ export function indexAskSources(statements: AskAnswer["statements"]): AskSourceI
 const defaultTime = (date: Date) => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 export function formatWait(seconds: number, now: number, formatTime = defaultTime): string {
-  if (seconds <= 90) return `in ${seconds} second${seconds === 1 ? "" : "s"}`;
-  if (seconds < 3600) return `in ${Math.ceil(seconds / 60)} minutes`;
+  if (seconds <= 90) return `in ${countLabel(seconds, "second")}`;
+  if (seconds < 3600) return `in ${countLabel(Math.ceil(seconds / 60), "minute")}`;
   return `after ${formatTime(new Date(now + seconds * 1000))}`;
 }
 
@@ -159,15 +163,14 @@ export function describeAskFailure(input: { status: number; code?: string | null
 
 export function coverageWindowLabel(coverage: AskCoverage): string {
   const hours = Math.max(1, Math.round((Date.parse(coverage.requestedWindow.to) - Date.parse(coverage.requestedWindow.from)) / 3600000));
-  if (hours >= 48 && hours % 24 === 0) return `Past ${hours / 24} days`;
-  return hours === 1 ? "Past hour" : `Past ${hours} hours`;
+  if (hours >= 48 && hours % 24 === 0) return `Past ${countLabel(hours / 24, "day")}`;
+  return hours === 1 ? "Past hour" : `Past ${countLabel(hours, "hour")}`;
 }
 
 export function coverageNotes(coverage: AskCoverage): string[] {
   const notes: string[] = [];
-  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-  if (coverage.failedFeeds) notes.push(`${plural(coverage.failedFeeds, "news feed")} could not be loaded, so some publishers may be missing.`);
-  if (coverage.staleFeeds) notes.push(`${plural(coverage.staleFeeds, "feed")} used a recently cached copy instead of a fresh update.`);
+  if (coverage.failedFeeds) notes.push(`${countLabel(coverage.failedFeeds, "news feed")} could not be loaded, so some publishers may be missing.`);
+  if (coverage.staleFeeds) notes.push(`${countLabel(coverage.staleFeeds, "feed")} used a recently cached copy instead of a fresh update.`);
   if (coverage.snapshotTruncated) notes.push("Only the most recent articles in the feed snapshot were searched.");
   if (coverage.resultsTruncated || coverage.byteLimitReached) notes.push("More articles matched than Ask Kicker could review, so the answer uses the top matches.");
   return notes;

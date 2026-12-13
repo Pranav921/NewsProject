@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({
-      message: "Login successful.",
+      message: "Sign-in successful.",
     });
   } catch (error) {
     // A body parse error quotes the body, so only the error type is logged.

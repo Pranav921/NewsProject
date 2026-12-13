@@ -39,7 +39,7 @@ for (const width of [390, 1440]) {
       expect(serious).toEqual([]);
     });
 
-    for (const route of ["/", "/newsletter", "/privacy", NOT_FOUND]) {
+    for (const route of ["/", "/newsletter", "/privacy", "/advertise", "/contact", NOT_FOUND]) {
       test(`${route} has no accessibility violations`, async ({ page }) => {
         // Entrance animations would be measured part-way through their fade.
         await page.emulateMedia({ reducedMotion: "reduce" });
