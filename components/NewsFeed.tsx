@@ -186,6 +186,12 @@ export function NewsFeed({
   const [revealNewStory, setRevealNewStory] = useState(false);
   const focusNewStoryRef = useRef(false);
   const feedRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Text typed before hydration is in the field but not yet in state: adopt it.
+  useLayoutEffect(() => {
+    const typed = searchRef.current?.value;
+    if (typed) setSearchQuery(typed);
+  }, []);
   const savedArticleLinks = useMemo(
     () => savedArticles.map((article) => article.link),
     [savedArticles],
@@ -726,7 +732,8 @@ export function NewsFeed({
 
     if (!savedPreviousLinks && !pendingNewLinks) {
       // A quiet merge of a recovered feed leaves existing badges in place.
-      setNewArticleLinks((links) => resolveCurrentLinks(currentLinks, links));
+      // An empty list stays the same array: a new one would hydrate the story list early.
+      setNewArticleLinks((links) => (links.length ? resolveCurrentLinks(currentLinks, links) : links));
       return;
     }
 
@@ -994,6 +1001,7 @@ export function NewsFeed({
               </span>
               <input
                 id="article-search"
+                ref={searchRef}
                 className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 pl-8 text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
                 type="search"
                 placeholder="Search headlines, sources..."

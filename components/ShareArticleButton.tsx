@@ -289,7 +289,7 @@ export function ShareArticleButton({
 
   const triggerClasses = isDark
     ? `${fullWidth ? "w-full" : ""} hit-target inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/14 bg-white/8 px-3 py-2 text-[var(--hero-headline)] transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)]`
-    : `${fullWidth ? "w-full" : ""} hit-target inline-flex min-h-8 min-w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-white px-[10px] py-[4px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`;
+    : `${fullWidth ? "md:w-full" : ""} hit-target inline-flex min-h-8 min-w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-white px-[10px] py-[4px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`;
 
   // The lead card clips overflow and its actions sit at its foot, so open upward.
   const trayClasses = isDark
@@ -300,8 +300,8 @@ export function ShareArticleButton({
 
   return (
     <div
-      className={`relative ${fullWidth ? "w-full" : ""} ${
-        reserveOpenSpace && isOpen ? "mt-[52px]" : ""
+      className={`relative ${fullWidth ? "md:w-full" : ""} ${
+        reserveOpenSpace && isOpen ? "md:mt-[52px]" : ""
       }`}
       ref={containerRef}
     >

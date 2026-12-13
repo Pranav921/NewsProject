@@ -1,5 +1,23 @@
 import { expect, openHome, test } from "./support/test";
 
+test("text typed into search before hydration is kept and filters the list", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/.*\.js/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+
+  await page.goto("/", { waitUntil: "commit" });
+  const search = page.getByLabel("Search articles");
+  await search.pressSequentially("harbor");
+  release();
+
+  await expect(page.getByText(/^3 stories( ·|$)/).filter({ visible: true })).toBeVisible();
+  await expect(page.locator("article").filter({ visible: true })).toHaveCount(3);
+  await expect(search).toHaveValue("harbor");
+});
+
 for (const timezoneId of ["America/Los_Angeles", "Asia/Tokyo"]) {
   test.describe(`browser in ${timezoneId}`, () => {
     test.use({ timezoneId });

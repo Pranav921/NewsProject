@@ -14,7 +14,7 @@ import {
 } from "@/lib/news-presentation";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 
 type LeadStoryCardProps = {
   alertImportance?: SmartAlertImportance | null;
@@ -24,6 +24,9 @@ type LeadStoryCardProps = {
   onAlertAction?: (article: NewsItem) => void;
   onToggleSaved?: (article: NewsItem) => void;
   saveButtonLabel?: string;
+  animate?: boolean;
+  /** Shown below md instead of the lead design, for a lead that is not breaking. */
+  phoneCard?: ReactNode;
 };
 
 const EMPTY_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -78,6 +81,8 @@ export const LeadStoryCard = memo(function LeadStoryCard({
   onAlertAction,
   onToggleSaved,
   saveButtonLabel = "Save",
+  animate = true,
+  phoneCard,
 }: LeadStoryCardProps) {
   const isBreaking = isBreakingStory(article);
   const isImportantAlert = alertImportance === "important";
@@ -92,8 +97,11 @@ export const LeadStoryCard = memo(function LeadStoryCard({
   const isSignInToSaveCta =
     !isSaved && saveButtonLabel.toLowerCase().includes("sign in");
 
-  return (
-    <article className="fade-up relative isolate overflow-hidden rounded-[12px] border border-[#241614] bg-[#130a08] shadow-[0_22px_52px_rgba(19,10,8,0.24)]">
+  const entrance = animate ? "fade-up" : "[&_.badge-in]:animate-none";
+  const surface =
+    "relative isolate overflow-hidden rounded-[12px] border border-[#241614] bg-[#130a08] shadow-[0_22px_52px_rgba(19,10,8,0.24)]";
+  const lead = (
+    <>
       <div className="h-[2px] w-full bg-[linear-gradient(90deg,#c8200e_0%,var(--accent)_58%,transparent_100%)] lg:h-[3px]" />
 
       <div className="grid gap-4 px-4 pb-[14px] pt-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:px-8 lg:py-7">
@@ -217,6 +225,16 @@ export const LeadStoryCard = memo(function LeadStoryCard({
           leadImageUrl={leadImageUrl}
         />
       </div>
+    </>
+  );
+
+  // One card root either way, so the story is listed once at every width.
+  return phoneCard ? (
+    <article className={`${entrance} relative`}>
+      <div className="md:hidden">{phoneCard}</div>
+      <div className={`hidden md:block ${surface}`}>{lead}</div>
     </article>
+  ) : (
+    <article className={`${entrance} ${surface}`}>{lead}</article>
   );
 });

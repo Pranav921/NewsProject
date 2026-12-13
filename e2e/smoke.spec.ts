@@ -27,6 +27,12 @@ test("homepage renders the fixture lead and cards", async ({ page }) => {
   await expect(storyCount(page)).toHaveText(/^60 stories/);
 });
 
+test("the served page lists each story once, for every width", async ({ request }) => {
+  const html = await (await request.get("/")).text();
+
+  expect(html.match(/<article[\s>]/g)).toHaveLength(30);
+});
+
 test("a signed-out load fetches no Supabase client until sign-in is opened", async ({ page }) => {
   const scripts: Promise<string>[] = [];
   page.on("response", (response) => {

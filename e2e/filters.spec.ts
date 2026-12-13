@@ -12,6 +12,19 @@ function expectedTitles(matches: (article: Article) => boolean) {
 const mentionsHarbor = (article: Article) =>
   `${article.title} ${article.source} ${article.summary}`.toLowerCase().includes("harbor");
 
+test("a card that stays visible keeps its DOM and does not animate again", async ({ page }) => {
+  await openHome(page);
+  const title = expectedTitles(mentionsHarbor)[1]!;
+  const card = page.locator("article").filter({ hasText: title });
+  await card.evaluate((element) => element.setAttribute("data-kept", ""));
+
+  await page.getByLabel("Search articles").fill("harbor");
+  await expect(page.locator("article")).toHaveCount(3);
+
+  await expect(card).toHaveAttribute("data-kept", "");
+  await expect(page.locator("article.fade-up")).toHaveCount(0);
+});
+
 test("the list follows search, category and Clear filters", async ({ page }) => {
   await openHome(page);
   const search = page.getByLabel("Search articles");
