@@ -4,6 +4,7 @@ import { trackEvent } from "@/lib/analytics";
 import { postAuth, submitPasswordAuth } from "@/lib/auth-client";
 import { requestAccountFocus } from "@/lib/auth-focus";
 import { CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE, LINK_EXPIRED_MESSAGE } from "@/lib/auth-messages";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -15,6 +16,7 @@ type AuthPanelProps = {
 
 export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const emailRef = useRef<HTMLInputElement>(null);
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
@@ -211,7 +213,8 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
           : "Create an account to sync saved stories and newsletter preferences."}
       </p>
 
-      <form onSubmit={handleSubmit}>
+      {/* A native submit would put the password in the URL: post, and no button until hydrated. */}
+      <form method="post" onSubmit={handleSubmit}>
         <div className="mt-3.5 space-y-2.5">
           <label className="sr-only" htmlFor="auth-email">
             Email address
@@ -261,7 +264,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
         <button
           className={`${authMode === "login" ? "mt-1.5" : "mt-3.5"} inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70`}
           type="submit"
-          disabled={isSubmitting}
+          disabled={!hydrated || isSubmitting}
         >
           {isSubmitting
             ? "Working..."

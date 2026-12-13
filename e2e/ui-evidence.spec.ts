@@ -288,7 +288,35 @@ const CAPTURES: Capture[] = [
       return authPanelViolations(page);
     },
   },
+  {
+    state: "auth-confirm-mobile",
+    label: "Emailed sign-up link before confirming, phone",
+    width: 390,
+    height: 844,
+    journey: "auth",
+    action: "Open a signup-type /auth/confirm link",
+    open: (page) => openEmailLink(page, "signup", "Confirm your email"),
+  },
+  {
+    state: "auth-confirm-recovery-desktop",
+    label: "Emailed password reset link before continuing, desktop",
+    width: 1440,
+    height: 900,
+    journey: "auth",
+    action: "Open a recovery-type /auth/confirm link",
+    open: (page) => openEmailLink(page, "recovery", "Continue to reset your password"),
+  },
 ];
+
+// Opening the link verifies nothing, so a made-up token shows the real page.
+async function openEmailLink(page: Page, type: "signup" | "recovery", buttonName: string) {
+  await page.goto(`/auth/confirm?token_hash=evidence&type=${type}`);
+  const button = page.getByRole("button", { name: buttonName, exact: true });
+  await expect(button).toBeVisible();
+  const buttonHeight = (await button.boundingBox())!.height;
+  expect(buttonHeight).toBeGreaterThanOrEqual(44);
+  return { buttonHeight };
+}
 
 function savedControl(page: Page) {
   return page.getByRole("group", { name: "Article list scope" }).getByRole("button", { name: "Saved", exact: true });

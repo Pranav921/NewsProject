@@ -16,6 +16,12 @@ export function getOwnOrigin(request: Request): string {
   }
 }
 
+/** A browser request that another site started. */
+export function isCrossOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  return request.headers.get("sec-fetch-site") === "cross-site" || (origin !== null && origin !== getOwnOrigin(request));
+}
+
 function rejection(text: string, status: number) {
   // Clients of these routes read either `error` or `message`.
   return Response.json({ error: text, message: text }, { status });
@@ -27,9 +33,7 @@ function rejection(text: string, status: number) {
  * send no Origin and are let through.
  */
 export function rejectUnsafeRequest(request: Request): Response | null {
-  const origin = request.headers.get("origin");
-
-  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin !== null && origin !== getOwnOrigin(request))) {
+  if (isCrossOrigin(request)) {
     return rejection("Request origin is not allowed.", 403);
   }
 

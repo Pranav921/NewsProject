@@ -137,7 +137,8 @@ async function followLink(session, origin, link) {
   const verified = await fetch(link, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
   const callback = verified.headers.get("location") ?? "";
   expect(callback.startsWith(`${origin}/auth/confirm`), "The emailed link did not return to the app.");
-  const confirmed = await session(callback);
+  // Opening the link changes nothing; this is the POST its button submits.
+  const confirmed = await session(`/auth/confirm/verify${new URL(callback).search}`, {}, { Origin: origin });
   const landing = new URL(confirmed.headers.get("location") ?? "/", origin);
   expect(landing.searchParams.get("auth") === "confirmed", "The app did not accept the emailed link.");
   return landing;

@@ -1,4 +1,19 @@
 export const UPDATE_PASSWORD_PATH = "/account/update-password";
+export const LINK_EXPIRED_PATH = "/?auth=link-expired#public-auth-panel-login";
+
+const OTP_TYPES = ["signup", "invite", "magiclink", "recovery", "email_change", "email"] as const;
+
+export type ConfirmLink = { code: string } | { tokenHash: string; type: (typeof OTP_TYPES)[number] };
+
+/** What an emailed link asks to verify, or null when parameters are missing or unknown. */
+export function readConfirmLink(params: URLSearchParams): ConfirmLink | null {
+  const code = params.get("code");
+  if (code) return { code };
+
+  const tokenHash = params.get("token_hash");
+  const type = OTP_TYPES.find((known) => known === params.get("type"));
+  return tokenHash && type ? { tokenHash, type } : null;
+}
 
 // Stands in for the real origin while a `next` value is checked.
 const PLACEHOLDER_ORIGIN = "http://placeholder.invalid";

@@ -114,6 +114,13 @@ In the production Supabase project:
   - Reset password:
     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/update-password`
 
+  The `token_hash` templates are still required. `/auth/confirm` is an interstitial page: opening
+  it verifies nothing, and its one button posts to the app, which verifies the token. Mail
+  scanners such as Safe Links open every link in an email, so a link that verified on opening
+  would be used up before the reader clicked it. It would also let anyone sign a victim into the
+  sender's account just by sending them a link. The default `{{ .ConfirmationURL }}` link gets no
+  scanner protection: it verifies at Supabase as soon as it is opened.
+
 The app also needs `APP_BASE_URL=https://www.kicker.news`: the emailed links are built from it.
 
 ### Security headers

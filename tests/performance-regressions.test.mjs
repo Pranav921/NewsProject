@@ -124,7 +124,7 @@ test("lead-image enhancement never waits for the article page and uses the image
 });
 
 test("the proxy skips API routes and the Sentry tunnel but still covers pages", () => {
-  const { config } = loadAiModule("../../proxy.ts", { "@/lib/supabase/middleware": {} });
+  const { config } = loadAiModule("../../proxy.ts", { "@/lib/supabase/middleware": {}, "@/lib/auth-redirect": {}, "next/server": {} });
   const matches = path => new RegExp(`^${config.matcher[0]}$`).test(path);
   for (const path of ["/api/news", "/api/newsletter-subscriptions", "/monitoring", "/_next/static/a.js", "/logo.png"]) assert.equal(matches(path), false, path);
   for (const path of ["/", "/about", "/newsletter", "/monitoring-status"]) assert.equal(matches(path), true, path);

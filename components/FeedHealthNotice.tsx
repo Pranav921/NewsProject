@@ -2,15 +2,7 @@
 
 import { summarizeFeedHealth, type FeedHealthRow } from "@/lib/feed-health";
 import type { FeedStatus } from "@/lib/types";
-import { useSyncExternalStore } from "react";
-
-const noop = () => () => {};
-
-// Times render only after hydration so the server's time zone never leaks into the
-// reader's local display (and never causes a hydration mismatch).
-function useHydrated() {
-  return useSyncExternalStore(noop, () => true, () => false);
-}
+import { useHydrated } from "@/lib/use-hydrated";
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 

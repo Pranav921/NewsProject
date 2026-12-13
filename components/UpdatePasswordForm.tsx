@@ -2,6 +2,7 @@
 
 import { postAuth } from "@/lib/auth-client";
 import { GENERIC_AUTH_MESSAGE, MIN_PASSWORD_LENGTH } from "@/lib/auth-messages";
+import { useHydrated } from "@/lib/use-hydrated";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
@@ -9,6 +10,7 @@ const INPUT_CLASSES =
   "mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-700 outline-none focus:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2";
 
 export function UpdatePasswordForm() {
+  const hydrated = useHydrated();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,7 +35,8 @@ export function UpdatePasswordForm() {
     <div className="max-w-md">
       {isDone ? null : (
         // The server validates, so every error reads the same way in the region below.
-        <form className="space-y-3" noValidate onSubmit={handleSubmit}>
+        // A native submit would put the password in the URL: post, and no button until hydrated.
+        <form className="space-y-3" method="post" noValidate onSubmit={handleSubmit}>
           <label className="block">
             New password (at least {MIN_PASSWORD_LENGTH} characters)
             <input
@@ -59,7 +62,7 @@ export function UpdatePasswordForm() {
           <button
             className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
             type="submit"
-            disabled={isSubmitting}
+            disabled={!hydrated || isSubmitting}
           >
             {isSubmitting ? "Working..." : "Set new password"}
           </button>

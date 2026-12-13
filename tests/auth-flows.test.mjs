@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import { loadAiModule } from "./helpers/load-ai-module.mjs";
 
 const messages = loadAiModule("../../lib/auth-messages.ts");
@@ -33,12 +36,95 @@ const post = (route, body) => route.POST(new Request(`${BASE_URL}/api/auth`, {
 const credentials = { email: "Reader@Example.com", password: "fixture-password" };
 
 const confirmed = async () => ({ data: { user: { id: "user-1" } }, error: null });
-const confirm = (route, query) => route.GET(new Request(`${BASE_URL}/auth/confirm${query}`));
+const confirm = (route, query, headers = { Origin: BASE_URL }) =>
+  route.POST(new Request(`${BASE_URL}/auth/confirm/verify${query}`, { method: "POST", headers }));
 const FAILURE = "/?auth=link-expired#public-auth-panel-login";
+
+const LINKS = [
+  ["?token_hash=h&type=signup", "Confirm your email"],
+  ["?token_hash=h&type=email", "Confirm your email"],
+  ["?token_hash=h&type=invite", "Confirm your email"],
+  ["?token_hash=h&type=recovery", "Continue to reset your password"],
+  ["?token_hash=h&type=email_change", "Confirm your new email"],
+  ["?token_hash=h&type=magiclink", "Continue"],
+  ["?code=abc", "Continue"],
+];
+const DEAD_LINKS = ["", "?token_hash=x", "?type=signup", "?token_hash=x&type=sms", "?error=access_denied&error_code=otp_expired"];
+
+// Opens /auth/confirm as GET and HEAD do: the proxy, then the page. Neither gets a
+// Supabase module (the page) or may call the session refresh (the proxy).
+function openLink(query) {
+  const proxy = loadAiModule("../../proxy.ts", {
+    "@/lib/auth-redirect": redirects,
+    "@/lib/supabase/middleware": { updateSupabaseSession: () => assert.fail("no Supabase call") },
+    "next/server": { NextResponse: {
+      next: () => "page",
+      redirect: (url, status) => ({ status, location: `${url.pathname}${url.search}${url.hash}` }),
+    } },
+  });
+  const url = new URL(`${BASE_URL}/auth/confirm${query}`);
+  return proxy.proxy({ url: url.href, nextUrl: url });
+}
+
+async function renderPage(query) {
+  const code = ts.transpileModule(readFileSync(new URL("../app/auth/confirm/page.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    fileName: "page.tsx",
+  }).outputText;
+  const element = (type, props) => ({ type, props });
+  const imports = {
+    "react/jsx-runtime": { jsx: element, jsxs: element },
+    "@/components/PublicPageShell": { PublicPageShell: "shell" },
+    "@/lib/auth-redirect": redirects,
+    "next/navigation": { redirect: path => { throw new Error(`redirect ${path}`); } },
+  };
+  const exports = {};
+  runInNewContext(code, { exports, URLSearchParams, require: name => {
+    assert.ok(Object.hasOwn(imports, name), `Unexpected dependency ${name}`);
+    return imports[name];
+  } });
+  const shell = await exports.default({ searchParams: Promise.resolve(Object.fromEntries(new URLSearchParams(query))) });
+  const form = shell.props.children;
+  return { metadata: exports.metadata, form: form.props, button: form.props.children.props };
+}
+
+test("confirm: opening any link verifies nothing and shows one button", async () => {
+  for (const [query, label] of LINKS) {
+    assert.equal(openLink(query), "page", query);
+    const { form, button, metadata } = await renderPage(query);
+    assert.equal(button.children, label, query);
+    assert.equal(button.type, "submit");
+    assert.equal(form.method, "post");
+    assert.equal(form.action, `/auth/confirm/verify${query}&next=%2F`);
+    assert.equal(metadata.robots.index, false);
+  }
+});
+
+test("confirm: the page carries only a sanitised next through", async () => {
+  const action = async next => (await renderPage(`?code=abc&next=${encodeURIComponent(next)}`)).form.action;
+  assert.equal(await action("/account/update-password"), "/auth/confirm/verify?code=abc&next=%2Faccount%2Fupdate-password");
+  assert.equal(await action("//evil.example"), "/auth/confirm/verify?code=abc&next=%2F");
+});
+
+test("confirm: opening a link with missing or unknown parameters goes to the expired notice", () => {
+  for (const query of DEAD_LINKS) assert.deepEqual({ ...openLink(query) }, { status: 303, location: FAILURE }, query);
+});
+
+test("confirm: a cross-origin POST is refused and verifies nothing", async () => {
+  for (const headers of [{ Origin: "https://evil.example" }, { Origin: "null" }, { "Sec-Fetch-Site": "cross-site" },
+    { Origin: BASE_URL, "Sec-Fetch-Site": "cross-site" }]) {
+    for (const query of ["?code=abc", "?token_hash=h&type=signup"]) {
+      const route = authRoute("auth/confirm/verify");
+      const response = await confirm(route, query, headers);
+      assert.equal(response.headers.get("Location"), FAILURE, JSON.stringify(headers));
+      assert.equal(route.clientCount(), 0);
+    }
+  }
+});
 
 test("confirm: a PKCE code creates the session and lands on / with the notice", async () => {
   const codes = [];
-  const route = authRoute("auth/confirm", { auth: { exchangeCodeForSession: async code => { codes.push(code); return confirmed(); } } });
+  const route = authRoute("auth/confirm/verify",{ auth: { exchangeCodeForSession: async code => { codes.push(code); return confirmed(); } } });
   const response = await confirm(route, "?code=abc");
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("Location"), "/?auth=confirmed");
@@ -47,7 +133,7 @@ test("confirm: a PKCE code creates the session and lands on / with the notice", 
 
 test("confirm: a token hash is verified and a relative next is followed", async () => {
   let verified;
-  const route = authRoute("auth/confirm", { auth: { verifyOtp: async params => { verified = { ...params }; return confirmed(); } } });
+  const route = authRoute("auth/confirm/verify", { auth: { verifyOtp: async params => { verified = { ...params }; return confirmed(); } } });
   const response = await confirm(route, "?token_hash=hash-1&type=recovery&next=/account/update-password");
   assert.equal(response.headers.get("Location"), "/account/update-password?auth=confirmed");
   assert.deepEqual(verified, { token_hash: "hash-1", type: "recovery" });
@@ -56,15 +142,14 @@ test("confirm: a token hash is verified and a relative next is followed", async 
 test("confirm: a used link, a thrown error or missing parameters open the panel with the expired notice", async () => {
   const failing = { exchangeCodeForSession: async () => ({ data: { user: null }, error: { code: "otp_expired", name: "AuthApiError" } }),
     verifyOtp: async () => { throw new Error("network"); } };
-  for (const query of ["?code=used", "?token_hash=x&type=signup", "", "?token_hash=x", "?token_hash=x&type=sms",
-    "?error=access_denied&error_code=otp_expired"]) {
-    const response = await confirm(authRoute("auth/confirm", { auth: failing }), query);
+  for (const query of ["?code=used", "?token_hash=x&type=signup", ...DEAD_LINKS]) {
+    const response = await confirm(authRoute("auth/confirm/verify", { auth: failing }), query);
     assert.equal(response.headers.get("Location"), FAILURE, query);
   }
 });
 
 test("confirm: next cannot leave the site", async () => {
-  const route = authRoute("auth/confirm", { auth: { exchangeCodeForSession: confirmed } });
+  const route = authRoute("auth/confirm/verify", { auth: { exchangeCodeForSession: confirmed } });
   for (const next of ["//evil.example", "https://evil.example", "/\\evil.example", "/\t/evil.example", "/.//evil.example",
     "evil.example", "javascript:alert(1)"]) {
     const response = await confirm(route, `?code=abc&next=${encodeURIComponent(next)}`);
