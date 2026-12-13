@@ -1,10 +1,27 @@
-import { axeViolations, expect, openHome, test } from "./support/test";
+import AxeBuilder from "@axe-core/playwright";
+import { axeViolations, expect, openHome, test, undersizedTargets } from "./support/test";
 
 // Violations that already exist, each tracked in docs/readiness/AUDIT_LEDGER.md.
 // Remove an entry when its ledger item is fixed. Do not add one without a ledger entry.
-const KNOWN_VIOLATIONS = new Set([
-  "color-contrast", // KN-27: muted text is 2.84:1 on white.
-]);
+const KNOWN_VIOLATIONS = new Set<string>();
+
+// Best-practice rules, so the WCAG tag run above does not include them.
+const STRUCTURE_RULES = [
+  "empty-heading",
+  "heading-order",
+  "landmark-banner-is-top-level",
+  "landmark-contentinfo-is-top-level",
+  "landmark-main-is-top-level",
+  "landmark-no-duplicate-banner",
+  "landmark-no-duplicate-contentinfo",
+  "landmark-no-duplicate-main",
+  "landmark-one-main",
+  "landmark-unique",
+  "page-has-heading-one",
+  "region",
+];
+
+const NOT_FOUND = "/no-such-page";
 
 for (const width of [390, 1440]) {
   test.describe(`${width}px`, () => {
@@ -21,18 +38,65 @@ for (const width of [390, 1440]) {
       expect(serious).toEqual([]);
     });
 
-    for (const route of ["/", "/newsletter", "/privacy"]) {
-      test(`${route} has no new accessibility violation types`, async ({ page }) => {
+    for (const route of ["/", "/newsletter", "/privacy", NOT_FOUND]) {
+      test(`${route} has no accessibility violations`, async ({ page }) => {
+        // Entrance animations would be measured part-way through their fade.
+        await page.emulateMedia({ reducedMotion: "reduce" });
         if (route === "/") await openHome(page);
         else await page.goto(route);
         await expect(page.locator("main")).toBeVisible();
 
-        const unexpected = (await axeViolations(page))
+        const structure = await new AxeBuilder({ page }).withRules(STRUCTURE_RULES).exclude("nextjs-portal").analyze();
+        const unexpected = [...(await axeViolations(page)), ...structure.violations]
           .filter((violation) => !KNOWN_VIOLATIONS.has(violation.id))
           .map((violation) => ({ id: violation.id, targets: violation.nodes.slice(0, 5).map((node) => node.target.join(" ")) }));
 
         expect(unexpected).toEqual([]);
+        await expect(page.locator("h1")).toHaveCount(1);
       });
     }
   });
 }
+
+test("an unknown address shows the branded 404 with a way home", async ({ page }) => {
+  const response = await page.goto(NOT_FOUND);
+
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await page.getByRole("link", { name: "Go to the homepage" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("phone controls have 44px hit areas", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+  const cards = page.locator("article").filter({ visible: true });
+
+  const { measured, undersized } = await undersizedTargets(page, [
+    page.locator("header"),
+    page.locator("section").filter({ has: page.getByRole("search") }),
+    ...[0, 1, 2, 3, 4].map((index) => cards.nth(index)),
+    page.getByRole("button", { name: "Show more stories" }).locator(".."),
+    page.locator("footer"),
+  ]);
+
+  expect(measured).toBeGreaterThan(25);
+  expect(undersized).toEqual([]);
+});
+
+test("reduced motion stops animation, transitions and smooth scrolling", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHome(page);
+
+  const moving = await page.evaluate(() =>
+    [...document.querySelectorAll("*")].filter((element) =>
+      [null, "::before", "::after"].some((pseudo) => {
+        const style = getComputedStyle(element, pseudo);
+        return style.animationName !== "none" || parseFloat(style.transitionDuration) > 0 || style.scrollBehavior === "smooth";
+      }),
+    ).length,
+  );
+
+  expect(moving).toBe(0);
+  await expect(page.getByRole("button", { name: "Refresh news" }).filter({ visible: true })).toBeVisible();
+});

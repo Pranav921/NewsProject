@@ -991,7 +991,7 @@ export function NewsFeed({
               </span>
               <input
                 id="article-search"
-                className="min-h-10 w-full rounded-[8px] border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 pl-8 text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
+                className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 pl-8 text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
                 type="search"
                 placeholder="Search headlines, sources..."
                 value={searchQuery}
@@ -1007,7 +1007,7 @@ export function NewsFeed({
               </label>
               <select
                 id="coverage-filter"
-                className="min-h-10 w-full rounded-[8px] border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
+                className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
                 value={coverageFilter}
                 onChange={(event) =>
                   setCoverageFilter(event.target.value as CoverageFilter)
@@ -1027,7 +1027,7 @@ export function NewsFeed({
               </label>
               <select
                 id="category-filter"
-                className="min-h-10 w-full rounded-[8px] border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
+                className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
                 value={categoryFilter}
                 onChange={(event) => setCategoryFilter(event.target.value as NewsCategory | "all")}
               >
@@ -1043,7 +1043,7 @@ export function NewsFeed({
               </label>
               <select
                 id="source-filter"
-                className="min-h-10 w-full rounded-[8px] border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
+                className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
                 value={activeSource}
                 onChange={(event) => {
                   setSelectedSource(event.target.value);
@@ -1066,7 +1066,7 @@ export function NewsFeed({
               </label>
               <select
                 id="time-filter"
-                className="min-h-10 w-full rounded-[8px] border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
+                className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] bg-[#faf9f7] px-3.5 py-2 text-[var(--foreground)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
                 value={timeFilter}
                 onChange={(event) => setTimeFilter(event.target.value as TimeFilter)}
               >
@@ -1219,14 +1219,14 @@ export function NewsFeed({
               </p>
               <div className={accountUnavailable ? "hidden" : "mt-3 flex flex-wrap gap-2.5"}>
                 <a
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                   href={authCtaHref}
                   style={{ color: "#ffffff" }}
                 >
                   Log in
                 </a>
                 <a
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                   href={authSignupHref}
                 >
                   Create account
@@ -1242,7 +1242,7 @@ export function NewsFeed({
 
             {newArticleLinks.length > 0 ? (
               <button
-                className={`inline-flex min-h-8 rounded-full border px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 md:hidden ${
+                className={`hit-target inline-flex min-h-8 rounded-full border px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 md:hidden ${
                   showOnlyNew
                     ? "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -1321,7 +1321,7 @@ export function NewsFeed({
         >
           <p className="min-w-0 flex-1 break-words">{saveFailure.message}</p>
           <button
-            className="min-h-8 shrink-0 rounded-[6px] px-2 font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="hit-target min-h-8 shrink-0 rounded-[6px] px-2 font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             type="button"
             onClick={() => setSaveFailure(null)}
           >

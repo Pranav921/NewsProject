@@ -271,9 +271,9 @@ export function AccountSettings({
     <div className="space-y-5">
       <section className="editorial-page-card rounded-[1rem] p-5 sm:p-6">
         <p className="editorial-section-label">Account</p>
-        <h1 className="mt-2 text-[1.8rem] font-semibold tracking-tight text-[var(--foreground)]">
+        <h2 className="mt-2 text-[1.8rem] font-semibold tracking-tight text-[var(--foreground)]">
           Account settings
-        </h1>
+        </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-sub)]">
           Manage your preferences, alert keywords, and newsletter subscription.
         </p>

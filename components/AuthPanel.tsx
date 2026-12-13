@@ -202,9 +202,9 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
         </button>
       </div>
 
-      <h1 className="mt-3.5 text-[1.55rem] font-semibold tracking-tight text-slate-900">
+      <h2 className="mt-3.5 text-[1.55rem] font-semibold tracking-tight text-slate-900">
         {authMode === "login" ? "Welcome back" : "Create your account"}
-      </h1>
+      </h2>
       <p className="mt-1.5 text-sm leading-5 text-slate-500">
         {authMode === "login"
           ? "Log in to your feed, saved stories, and newsletter settings."

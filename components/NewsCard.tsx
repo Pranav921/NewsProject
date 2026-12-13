@@ -144,7 +144,7 @@ function ArticleActions({
     <div className={layoutClasses}>
       {shouldShowAlertAction ? (
         <button
-          className={`${stacked ? "w-full" : ""} ${mobile ? "min-h-7 px-2.5 py-[3px]" : "min-h-8 px-[11px] py-[4px]"} inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-white text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`}
+          className={`${stacked ? "w-full" : ""} ${mobile ? "hit-target min-h-7 px-2.5 py-[3px]" : "min-h-8 px-[11px] py-[4px]"} inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-white text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`}
           type="button"
           onClick={() => onAlertAction?.(article)}
         >
@@ -154,7 +154,7 @@ function ArticleActions({
       <button
         aria-label={`${isSaved ? "Remove saved article" : saveButtonLabel}: ${article.title}`}
         aria-pressed={isSaved}
-        className={`${stacked ? "w-full" : ""} ${mobile ? "min-h-7 px-2.5 py-[3px]" : "min-h-8 px-[11px] py-[4px]"} inline-flex items-center justify-center rounded-[6px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
+        className={`${stacked ? "w-full" : ""} ${mobile ? "hit-target min-h-7 px-2.5 py-[3px]" : "min-h-8 px-[11px] py-[4px]"} inline-flex items-center justify-center rounded-[6px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
           isSaved
             ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,white)] text-[var(--accent)]"
             : "border-[var(--border)] bg-white text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
@@ -174,7 +174,7 @@ function ArticleActions({
       />
       <a
         aria-label={`Read original article: ${article.title}`}
-        className={`${stacked ? "mt-auto w-full" : mobile ? "" : "ml-auto"} ${mobile ? "min-h-7 px-2.5 py-[3px] text-[10px]" : "min-h-8 px-3 py-[4px] text-[11px]"} inline-flex items-center justify-center rounded-[6px] bg-[var(--navy)] font-medium text-white transition-colors hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`}
+        className={`${stacked ? "mt-auto w-full" : mobile ? "" : "ml-auto"} ${mobile ? "hit-target min-h-7 px-2.5 py-[3px] text-[10px]" : "min-h-8 px-3 py-[4px] text-[11px]"} inline-flex items-center justify-center rounded-[6px] bg-[var(--navy)] font-medium text-white transition-colors hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`}
         href={article.link}
         rel="noreferrer noopener"
         style={{ color: "#ffffff" }}
@@ -247,23 +247,25 @@ export const NewsCard = memo(function NewsCard({
               />
             </div>
 
-            <a
-              aria-label={`Open article: ${article.title}`}
-              data-new-story={isNew || undefined}
-              className="mb-[7px] block text-balance text-[14px] font-semibold leading-[1.45] text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-              href={article.link}
-              rel="noreferrer noopener"
-              target="_blank"
-              onClick={() =>
-                trackEvent("article_original_click", {
-                  article_link: article.link,
-                  article_source: article.source,
-                  article_title: article.title,
-                })
-              }
-            >
-              {article.title}
-            </a>
+            <h2 className="mb-[7px]">
+              <a
+                aria-label={`Open article: ${article.title}`}
+                data-new-story={isNew || undefined}
+                className="hit-target block text-balance text-[14px] font-semibold leading-[1.45] text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+                href={article.link}
+                rel="noreferrer noopener"
+                target="_blank"
+                onClick={() =>
+                  trackEvent("article_original_click", {
+                    article_link: article.link,
+                    article_source: article.source,
+                    article_title: article.title,
+                  })
+                }
+              >
+                {article.title}
+              </a>
+            </h2>
 
             <p className="mb-3 line-clamp-2 text-[12px] leading-[1.6] text-[var(--text-sub)]">
               {article.summary ?? "No summary available."}
@@ -301,25 +303,27 @@ export const NewsCard = memo(function NewsCard({
                 />
               </div>
 
-              <a
-                aria-label={`Open article: ${article.title}`}
-                data-new-story={isNew || undefined}
-                className={`mb-[7px] block text-balance text-[15px] font-semibold leading-[1.45] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
-                  isBreaking ? "text-[var(--breaking)]" : ""
-                }`}
-                href={article.link}
-                rel="noreferrer noopener"
-                target="_blank"
-                onClick={() =>
-                  trackEvent("article_original_click", {
-                    article_link: article.link,
-                    article_source: article.source,
-                    article_title: article.title,
-                  })
-                }
-              >
-                {article.title}
-              </a>
+              <h2 className="mb-[7px]">
+                <a
+                  aria-label={`Open article: ${article.title}`}
+                  data-new-story={isNew || undefined}
+                  className={`block text-balance text-[15px] font-semibold leading-[1.45] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
+                    isBreaking ? "text-[var(--breaking)]" : ""
+                  }`}
+                  href={article.link}
+                  rel="noreferrer noopener"
+                  target="_blank"
+                  onClick={() =>
+                    trackEvent("article_original_click", {
+                      article_link: article.link,
+                      article_source: article.source,
+                      article_title: article.title,
+                    })
+                  }
+                >
+                  {article.title}
+                </a>
+              </h2>
 
               <p className="line-clamp-2 text-[13px] leading-[1.65] text-[var(--text-sub)]">
                 {article.summary ?? "No summary available."}
@@ -355,25 +359,27 @@ export const NewsCard = memo(function NewsCard({
             />
           </div>
 
-          <a
-            aria-label={`Open article: ${article.title}`}
-            data-new-story={isNew || undefined}
-            className={`mb-[8px] text-balance text-[16px] font-semibold leading-[1.4] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
-              isBreaking ? "text-[var(--breaking)]" : ""
-            }`}
-            href={article.link}
-            rel="noreferrer noopener"
-            target="_blank"
-            onClick={() =>
-              trackEvent("article_original_click", {
-                article_link: article.link,
-                article_source: article.source,
-                article_title: article.title,
-              })
-            }
-          >
-            {article.title}
-          </a>
+          <h2 className="mb-[8px]">
+            <a
+              aria-label={`Open article: ${article.title}`}
+              data-new-story={isNew || undefined}
+              className={`block text-balance text-[16px] font-semibold leading-[1.4] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
+                isBreaking ? "text-[var(--breaking)]" : ""
+              }`}
+              href={article.link}
+              rel="noreferrer noopener"
+              target="_blank"
+              onClick={() =>
+                trackEvent("article_original_click", {
+                  article_link: article.link,
+                  article_source: article.source,
+                  article_title: article.title,
+                })
+              }
+            >
+              {article.title}
+            </a>
+          </h2>
 
           <p className="mb-[9px] line-clamp-3 text-[13px] font-normal leading-[1.65] text-[var(--text-sub)]">
             {article.summary ?? "No summary available."}

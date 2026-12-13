@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import fixture from "../fixtures/news.json";
 import { APP_HOST } from "./env";
 
@@ -41,6 +41,34 @@ export async function openHome(page: Page) {
 /** The visible "N stories" counter beside the filters. Hidden from 768 to 1279 px. */
 export function storyCount(page: Page) {
   return page.getByText(/^\d+ stories( ·|$)/).filter({ visible: true });
+}
+
+/**
+ * Lists the visible buttons and links whose hit area is under 44×44 px. It probes
+ * what a tap 21.5 px from the centre lands on, so pseudo-element hit areas count
+ * and overlapping neighbours are caught.
+ */
+export async function undersizedTargets(page: Page, scopes: Locator[]) {
+  // The Next.js development indicator would cover the bottom-left corner.
+  await page.addStyleTag({ content: "nextjs-portal { display: none; }" });
+  const undersized: string[] = [];
+  let measured = 0;
+  for (const scope of scopes) {
+    for (const target of await scope.locator("a, button").filter({ visible: true }).all()) {
+      measured++;
+      const miss = await target.evaluate((element) => {
+        element.scrollIntoView({ block: "center", behavior: "instant" });
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const reaches = [[-21.5, 0], [21.5, 0], [0, -21.5], [0, 21.5]].every(([dx, dy]) =>
+          element.contains(document.elementFromPoint(left + width / 2 + dx!, top + height / 2 + dy!)),
+        );
+        const name = element.getAttribute("aria-label") ?? element.textContent?.trim();
+        return reaches ? null : `${name} (${Math.round(width)}x${Math.round(height)})`;
+      });
+      if (miss) undersized.push(miss);
+    }
+  }
+  return { measured, undersized };
 }
 
 export async function axeViolations(page: Page, within?: string) {

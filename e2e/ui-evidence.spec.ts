@@ -5,7 +5,7 @@ import { BACKEND_URL } from "./backend/env";
 import { removeIdentity, signInNewReader, testIdentity } from "./backend/helpers";
 import { isolateBackend } from "./backend/test";
 import { openWithPendingStories, showPendingStories, updatePill } from "./support/new-updates";
-import { axeViolations, expect, fixture, isolate, openHome, test } from "./support/test";
+import { axeViolations, expect, fixture, isolate, openHome, test, undersizedTargets } from "./support/test";
 
 type Capture = {
   state: string;
@@ -25,6 +25,35 @@ const CAPTURES: Capture[] = [
   { state: "home-desktop", label: "Homepage, desktop", width: 1440, height: 900, journey: "browse", action: "Open /", open: openHome },
   { state: "home-tablet", label: "Homepage, tablet", width: 820, height: 1180, journey: "browse", action: "Open /", open: openHome },
   { state: "home-mobile", label: "Homepage, phone", width: 390, height: 844, journey: "browse", action: "Open /", open: openHome },
+  {
+    state: "not-found-mobile",
+    label: "404 page, phone",
+    width: 390,
+    height: 844,
+    journey: "errors",
+    action: "Open an unknown address",
+    open: async (page) => {
+      await page.goto("/no-such-page");
+      await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    },
+  },
+  {
+    state: "card-touch-targets-mobile",
+    label: "First two cards with hit areas outlined, phone",
+    width: 390,
+    height: 844,
+    journey: "accessibility",
+    action: "Open /, outline the 44px hit areas",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      const cards = page.locator("article").filter({ visible: true });
+      const result = await undersizedTargets(page, [cards.nth(0), cards.nth(1)]);
+      await page.addStyleTag({ content: ".hit-target::after { outline: 1px dashed #ad0068; }" });
+      await cards.nth(0).evaluate((element) => element.scrollIntoView({ block: "start", behavior: "instant" }));
+      return result;
+    },
+  },
   {
     state: "lead-tablet",
     label: "Lead story, tablet",

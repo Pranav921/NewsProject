@@ -61,7 +61,7 @@ function LeadImagePanel({
         </div>
       ) : (
         <div className="flex aspect-[5/4] items-center justify-center rounded-[8px] border border-white/10 bg-white/[0.06]">
-          <p className="mono-meta text-[9px] font-medium uppercase tracking-[0.18em] text-white/40">
+          <p className="mono-meta text-[9px] font-medium uppercase tracking-[0.18em] text-white/56">
             Article image unavailable
           </p>
         </div>
@@ -141,24 +141,26 @@ export const LeadStoryCard = memo(function LeadStoryCard({
             </time>
           </div>
 
-          <a
-            aria-label={`Open article: ${article.title}`}
-            data-new-story={isNew || undefined}
-            className="mt-4 max-w-[520px] text-balance text-[18px] font-bold leading-[1.3] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] lg:text-[26px] lg:leading-[1.25]"
-            href={article.link}
-            rel="noopener noreferrer"
-            style={{ color: "#ffeee8", opacity: 1 }}
-            target="_blank"
-            onClick={() =>
-              trackEvent("article_original_click", {
-                article_link: article.link,
-                article_source: article.source,
-                article_title: article.title,
-              })
-            }
-          >
-            {article.title}
-          </a>
+          <h2 className="mt-4 max-w-[520px]">
+            <a
+              aria-label={`Open article: ${article.title}`}
+              data-new-story={isNew || undefined}
+              className="hit-target block text-balance text-[18px] font-bold leading-[1.3] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] lg:text-[26px] lg:leading-[1.25]"
+              href={article.link}
+              rel="noopener noreferrer"
+              style={{ color: "#ffeee8", opacity: 1 }}
+              target="_blank"
+              onClick={() =>
+                trackEvent("article_original_click", {
+                  article_link: article.link,
+                  article_source: article.source,
+                  article_title: article.title,
+                })
+              }
+            >
+              {article.title}
+            </a>
+          </h2>
 
           <p className="mt-3 max-w-[480px] text-[12px] leading-[1.6] text-white/60 lg:mt-4 lg:text-[13px] lg:leading-[1.7]">
             {article.summary ?? "No summary available."}
@@ -167,7 +169,7 @@ export const LeadStoryCard = memo(function LeadStoryCard({
           <div className="mt-5 flex flex-wrap items-center gap-2.5 lg:mt-6">
             {shouldShowAlertAction ? (
               <button
-                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-white/14 bg-white/8 px-3.5 py-2 text-[var(--hero-headline)] transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)]"
+                className="hit-target inline-flex min-h-10 items-center justify-center rounded-xl border border-white/14 bg-white/8 px-3.5 py-2 text-[var(--hero-headline)] transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)]"
                 type="button"
                 onClick={() => onAlertAction?.(article)}
               >
@@ -177,7 +179,7 @@ export const LeadStoryCard = memo(function LeadStoryCard({
             <button
               aria-label={`${isSaved ? "Remove saved article" : saveButtonLabel}: ${article.title}`}
               aria-pressed={isSaved}
-              className={`inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] ${
+              className={`hit-target inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] ${
                 isSaved
                   ? "border-white/20 bg-white/12 text-[var(--hero-headline)] hover:bg-white/16"
                   : isSignInToSaveCta

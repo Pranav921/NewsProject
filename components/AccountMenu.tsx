@@ -29,10 +29,10 @@ export function AccountMenu({
   const containerClasses = isMobileLayout
     ? isPublicViewer
       ? "grid grid-cols-3 gap-1.5 pt-2"
-      : "grid grid-cols-2 gap-1.5 pt-2"
+      : "grid grid-cols-2 gap-x-1.5 gap-y-2.5 pt-2"
     : "hidden items-center gap-2 md:flex";
   const buttonClasses = isMobileLayout
-    ? "!min-h-[34px] !w-full !rounded-[10px] !px-2 !py-1 !text-[12px]"
+    ? "hit-target !min-h-[34px] !w-full !rounded-[10px] !px-2 !py-1 !text-[12px]"
     : "!min-h-10 !rounded-xl !px-4 !py-2 !text-sm";
   const sharedButtonTone =
     "text-[var(--foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]";

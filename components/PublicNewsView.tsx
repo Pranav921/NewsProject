@@ -77,6 +77,7 @@ export function PublicNewsView({
   }
 
   return (
+    // Header, main and footer are sibling landmarks.
     <div className="space-y-4">
       <AppShell
         activeTab={activeShellTab}
@@ -89,6 +90,9 @@ export function PublicNewsView({
         refreshLinks={articleLinks}
         viewerMode={accountUnavailable ? "unavailable" : "public"}
       />
+
+      <main className="space-y-4">
+      <h1 className="sr-only">Kicker News: latest headlines</h1>
 
       {accountUnavailable ? <AccountUnavailableNotice /> : null}
 
@@ -106,7 +110,7 @@ export function PublicNewsView({
         >
           <div className="mb-4 flex justify-end">
             <button
-              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+              className="hit-target inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
               type="button"
               onClick={() => {
                 window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -169,6 +173,7 @@ export function PublicNewsView({
         onShellTabChange={setActiveShellTab}
         viewerMode="public"
       />
+      </main>
 
       <PublicFooter />
     </div>

@@ -98,7 +98,7 @@ export default async function Home() {
 
   if (!user) {
     return (
-      <main className="mx-auto flex min-h-screen w-full flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6 lg:px-7 xl:px-7 2xl:px-8">
+      <div className="mx-auto flex min-h-screen w-full flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6 lg:px-7 xl:px-7 2xl:px-8">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -111,7 +111,7 @@ export default async function Home() {
           feedErrorMessage={feedErrorMessage}
           feedStatus={feedStatus}
         />
-      </main>
+      </div>
     );
   }
 
@@ -150,7 +150,7 @@ export default async function Home() {
   const aiEnabled = isAiEnabled(process.env);
 
   return (
-    <main className="mx-auto flex w-full flex-1 flex-col px-3 py-4 sm:px-6 lg:px-7 lg:py-5 xl:px-7 2xl:px-8">
+    <div className="mx-auto flex w-full flex-1 flex-col px-3 py-4 sm:px-6 lg:px-7 lg:py-5 xl:px-7 2xl:px-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -170,9 +170,10 @@ export default async function Home() {
         userEmail={user.email ?? null}
         userId={user.id}
       />
-      <section className="mt-5">
+      {/* A div: a footer inside a section is not a page landmark. */}
+      <div className="mt-5">
         <PublicFooter />
-      </section>
-    </main>
+      </div>
+    </div>
   );
 }

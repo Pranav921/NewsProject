@@ -36,7 +36,7 @@ export function FeedHealthNotice({ status }: { status: FeedStatus | null | undef
       className="rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-sm text-[var(--text-sub)] sm:px-4">
       {summary.rows.length ? (
         <details className="group">
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&::-webkit-details-marker]:hidden">
+          <summary className="hit-target flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&::-webkit-details-marker]:hidden">
             {line}
             <span className="shrink-0 text-xs font-medium text-[var(--accent)]">
               <span className="group-open:hidden">Details</span><span className="hidden group-open:inline">Hide</span>

@@ -120,7 +120,7 @@ function ShareIconButton({
       aria-label={ariaLabel}
       role="menuitem"
       tabIndex={-1}
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
+      className={`hit-target inline-flex h-9 w-9 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
         isDark
           ? "border-white/12 bg-white/[0.05] hover:bg-white/10 focus-visible:ring-offset-[#241714]"
           : "border-[var(--border)] bg-white hover:border-[var(--border-strong)] hover:bg-[var(--background)]"
@@ -288,8 +288,8 @@ export function ShareArticleButton({
   }
 
   const triggerClasses = isDark
-    ? `${fullWidth ? "w-full" : ""} inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/14 bg-white/8 px-3 py-2 text-[var(--hero-headline)] transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)]`
-    : `${fullWidth ? "w-full" : ""} inline-flex min-h-8 min-w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-white px-[10px] py-[4px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`;
+    ? `${fullWidth ? "w-full" : ""} hit-target inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/14 bg-white/8 px-3 py-2 text-[var(--hero-headline)] transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)]`
+    : `${fullWidth ? "w-full" : ""} hit-target inline-flex min-h-8 min-w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-white px-[10px] py-[4px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`;
 
   // The lead card clips overflow and its actions sit at its foot, so open upward.
   const trayClasses = isDark
@@ -345,12 +345,12 @@ export function ShareArticleButton({
 
       {isOpen ? (
         <div
-          className={`${trayClasses} max-w-[176px] md:max-w-none`}
+          className={`${trayClasses} max-w-[184px] md:max-w-none`}
           aria-label="Share options"
           role="menu"
           onKeyDown={handleMenuKeyDown}
         >
-          <div className="flex items-center gap-1.5" role="none">
+          <div className="flex items-center gap-2 md:gap-1.5" role="none">
             <ShareIconButton
               ariaLabel="Share to X"
               isDark={isDark}

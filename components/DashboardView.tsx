@@ -120,7 +120,6 @@ export function DashboardView({
 
   return (
     <>
-      <h1 className="sr-only">Kicker News</h1>
       <AppShell
         activeTab={activeShellTab}
         onRefresh={refreshArticles}
@@ -133,6 +132,9 @@ export function DashboardView({
         userEmail={userEmail}
         viewerMode="authenticated"
       />
+
+      <main className="flex flex-col">
+      <h1 className="sr-only">Kicker News: latest headlines</h1>
 
       <NewArticlesPrompt
         key={articleLinks.join("|")}
@@ -167,6 +169,7 @@ export function DashboardView({
           <AiHub askKickerEnabled={askKickerEnabled} briefingEnabled={aiBriefingEnabled} />
         </section>
       )}
+      </main>
     </>
   );
 }
