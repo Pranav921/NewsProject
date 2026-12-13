@@ -17,10 +17,13 @@ npm run ui-evidence   # screenshots and manifest only; needs the local Supabase 
 
 | Spec | Runs at | Covers |
 |---|---|---|
-| `e2e/smoke.spec.ts` | 1440×900 and 390×844 (touch) | Homepage lead and cards; search, category and time filters; "Clear filters"; `/about` and `/privacy`; no console or page errors |
+| `e2e/smoke.spec.ts` | 1440×900 and 390×844 (touch); some tests at extra widths | Homepage lead and cards; filters and "Clear filters"; page weight (small logo, lead image only where it shows, no layout shift); security headers on `/` and `/api/news`; share buttons named after their headline; the lead headline clickable at 640, 768, 820 and 1000 px; the share menu from the keyboard and a failed copy; the lead share tray unclipped at 768–1023 px; the signed-out Save prompt; the story and source count at 320–1440 px; a dead email link opening the sign-in form; `/about` and `/privacy`; no console or page errors |
 | `e2e/a11y.spec.ts` | 390 and 1440 px wide; some tests at 390 px only | axe WCAG 2 A/AA plus heading and landmark rules on `/`, `/newsletter`, `/privacy` and an unknown address (no violations allowed); the open auth panel (no serious or critical violations); the branded 404; 44 px phone hit areas; placeholder contrast of at least 4.5:1; reduced motion |
 | `e2e/ui-evidence.spec.ts` | 1440×900, 820×1180, 390×844 | Screenshots in `ui-evidence/` and `ui-evidence/manifest.json`, with axe violation counts by rule id. Signed-in states are skipped under `npm run test:e2e` |
 | `e2e/newsletter-signup.spec.ts` | 390 and 1440 px wide | `/newsletter` signed out: account actions, no form, no serious axe violations. Signed in (only with the local stack): resubscribing a legacy row, account settings, the failed-save message |
+| `e2e/filters.spec.ts` | 1440×900 and 390×844 (touch) | Typing a search and choosing a category update the inputs at once, and the visible cards match the expected fixture subset at each step, including after "Clear filters" |
+| `e2e/hydration.spec.ts` | Browser time zones America/Los_Angeles and Asia/Tokyo | The homepage hydrates with no React hydration or page error, and card times are shown in Eastern Time ("ET") |
+| `e2e/new-updates.spec.ts` | 1440×900 and 390×844 (touch) | The pill shows the polled stories with no further `/api/news` request; a quietly merged recovered feed keeps the loaded cards; an active category filter is preserved |
 
 ### Accessibility allowlist
 
@@ -65,6 +68,7 @@ Ports 3300 (public app), 3301 (backend app) and 3302 (capture server) must be fr
 | `e2e/backend/backend-smoke.spec.ts` | A confirmed user made through the local admin API signs in through the UI and is cleaned up |
 | `e2e/backend/auth-journey.spec.ts` | Sign-up, the emailed confirmation link, sign-out, password reset and sign-in with Enter. Restart the stack after a `config.jsonc` change |
 | `e2e/backend/newsletter-journey.spec.ts` | Subscribe, send, tracked and tampered links, unsubscribe, resubscribe and cleanup. See `NEWSLETTER_VERIFICATION.md` |
+| `e2e/backend/saved-stories.spec.ts` | A signed-in reader opens Saved stories through the feed header at 320, 390, 768, 1024 and 1279 px (hit-tested, then clicked); "Browse all" from the empty state returns to the feed; three quick taps on different stories all save (per-article locks) |
 
 The backend app reads the news fixture with its dates moved to the present
 (`.next/e2e-news.json`), because the sender only mails recent stories.
