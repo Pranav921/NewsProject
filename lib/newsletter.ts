@@ -569,16 +569,19 @@ export function buildTrackedUrl(
   return `${baseUrl}/api/newsletter/click?${params.toString()}`;
 }
 
-// Counts New York calendar days, so differences ignore send-time drift and DST.
-function getNewYorkDayNumber(date: Date): number {
-  const calendarDate = new Intl.DateTimeFormat("en-CA", {
+// The New York calendar day, as `YYYY-MM-DD`.
+export function getNewYorkDate(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: NEWSLETTER_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(date);
+}
 
-  return Date.parse(calendarDate) / DAY_MS;
+// Counts New York calendar days, so differences ignore send-time drift and DST.
+function getNewYorkDayNumber(date: Date): number {
+  return Date.parse(getNewYorkDate(date)) / DAY_MS;
 }
 
 function formatPublishedTime(value: string | null): string | null {

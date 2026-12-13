@@ -38,7 +38,7 @@ export async function openHome(page: Page) {
   await expect(cards.first()).toBeVisible();
 }
 
-/** The visible "N stories" counter beside the filters. Hidden from 768 to 1279 px. */
+/** The visible "N stories" counter, shown at every width. Its layout changes at 1280 px. */
 export function storyCount(page: Page) {
   return page.getByText(/^\d+ stories( ·|$)/).filter({ visible: true });
 }

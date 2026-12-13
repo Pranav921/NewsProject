@@ -114,7 +114,10 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     setTimeout(() => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")), 5);
     return controller.signal;
   } };
-  const FakeDate = class extends Date { static now() { return clock.now; } };
+  const FakeDate = class extends Date {
+    constructor(...args) { super(...(args.length ? args : [clock.now])); }
+    static now() { return clock.now; }
+  };
   runInNewContext(code, { exports, require(name) { assert.ok(imports[name], name); return imports[name]; },
     process: { env: { ...env } },
     URL, Date: clock ? FakeDate : Date, Error, AbortSignal: abortSignal, crypto: webcrypto, console: { info() {}, error() {} },
@@ -348,7 +351,7 @@ for (const [name, lastSent] of [["never sent", null], ["sent before", twoDaysAgo
     assert.deepEqual(bodies.map(body => body.attempted).sort(), [0, 1]);
     assert.equal(providerRequests.length, 1);
     assert.deepEqual(skipReasons(writes), ["claimed-by-another-run"]);
-    assert.equal(providerRequests[0].headers["Idempotency-Key"], `newsletter-1-${subscriptions[0].last_sent_at}`);
+    assert.equal(providerRequests[0].headers["Idempotency-Key"], `newsletter-1-${newsletter.getNewYorkDate(new Date(subscriptions[0].last_sent_at))}`);
   });
 }
 
@@ -363,6 +366,7 @@ test("a failed claim write sends nothing and is reported as a failure", async ()
 
 for (const [name, provider] of [
   ["an error response", () => Response.json({ message: "Unavailable" }, { status: 503 })],
+  ["a definite rejection", () => Response.json({ message: "Invalid" }, { status: 422 })],
   ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
   ["a timeout", () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"))],
 ]) {
@@ -376,6 +380,53 @@ for (const [name, provider] of [
     failing = false;
     assert.equal((await (await handler(request(reader))).json()).sent, 1);
     assert.equal(deliveries.length, 2);
+  });
+}
+
+// Runs the sender at chosen instants. January is UTC-5 in New York.
+function loadClockedSender(start, provider) {
+  const clock = { now: Date.parse(start) };
+  const articles = [{ ...fixtureArticle, publishedAt: new Date(clock.now - 60_000).toISOString() }];
+  const sender = loadSender({ clock, articles, provider });
+  const runAt = async instant => {
+    clock.now = Date.parse(instant);
+    return sender.handler(request(reader));
+  };
+  const keys = () => sender.providerRequests.map(init => init.headers["Idempotency-Key"]);
+  return { ...sender, runAt, keys };
+}
+const unavailable = () => Response.json({ message: "Unavailable" }, { status: 503 });
+const timedOut = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+test("the idempotency key changes with the New York day, not the claim time", async () => {
+  // 23:30 on 10 January, then 00:30 and 22:00 on 11 January, New York time.
+  const instants = ["2026-01-11T04:30:00.000Z", "2026-01-11T05:30:00.000Z", "2026-01-12T03:00:00.000Z"];
+  const { runAt, keys, writes } = loadClockedSender(instants[0], unavailable);
+  for (const instant of instants) await runAt(instant);
+  assert.deepEqual(writes.filter(row => row.table === "newsletter_subscriptions" && row.filters.some(([key]) => key === "last_sent_at") && row.payload.last_sent_at).map(row => row.payload.last_sent_at), instants);
+  assert.deepEqual(keys(), ["newsletter-1-2026-01-10", "newsletter-1-2026-01-11", "newsletter-1-2026-01-11"]);
+});
+
+test("after a timeout, a later run on the same day sends with the same key", async () => {
+  let calls = 0;
+  const { runAt, keys } = loadClockedSender("2026-01-11T13:00:00.000Z", () => ++calls === 1 ? timedOut() : Response.json({ id: "provider-id" }));
+  assert.equal((await runAt("2026-01-11T13:00:00.000Z")).status, 500);
+  assert.equal((await (await runAt("2026-01-11T18:00:00.000Z")).json()).sent, 1);
+  assert.deepEqual(keys(), ["newsletter-1-2026-01-11", "newsletter-1-2026-01-11"]);
+});
+
+for (const name of ["invalid_idempotent_request", "concurrent_idempotent_requests"]) {
+  test(`a 409 ${name} keeps the claim and sends nothing more`, async () => {
+    let calls = 0;
+    const { runAt, providerRequests, writes, subscriptions } = loadClockedSender("2026-01-11T13:00:00.000Z", () => ++calls === 1 ? timedOut() : Response.json({ name }, { status: 409 }));
+    await runAt("2026-01-11T13:00:00.000Z");
+    const response = await runAt("2026-01-11T18:00:00.000Z");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { attempted: 1, eligible_users: 1, failed: 0, partial: 0, remaining: 0, sent: 0, skipped: 1 });
+    assert.equal(subscriptions[0].last_sent_at, "2026-01-11T18:00:00.000Z");
+    assert.deepEqual(skipReasons(writes), ["idempotency-conflict"]);
+    await runAt("2026-01-11T20:00:00.000Z");
+    assert.equal(providerRequests.length, 2);
   });
 }
 
@@ -615,6 +666,7 @@ for (const [retryAfter, delay] of [["3", 3000], [null, 2000], ["soon", 2000], ["
     assert.equal((await response.json()).sent, 1);
     assert.deepEqual(delays, [delay]);
     assert.equal(providerRequests.length, 2);
+    assert.match(providerRequests[0].headers["Idempotency-Key"], /^newsletter-1-\d{4}-\d{2}-\d{2}$/);
     assert.equal(providerRequests[0].headers["Idempotency-Key"], providerRequests[1].headers["Idempotency-Key"]);
   });
 }

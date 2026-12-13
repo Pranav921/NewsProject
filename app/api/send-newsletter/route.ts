@@ -10,6 +10,7 @@ import {
   buildNewsletterUnsubscribeUrl,
   canUserReceiveAutomaticNewsletterNow,
   getNewsletterCadence,
+  getNewYorkDate,
   getRecentNewsletterArticles,
   isNewsletterHomepageLink,
   type NewsletterSubscriptionRow,
@@ -482,7 +483,9 @@ async function runNewsletter(request: Request) {
       email: subscription.email,
       debug: isDevelopment,
       html,
-      idempotencyKey: `newsletter-${subscription.id}-${claimedAt}`,
+      // One key per subscriber per New York day, so Resend deduplicates any
+      // same-day retry after a released claim.
+      idempotencyKey: `newsletter-${subscription.id}-${getNewYorkDate(now)}`,
       headers: emailHeaders,
       subject: buildNewsletterEmailSubject(rankedArticles.length, cadence),
       text,
@@ -532,6 +535,25 @@ async function runNewsletter(request: Request) {
       if (!articlesRecorded || updateError) {
         summary.partial += 1;
       }
+
+      continue;
+    }
+
+    // Today's key is already in use, so an earlier email may have gone. Keep
+    // the claim so nothing more is sent.
+    if (sendResult.conflict) {
+      summary.skipped += 1;
+
+      await insertEmailSendLog(supabase, {
+        articleCount: 0,
+        email: subscription.email,
+        error: "idempotency-conflict",
+        sentAt: now.toISOString(),
+        status: "skipped",
+        sendLogId: trackingContext.sendLogId,
+        subscriptionId: subscription.id,
+        userId: subscription.user_id,
+      });
 
       continue;
     }
@@ -597,7 +619,8 @@ async function runNewsletter(request: Request) {
   const runFailed =
     summary.remaining > 0 ||
     summary.partial > 0 ||
-    (summary.attempted > 0 && summary.sent === 0);
+    // An idempotency conflict is attempted but not failed.
+    (summary.failed > 0 && summary.sent === 0);
 
   return NextResponse.json(summary, { status: runFailed ? 500 : 200 });
 }
@@ -735,7 +758,8 @@ async function sendNewsletterEmail({
     }
 
     if (!response.ok) {
-      const errorBody = (await response.text()).slice(0, 1000);
+      // An unreadable body must not turn a 409 into a released claim.
+      const errorBody = (await response.text().catch(() => "")).slice(0, 1000);
 
       if (debug) {
         console.error("[newsletter][send][resend-debug-error]", {
@@ -745,6 +769,8 @@ async function sendNewsletterEmail({
       }
 
       return {
+        // 409 is Resend's answer to a reused or in-flight idempotency key.
+        conflict: response.status === 409,
         errorMessage: `Resend error ${response.status}: ${errorBody}`,
         ok: false as const,
       };
@@ -776,6 +802,7 @@ async function sendNewsletterEmail({
     }
 
     return {
+      conflict: false,
       errorMessage:
         error instanceof Error ? error.message : "Unknown send error.",
       ok: false as const,
