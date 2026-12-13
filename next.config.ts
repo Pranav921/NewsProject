@@ -1,5 +1,4 @@
 import path from "node:path";
-import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 
 // `npm run dev` and the backend browser tests each need their own build folder.
@@ -38,7 +37,12 @@ const nextConfig: NextConfig = {
 // instead of relying on SENTRY_* variables being absent.
 const isVercelBuild = process.env.VERCEL === "1";
 
-export default withSentryConfig(nextConfig, {
+// Loading `@sentry/nextjs` takes seconds, so only builds that can use the plugin pay for it.
+export function shouldUseSentryBuildPlugin(env: Record<string, string | undefined>): boolean {
+  return env.VERCEL === "1" || Boolean(env.SENTRY_AUTH_TOKEN) || Boolean(env.NEXT_PUBLIC_SENTRY_DSN);
+}
+
+const sentryBuildOptions = {
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 
@@ -76,4 +80,11 @@ export default withSentryConfig(nextConfig, {
       removeDebugLogging: true,
     },
   },
-});
+};
+
+async function withSentryBuildPlugin(): Promise<NextConfig> {
+  const { withSentryConfig } = await import("@sentry/nextjs");
+  return withSentryConfig(nextConfig, sentryBuildOptions);
+}
+
+export default shouldUseSentryBuildPlugin(process.env) ? withSentryBuildPlugin : nextConfig;

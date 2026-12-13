@@ -439,6 +439,10 @@ Optional build-time source map upload vars:
 Source map upload stays optional and only runs in builds on Vercel with the auth token
 configured. Local and CI builds never upload, even if `.env.sentry-build-plugin` holds a token.
 
+Local builds skip the Sentry build plugin, so `next.config.ts` loads faster; Vercel builds use it.
+Setting `SENTRY_AUTH_TOKEN` or `NEXT_PUBLIC_SENTRY_DSN` (including in `.env.local`) also turns
+it on.
+
 Errors group by exception type and code location. Reports carry stack frames with
 app-relative paths, never messages, request data or user details.
 
