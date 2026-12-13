@@ -1,0 +1,74 @@
+{
+  "label": "pre-18-mobile",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-13T09:14:04.595Z",
+  "server": {
+    "homeFirst": {
+      "status": 200,
+      "ttfbMs": 917,
+      "totalMs": 2161,
+      "bytes": 951815,
+      "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "homeWarm": {
+      "medianTotalMs": 195,
+      "medianTtfbMs": 148,
+      "bytes": 951596
+    },
+    "pollWarm": {
+      "medianTotalMs": 79,
+      "bytes": 417883,
+      "cache": "public, s-maxage=60, stale-while-revalidate=300"
+    },
+    "freshRefresh": {
+      "medianTotalMs": 75,
+      "samples": [
+        75,
+        75,
+        80
+      ],
+      "bytes": 417923
+    }
+  },
+  "browser": {
+    "profile": "mobile 390x844, CPU 4x throttle",
+    "load": {
+      "ttfbMs": 181,
+      "responseEndMs": 255,
+      "dclMs": 7248,
+      "loadMs": 7318,
+      "lcpMs": 6452,
+      "cls": 0,
+      "longTasks": 16,
+      "longTaskMs": 4655,
+      "longestTaskMs": 1248,
+      "domNodes": 2715,
+      "articles": 60,
+      "transferKB": 610,
+      "jsKB": 288,
+      "heapMB": 6,
+      "initialApiNewsRequests": 0
+    },
+    "filters": {
+      "searchKeystroke": {
+        "method": "Event Timing interaction duration, trusted CDP key events",
+        "medianMs": 72,
+        "p95Ms": 248,
+        "maxMs": 1400,
+        "over100ms": 9,
+        "n": 48
+      },
+      "categoryChange": {
+        "medianMs": 80,
+        "p95Ms": 89,
+        "n": 6
+      },
+      "timeChange": {
+        "medianMs": 78,
+        "p95Ms": 96,
+        "n": 6
+      }
+    }
+  },
+  "error": "Error: Timed out: pill appears\n    at until (file:///C:/Users/prana/OneDrive/Desktop/News%20project/breaking-news-site/scripts/measure-readiness.mjs:57:193)\n    at async file:///C:/Users/prana/OneDrive/Desktop/News%20project/breaking-news-site/scripts/measure-readiness.mjs:153:3"
+}

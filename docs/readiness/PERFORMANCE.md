@@ -5,7 +5,8 @@ Every number here can be reproduced with the scripts in this repository.
 - Local runs used one Windows 11 machine. The repository sits in a OneDrive-synced folder.
 - Public RSS content changes between runs (761–771 stories), so treat single samples as
   indicative, not as controlled benchmarks.
-- Raw JSON for each run is stored under `docs/readiness/evidence/`.
+- Raw JSON for the baseline runs and the pre-18 phone A/B runs is in `docs/readiness/evidence/`;
+  the after-08 and after-18 runs are recorded only in the tables below.
 
 ## How to reproduce
 
@@ -107,8 +108,10 @@ The rows below are filled in as each ticket lands. They use the same scripts on 
 
 Measured 2026-12-13 on commit be8f1c1: `npm run build`, `next start` on 127.0.0.1:3200, then
 `node scripts/measure-readiness.mjs` (desktop, then `MOBILE=1`) and
-`scripts/probe-hydration-timezone.mjs` for America/New_York and UTC. Raw results:
-`.next/performance/readiness/after-08-desktop.json` and `after-08-mobile.json`.
+`scripts/probe-hydration-timezone.mjs` for America/New_York and UTC. The raw JSON of the
+after-08 and after-18 runs was written to `.next/`, which later builds cleared, so the tables here
+are the record of those runs. The two pre-18 phone runs of the A/B below are committed as
+`docs/readiness/evidence/perf-pre-18-mobile.json` and `perf-pre-18-mobile-2.json`.
 
 **Against the targets:**
 - New stories after the pill click: met on desktop (73 ms against 200 ms). On a throttled phone it

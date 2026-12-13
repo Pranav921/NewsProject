@@ -606,8 +606,9 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
      (dashes stripped) with a `.is("unsubscribe_token", null)` guard so two
      concurrent runs can't overwrite each other. If the guarded write updates no
      row, re-read and use the stored token. Failure → log `failed`.
-   - Build a tracking context `{ sendLogId: crypto.randomUUID(), subscriptionId, email }`
-     and render HTML + text.
+   - Build a tracking context `{ sendLogId: crypto.randomUUID() }` and render HTML + text.
+     Tracking URLs carry only that send-log id (plus, for clicks, the destination URL);
+     the open and click routes look up the subscriber from the send log.
    - **Claim** the subscription: set `last_sent_at` to the run's timestamp only if
      it still holds the value loaded in step 2 (compare-and-set). No row updated →
      log `skipped` / `claimed-by-another-run`, send nothing. A claim error → log
@@ -751,8 +752,8 @@ Both include:
 - Subject line: `Kicker News: today's N stories` or `Kicker News: this week's N
   stories` (singular-aware). The heading and intro line, in HTML and plain text,
   say "since yesterday" (daily) or "from the past week" (weekly).
-- Indentation is stripped from the HTML, and titles in click-tracking URLs are cut
-  to 100 characters, to keep a full email under Gmail's ~102 KB clipping limit.
+- Indentation is stripped from the HTML, and click-tracking URLs carry no title,
+  to keep a full email under Gmail's ~102 KB clipping limit.
 - Dates rendered in `America/New_York`.
 - New York Times stories labeled **Subscription required** in HTML and plain text.
 - With `sort_order = "category"`, alphabetical category headings in both formats
