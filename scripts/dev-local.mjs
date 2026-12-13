@@ -39,7 +39,7 @@ export function modeMessage(stack) {
 
 // Another server on this port (`dev:remote`, say) could answer http://localhost
 // on one address family while this one listens on the other.
-async function assertPortFree(port) {
+export async function assertPortFree(port) {
   for (const host of ["127.0.0.1", "::1"]) {
     const taken = await new Promise((resolve) => {
       const socket = createConnection({ host, port });

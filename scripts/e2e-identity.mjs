@@ -129,9 +129,12 @@ export function supabaseStore(client) {
   };
 }
 
-/** The auth user and every row that belongs to one test identity, as ids. */
-export async function inventory(store, email) {
-  assertTestIdentity(email);
+/**
+ * The auth user and every row that belongs to one test identity, as ids.
+ * `assertAddress` lets another local tool apply its own address rule.
+ */
+export async function inventory(store, email, { assertAddress = assertTestIdentity } = {}) {
+  assertAddress(email);
   const userIds = (await store.listUsers()).filter((user) => user.email === email).map((user) => user.id);
   const values = { user_id: userIds, email: [email] };
   const found = {};
@@ -158,10 +161,10 @@ export async function inventory(store, email) {
 }
 
 /** Every address matching the test pattern, with the time it was first seen. */
-export async function listTestIdentities(store) {
+export async function listTestIdentities(store, { pattern = TEST_IDENTITY_PATTERN, prefix = TEST_IDENTITY_PREFIX } = {}) {
   const seen = new Map();
   const note = (email, createdAt) => {
-    if (!email || !TEST_IDENTITY_PATTERN.test(email)) return;
+    if (!email || !pattern.test(email)) return;
     if (!seen.has(email) || Date.parse(createdAt) < Date.parse(seen.get(email))) seen.set(email, createdAt);
   };
 
@@ -169,7 +172,7 @@ export async function listTestIdentities(store) {
   // Rows can outlive their auth user.
   for (const { table, key, by } of TABLES) {
     if (!by.includes("email")) continue;
-    for (const row of await store.findByEmailPrefix(table, key, TEST_IDENTITY_PREFIX)) note(row.email, row.created_at);
+    for (const row of await store.findByEmailPrefix(table, key, prefix)) note(row.email, row.created_at);
   }
 
   return [...seen].map(([email, createdAt]) => ({ email, createdAt })).sort((a, b) => a.email.localeCompare(b.email));
@@ -184,11 +187,11 @@ function defaultManifestPath(email) {
  * anything is deleted; an existing manifest is resumed and nothing outside it is removed.
  * @param {Awaited<ReturnType<typeof supabaseStore>>} store
  * @param {string} email
- * @param {{ apply?: boolean, manifestPath?: string, target?: string }} [options]
+ * @param {{ apply?: boolean, manifestPath?: string, target?: string, assertAddress?: (email: string) => void }} [options]
  */
 export async function cleanup(store, email, options = {}) {
-  const { apply = false, target = "" } = options;
-  assertTestIdentity(email);
+  const { apply = false, target = "", assertAddress = assertTestIdentity } = options;
+  assertAddress(email);
   const manifestPath = options.manifestPath ?? defaultManifestPath(email);
 
   const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : null;
@@ -196,7 +199,7 @@ export async function cleanup(store, email, options = {}) {
     throw new Error("Refused: the manifest was written for a different address or database.");
   }
 
-  const current = await inventory(store, email);
+  const current = await inventory(store, email, { assertAddress });
   const listed = manifest ?? { ...current, target };
   if (!apply) return { applied: false, listed, manifestPath };
 

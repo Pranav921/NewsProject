@@ -75,6 +75,42 @@ Restart the stack after a change to `e2e/supabase/config.jsonc`.
 auth emails arrive there, and newsletters are captured by a loopback server, kept in
 `.next/local-dev/captures` (emptied at each start) and forwarded there too.
 
+### Test accounts
+
+These work on the local stack only, and only on `kicker-local+<name>@example.com` addresses.
+
+```bash
+npm run local:accounts -- create alex    # confirmed account; the password is printed once
+npm run local:accounts -- list
+npm run local:accounts -- delete kicker-local+alex@example.com
+npm run local:accounts -- delete --all
+```
+
+Deleting removes the auth user and every row the account owns, and reports what it removed.
+
+### Local newsletters
+
+With `npm run dev` running in local accounts mode, sign in as a test account, subscribe on
+`/newsletter`, then trigger a send from a second terminal:
+
+```bash
+npm run local:newsletter               # sends to subscriptions that are due
+npm run local:newsletter -- --reset    # first makes local test accounts due again
+```
+
+Read the result in Mailpit at `http://127.0.0.1:55424`. `--reset` clears `last_sent_at` for
+`kicker-local+` and `kicker-e2e+` subscriptions only.
+
+### Checking the local setup
+
+`npm run dev:check` starts its own server on a free port from 3390 to 3399, signs up a
+disposable account, confirms it, signs in, resets the password, receives a captured
+newsletter, then deletes the account and stops the server. It prints a pass or fail line per
+step and exits non-zero on any failure. The stack must be running.
+
+These three commands read the local keys from `supabase status`, and refuse to run when the
+shell already holds a different Supabase URL or service-role key.
+
 **`npm run dev:remote`** is plain `next dev` with `.env.local`. Avoid it: that file points at the
 production database, so sign-ups and edits are real, and it holds real email and Redis
 credentials. Use it only on purpose.
