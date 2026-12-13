@@ -36,7 +36,7 @@ export default async function AccountPage() {
     .order("created_at", { ascending: true });
   const { data: newsletterRow } = await supabase
     .from("newsletter_subscriptions")
-    .select("id, frequency, custom_frequency, email_format, article_mode, sort_order, is_active")
+    .select("id, frequency, email_format, article_mode, sort_order, is_active")
     .eq("user_id", user.id)
     .maybeSingle();
   const { data: emailSendLogRows } = await supabase
@@ -145,19 +145,13 @@ export default async function AccountPage() {
         initialAlertKeywords={initialAlertKeywords}
         initialEmailSendLogs={initialEmailSendLogs}
         initialNewsletterSortOrder={newsletterRow?.sort_order ?? "default"}
-        initialNewsletterArticleMode={
-          newsletterRow?.is_active ? newsletterRow.article_mode : null
-        }
-        initialNewsletterCustomFrequency={
-          newsletterRow?.is_active ? newsletterRow.custom_frequency : null
-        }
+        // Stored choices are passed for a paused row too, so turning the
+        // newsletter back on keeps them.
+        initialNewsletterArticleMode={newsletterRow?.article_mode ?? null}
         initialNewsletterClickedArticleCount={newsletterClickedArticleCount}
-        initialNewsletterEmailFormat={
-          newsletterRow?.is_active ? newsletterRow.email_format : null
-        }
-        initialNewsletterFrequency={
-          newsletterRow?.is_active ? newsletterRow.frequency : null
-        }
+        initialNewsletterEmailFormat={newsletterRow?.email_format ?? null}
+        initialNewsletterEnabled={Boolean(newsletterRow?.is_active)}
+        initialNewsletterFrequency={newsletterRow?.frequency ?? null}
         initialNewsletterPersonalizationReady={newsletterPersonalizationReady}
         initialPreferences={initialPreferences}
         userId={user.id}

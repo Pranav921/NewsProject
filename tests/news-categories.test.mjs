@@ -111,7 +111,6 @@ for (const format of ["standard", "compact"]) {
 test("newsletter sort validation supports old requests and rejects malformed values", () => {
   assert.equal(getValidatedNewsletterSettings({ frequency: "daily" }).sortOrder, "default");
   assert.equal(getValidatedNewsletterSettings({ frequency: "weekly", sortOrder: "category" }).sortOrder, "category");
-  assert.equal(getValidatedNewsletterSettings({ frequency: "custom", customFrequency: "3", sortOrder: "category" }).sortOrder, "category");
   for (const sortOrder of ["random", 123, {}, ["category"]]) {
     assert.equal(getValidatedNewsletterSettings({ frequency: "daily", sortOrder }).status, 400);
   }

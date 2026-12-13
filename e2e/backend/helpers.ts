@@ -1,7 +1,9 @@
+import { expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { readCaptures } from "./capture-server";
-import { CAPTURE_DIR, MAILPIT_URL, MANIFEST_DIR, SUPABASE_URL } from "./env";
+import { BACKEND_URL, CAPTURE_DIR, MAILPIT_URL, MANIFEST_DIR, SUPABASE_URL } from "./env";
 
 // Loaded on demand: the identity tool is an ES module.
 const identityTool = () => import("../../scripts/e2e-identity.mjs");
@@ -26,6 +28,22 @@ export async function createConfirmedUser(email: string, password: string) {
   const { data, error } = await adminClient().auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw new Error(`Creating the test user failed: ${error.code ?? error.message}`);
   return data.user;
+}
+
+/** Creates a confirmed user and signs them in through the UI of the backend app. */
+export async function signInNewReader(page: Page, email: string) {
+  const password = randomUUID();
+  const user = await createConfirmedUser(email, password);
+
+  await page.goto(`${BACKEND_URL}/#public-auth-panel-login`);
+  const panel = page.locator("#public-auth-panel");
+  // The panel renders only after hydration, and focuses its first field.
+  await expect(panel.getByLabel("Email address")).toBeFocused({ timeout: 30_000 });
+  await panel.getByLabel("Email address").fill(email);
+  await panel.getByLabel("Password").fill(password);
+  await panel.getByLabel("Password").press("Enter");
+  await expect(page).toHaveURL(`${BACKEND_URL}/`, { timeout: 30_000 });
+  return user;
 }
 
 /** Deletes everything one test identity created, through the identity tool. */

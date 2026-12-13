@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { WRONG_CREDENTIALS_MESSAGE } from "../lib/auth-messages";
+import { BACKEND_URL } from "./backend/env";
+import { removeIdentity, signInNewReader, testIdentity } from "./backend/helpers";
+import { isolateBackend } from "./backend/test";
 import { openWithPendingStories, showPendingStories, updatePill } from "./support/new-updates";
 import { axeViolations, expect, fixture, isolate, openHome, test } from "./support/test";
 
@@ -13,6 +16,8 @@ type Capture = {
   action: string;
   /** Defaults to true. False shows what the reader sees after the focus scroll. */
   fullPage?: boolean;
+  /** Opens as a new signed-in reader, against the local Supabase stack. */
+  signedIn?: boolean;
   open: (page: Page) => Promise<void | Record<string, unknown>>;
 };
 
@@ -54,17 +59,42 @@ const CAPTURES: Capture[] = [
       await expect(page.locator("article").filter({ visible: true })).toHaveCount(Math.min(matches, 30));
     },
   },
+  { state: "newsletter-signed-out-mobile", label: "Newsletter page signed out, phone", width: 390, height: 844, journey: "newsletter", action: "Open /newsletter", open: openSignedOutNewsletter },
+  { state: "newsletter-signed-out-desktop", label: "Newsletter page signed out, desktop", width: 1440, height: 900, journey: "newsletter", action: "Open /newsletter", open: openSignedOutNewsletter },
   {
-    state: "newsletter-page-mobile",
-    label: "Newsletter page, phone",
+    state: "newsletter-form-error-mobile",
+    label: "Signed-in newsletter form after a failed save, phone",
     width: 390,
     height: 844,
     journey: "newsletter",
-    action: "Open /newsletter",
+    action: "Tap Join newsletter; the save response is stubbed as a failure",
+    signedIn: true,
     open: async (page) => {
+      await page.route("**/api/newsletter/subscribe", (route) =>
+        route.fulfill({ status: 500, json: { error: "Unable to save your newsletter sign-up right now." } }),
+      );
       await page.goto("/newsletter");
-      await expect(page.getByRole("button", { name: "Join newsletter" })).toBeVisible();
       await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: "Join newsletter" }).click();
+      await expect(page.getByText("Unable to save your newsletter sign-up right now.")).toBeVisible();
+    },
+  },
+  {
+    state: "account-newsletter-desktop",
+    label: "Account newsletter settings, desktop",
+    width: 1440,
+    height: 900,
+    journey: "newsletter",
+    action: "Open /account and turn on newsletter emails",
+    signedIn: true,
+    open: async (page) => {
+      await page.goto("/account#newsletter");
+      // Input made before hydration is lost.
+      await page.waitForLoadState("networkidle");
+      const settings = page.locator("#newsletter");
+      await settings.getByLabel("Receive newsletter emails").check();
+      await expect(settings.getByLabel("Preferred frequency")).toBeEnabled();
+      return { frequencyOptions: await settings.getByLabel("Preferred frequency").locator("option").allTextContents() };
     },
   },
   {
@@ -156,6 +186,12 @@ const CAPTURES: Capture[] = [
   },
 ];
 
+async function openSignedOutNewsletter(page: Page) {
+  await page.goto("/newsletter");
+  await expect(page.getByRole("link", { name: "Create a free account" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+}
+
 async function openSignIn(page: Page) {
   await page.goto("/#public-auth-panel-login");
   // The panel renders only after hydration, and focuses its first field.
@@ -173,36 +209,45 @@ async function authPanelViolations(page: Page) {
 
 test("saves screenshots and a manifest for UI review", async ({ browser, contextOptions, baseURL }) => {
   // One test drives every capture, which outgrows the per-test default. A slow
-  // dev server can take 45 s per capture, so allow that for all twelve.
-  test.setTimeout(540_000);
+  // dev server can take 45 s per capture, so allow that for all fifteen.
+  test.setTimeout(675_000);
   await mkdir("ui-evidence", { recursive: true });
   const captures = [];
 
-  for (const { open, width, height, fullPage = true, ...capture } of CAPTURES) {
+  for (const { open, width, height, fullPage = true, signedIn = false, ...capture } of CAPTURES) {
+    // Only playwright.all.config.ts (`npm run ui-evidence`) starts the local Supabase stack.
+    if (signedIn && !process.env.KICKER_E2E_RUN_ID) continue;
     const touch = width < 1024;
     const context = await browser.newContext({
       ...contextOptions,
-      baseURL,
+      baseURL: signedIn ? BACKEND_URL : baseURL,
       locale: "en-US",
       timezoneId: "UTC",
       viewport: { width, height },
       hasTouch: touch,
       isMobile: touch,
     });
-    await isolate(context);
+    await (signedIn ? isolateBackend(context) : isolate(context));
     const page = await context.newPage();
-    const measured = await open(page);
+    const email = signedIn ? testIdentity(`ui${captures.length}`) : null;
 
-    const file = `ui-evidence/${capture.state}.png`;
-    await page.screenshot({ path: file, fullPage, animations: "disabled", style: "nextjs-portal { display: none; }" });
-    const violations = await axeViolations(page);
-    captures.push({
-      file,
-      ...capture,
-      viewport: `${width}x${height}`,
-      measurements: { ...measured, axeViolations: Object.fromEntries(violations.map((violation) => [violation.id, violation.nodes.length])) },
-    });
-    await context.close();
+    try {
+      if (email) await signInNewReader(page, email);
+      const measured = await open(page);
+
+      const file = `ui-evidence/${capture.state}.png`;
+      await page.screenshot({ path: file, fullPage, animations: "disabled", style: "nextjs-portal { display: none; }" });
+      const violations = await axeViolations(page);
+      captures.push({
+        file,
+        ...capture,
+        viewport: `${width}x${height}`,
+        measurements: { ...measured, axeViolations: Object.fromEntries(violations.map((violation) => [violation.id, violation.nodes.length])) },
+      });
+    } finally {
+      if (email) await removeIdentity(email);
+      await context.close();
+    }
   }
 
   await writeFile("ui-evidence/manifest.json", `${JSON.stringify({ captures }, null, 2)}\n`);

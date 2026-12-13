@@ -530,8 +530,7 @@ Validated in one place —
 
 | Field | Values | Notes |
 |---|---|---|
-| `frequency` | `hourly`, `daily`, `weekly`, `custom` | accepts `frequency` or legacy `preferredFrequency` |
-| `customFrequency` | whole number of hours > 0 | required and only stored when frequency is `custom` |
+| `frequency` | `daily`, `weekly` | accepts `frequency` or legacy `preferredFrequency`; stored `hourly`/`custom` rows show as Daily and are rewritten only on save or resubscribe |
 | `emailFormat` | `standard`, `compact` | legacy `grid` → `standard`, `list` → `compact` |
 | `articleMode` | `all_missed` (default), `personalized` | |
 | `sortOrder` | `default` (default), `category` | stored as `sort_order`; "Group by category" in Account and signup |

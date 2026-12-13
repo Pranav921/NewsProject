@@ -31,8 +31,8 @@ export default function Page() {
   <button id="qa-toggle-viewer" hidden onClick={() => { setAuthenticated(value => !value); setTab("feed"); }}>Toggle fixture viewer</button>
   <AppShell activeTab={tab} onTabChange={setTab} viewerMode={authenticated ? "authenticated" : "public"} userEmail={authenticated ? "fixture@example.com" : null} pendingUpdateCount={99} />
   <NewsFeed key={String(authenticated)} articles={articles} activeShellTab={tab} onShellTabChange={setTab} initialSavedArticles={[articles[1]]} viewerMode={authenticated ? "authenticated" : "public"} />
-  <AccountSettings email="fixture@example.com" userId="fixture" initialAlertKeywords={[]} initialEmailSendLogs={[]} initialNewsletterClickedArticleCount={0} initialNewsletterArticleMode="all_missed" initialNewsletterCustomFrequency={null} initialNewsletterEmailFormat="standard" initialNewsletterFrequency="daily" initialNewsletterSortOrder="category" initialNewsletterPersonalizationReady={false} initialPreferences={preferences} />
-  <NewsletterSignup />
+  <AccountSettings email="fixture@example.com" userId="fixture" initialAlertKeywords={[]} initialEmailSendLogs={[]} initialNewsletterClickedArticleCount={0} initialNewsletterArticleMode="all_missed" initialNewsletterEnabled initialNewsletterEmailFormat="standard" initialNewsletterFrequency="daily" initialNewsletterSortOrder="category" initialNewsletterPersonalizationReady={false} initialPreferences={preferences} />
+  <NewsletterSignup initialEmail="fixture@example.com" />
 </main>; }
 `);
 

@@ -3,7 +3,7 @@ import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { PublicPageShell } from "@/components/PublicPageShell";
 import { buildPageMetadata } from "@/lib/seo";
 import { getPageAuth } from "@/lib/supabase/server";
-import type { NewsletterFrequency, NewsletterSortOrder } from "@/lib/types";
+import type { NewsletterSortOrder } from "@/lib/types";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -19,7 +19,7 @@ export default async function NewsletterPage() {
   const { data: newsletterRow } = user
     ? await supabase
         .from("newsletter_subscriptions")
-        .select("custom_frequency, frequency, sort_order, is_active")
+        .select("frequency, sort_order, is_active")
         .eq("user_id", user.id)
         .maybeSingle()
     : { data: null };
@@ -39,8 +39,8 @@ export default async function NewsletterPage() {
       <p>
         The Kicker News newsletter starts with the latest stories from trusted
         feeds and avoids resending duplicate articles you already received.
-        Delivery settings are flexible, and you can choose the schedule that fits
-        your reading habits.
+        Choose a Daily or Weekly email. Each one has up to 40 stories, with a
+        &quot;see all&quot; link when there are more.
       </p>
       <p>
         As you click stories over time, the product can learn from real
@@ -60,14 +60,11 @@ export default async function NewsletterPage() {
         ) : (
           <NewsletterSignup
             initialSortOrder={(newsletterRow?.sort_order as NewsletterSortOrder) ?? "default"}
-            initialCustomFrequency={newsletterRow?.custom_frequency ?? null}
             initialEmail={user?.email ?? null}
-            initialFrequency={
-              (newsletterRow?.frequency as NewsletterFrequency | null) ?? "daily"
-            }
+            initialFrequency={newsletterRow?.frequency}
             initialSubscriptionStatus={initialSubscriptionStatus}
             title="Join the Kicker News newsletter"
-            description="Subscribe here to get the latest Kicker News headlines by email with your preferred cadence."
+            description="Get the latest Kicker News headlines by email, Daily or Weekly."
           />
         )}
       </div>

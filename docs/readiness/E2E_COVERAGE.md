@@ -6,7 +6,7 @@ Playwright runs the real app with fixture news and no production credentials.
 
 ```sh
 npm run test:e2e      # every public spec
-npm run ui-evidence   # screenshots and manifest only
+npm run ui-evidence   # screenshots and manifest only; needs the local Supabase stack (below)
 ```
 
 - Google Chrome must be installed (`channel: "chrome"`). No Playwright browser download is needed.
@@ -19,7 +19,8 @@ npm run ui-evidence   # screenshots and manifest only
 |---|---|---|
 | `e2e/smoke.spec.ts` | 1440×900 and 390×844 (touch) | Homepage lead and cards; search, category and time filters; "Clear filters"; `/about` and `/privacy`; no console or page errors |
 | `e2e/a11y.spec.ts` | 390 and 1440 px wide | axe WCAG 2 A/AA on `/`, `/newsletter`, `/privacy`; fails on rule ids outside the allowlist in the spec |
-| `e2e/ui-evidence.spec.ts` | 1440×900, 820×1180, 390×844 | Screenshots in `ui-evidence/` and `ui-evidence/manifest.json`, with axe violation counts by rule id |
+| `e2e/ui-evidence.spec.ts` | 1440×900, 820×1180, 390×844 | Screenshots in `ui-evidence/` and `ui-evidence/manifest.json`, with axe violation counts by rule id. Signed-in states are skipped under `npm run test:e2e` |
+| `e2e/newsletter-signup.spec.ts` | 390 and 1440 px wide | `/newsletter` signed out: account actions, no form, no serious axe violations. Signed in (only with the local stack): resubscribing a legacy row, account settings, the failed-save message |
 
 ### Accessibility allowlist
 
@@ -27,7 +28,6 @@ npm run ui-evidence   # screenshots and manifest only
 |---|---|
 | `button-name` | KN-24 |
 | `color-contrast` | KN-27 |
-| `select-name` | KN-28 |
 
 The guard is by rule id: a new instance of an allowlisted rule does not fail the run. Compare the
 counts in the evidence manifest for that. Remove an id when its ledger item is fixed.

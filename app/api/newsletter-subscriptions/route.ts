@@ -1,4 +1,5 @@
 import {
+  getRequestedContentColumns,
   getValidatedNewsletterSettings,
   type NewsletterSubscriptionRequest,
 } from "@/lib/newsletter-subscription-settings";
@@ -43,7 +44,8 @@ export async function POST(request: Request) {
       customFrequency: validatedSettings.customFrequency,
       emailFormat: validatedSettings.emailFormat,
       frequency: validatedSettings.frequency,
-      successMessage: "You are on the list. Newsletter sending can be added later.",
+      requestedContent: getRequestedContentColumns(body, validatedSettings),
+      successMessage: "You are subscribed. Your first email goes out with the next daily send that has new stories.",
       supabase,
       userEmail: user.email,
       userId: user.id,
@@ -88,6 +90,7 @@ export async function PUT(request: Request) {
       customFrequency: validatedSettings.customFrequency,
       emailFormat: validatedSettings.emailFormat,
       frequency: validatedSettings.frequency,
+      requestedContent: getRequestedContentColumns(body, validatedSettings),
       successMessage: "Newsletter settings updated.",
       supabase,
       userEmail: user.email,
@@ -161,6 +164,7 @@ async function upsertNewsletterSubscription({
   customFrequency,
   emailFormat,
   frequency,
+  requestedContent,
   successMessage,
   supabase,
   userEmail,
@@ -172,6 +176,7 @@ async function upsertNewsletterSubscription({
   customFrequency: string | null;
   emailFormat: NewsletterEmailFormat;
   frequency: NewsletterFrequency;
+  requestedContent: ReturnType<typeof getRequestedContentColumns>;
   successMessage: string;
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   userEmail: string;
@@ -257,10 +262,9 @@ async function upsertNewsletterSubscription({
     const { error: reactivateError } = await supabase
       .from("newsletter_subscriptions")
       .update({
-        article_mode: articleMode,
+        ...requestedContent,
         sort_order: sortOrder,
         custom_frequency: customFrequency,
-        email_format: emailFormat,
         frequency,
         is_active: true,
         updated_at: new Date().toISOString(),

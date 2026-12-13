@@ -5,6 +5,10 @@ import {
   removeAlertKeyword,
 } from "@/lib/custom-alerts";
 import { RSS_FEEDS } from "@/lib/feeds";
+import {
+  NEWSLETTER_CADENCE_OPTIONS,
+  toNewsletterCadence,
+} from "@/lib/newsletter-subscription-settings";
 import { PERSONALIZATION_MIN_UNIQUE_CLICKS } from "@/lib/personalization";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
@@ -25,8 +29,8 @@ type AccountSettingsProps = {
   initialEmailSendLogs: EmailSendLog[];
   initialNewsletterSortOrder?: NewsletterSortOrder | null;
   initialNewsletterArticleMode: NewsletterArticleMode | null;
-  initialNewsletterCustomFrequency: string | null;
   initialNewsletterEmailFormat: NewsletterEmailFormat | null;
+  initialNewsletterEnabled: boolean;
   initialNewsletterFrequency: NewsletterFrequency | null;
   initialNewsletterPersonalizationReady: boolean;
   initialPreferences: UserPreferences;
@@ -54,15 +58,8 @@ const DEFAULT_SOURCE_OPTIONS = [
   })),
 ];
 
-const NEWSLETTER_FREQUENCY_OPTIONS: Array<{
-  label: string;
-  value: NewsletterFrequency;
-}> = [
-  { label: "Hourly", value: "hourly" },
-  { label: "Daily", value: "daily" },
-  { label: "Weekly", value: "weekly" },
-  { label: "Custom", value: "custom" },
-];
+const NEWSLETTER_FIELD_CLASSES =
+  "mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-700 outline-none transition-colors focus:border-sky-700 focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 
 const NEWSLETTER_EMAIL_FORMAT_OPTIONS: Array<{
   label: string;
@@ -79,7 +76,7 @@ const NEWSLETTER_ARTICLE_MODE_OPTIONS: Array<{
 }> = [
   {
     description:
-      "Recommended. Send every recent article you have not received yet, while still avoiding duplicate sends.",
+      "Recommended. Send recent articles you have not received yet, up to 40 per email, while still avoiding duplicate sends.",
     label: "All missed articles",
     value: "all_missed",
   },
@@ -98,8 +95,8 @@ export function AccountSettings({
   initialEmailSendLogs,
   initialNewsletterArticleMode,
   initialNewsletterSortOrder,
-  initialNewsletterCustomFrequency,
   initialNewsletterEmailFormat,
+  initialNewsletterEnabled,
   initialNewsletterFrequency,
   initialNewsletterPersonalizationReady,
   initialPreferences,
@@ -118,12 +115,11 @@ export function AccountSettings({
   const [alertKeywords, setAlertKeywords] = useState(initialAlertKeywords);
   const [alertKeywordInput, setAlertKeywordInput] = useState("");
   const [newsletterEnabled, setNewsletterEnabled] = useState(
-    initialNewsletterFrequency !== null,
+    initialNewsletterEnabled,
   );
-  const [newsletterFrequency, setNewsletterFrequency] =
-    useState<NewsletterFrequency>(
-      initialNewsletterFrequency ?? "daily",
-    );
+  const [newsletterFrequency, setNewsletterFrequency] = useState(() =>
+    toNewsletterCadence(initialNewsletterFrequency),
+  );
   const [newsletterEmailFormat, setNewsletterEmailFormat] =
     useState<NewsletterEmailFormat>(
       initialNewsletterEmailFormat ?? "standard",
@@ -133,12 +129,10 @@ export function AccountSettings({
     useState<NewsletterArticleMode>(
       initialNewsletterArticleMode ?? "all_missed",
     );
-  const [newsletterCustomFrequency, setNewsletterCustomFrequency] = useState(
-    initialNewsletterCustomFrequency ?? "",
-  );
   const [preferencesMessage, setPreferencesMessage] = useState<string | null>(null);
   const [alertsMessage, setAlertsMessage] = useState<string | null>(null);
   const [newsletterMessage, setNewsletterMessage] = useState<string | null>(null);
+  const [newsletterFailed, setNewsletterFailed] = useState(false);
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const [isSavingAlert, setIsSavingAlert] = useState(false);
   const [isSavingNewsletter, setIsSavingNewsletter] = useState(false);
@@ -235,17 +229,9 @@ export function AccountSettings({
   }
 
   async function handleSaveNewsletter() {
-    if (
-      newsletterEnabled &&
-      newsletterFrequency === "custom" &&
-      !/^[1-9]\d*$/.test(newsletterCustomFrequency.trim())
-    ) {
-      setNewsletterMessage("Enter a whole number of hours greater than 0.");
-      return;
-    }
-
     setIsSavingNewsletter(true);
     setNewsletterMessage(null);
+    setNewsletterFailed(false);
 
     try {
       const response = await fetch("/api/newsletter-subscriptions", {
@@ -257,10 +243,6 @@ export function AccountSettings({
           ? JSON.stringify({
               articleMode: newsletterArticleMode,
               sortOrder: newsletterSortOrder,
-              customFrequency:
-                newsletterFrequency === "custom"
-                  ? newsletterCustomFrequency.trim()
-                  : null,
               emailFormat: newsletterEmailFormat,
               preferredFrequency: newsletterFrequency,
             })
@@ -270,6 +252,7 @@ export function AccountSettings({
       const result = (await response.json()) as { message?: string };
 
       if (!response.ok) {
+        setNewsletterFailed(true);
         setNewsletterMessage(
           result.message ?? "Unable to update newsletter settings right now.",
         );
@@ -282,6 +265,7 @@ export function AccountSettings({
         );
       }
     } catch {
+      setNewsletterFailed(true);
       setNewsletterMessage("Unable to update newsletter settings right now.");
     } finally {
       setIsSavingNewsletter(false);
@@ -478,12 +462,29 @@ export function AccountSettings({
           Newsletter
         </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-sub)]">
-          Update your preferred newsletter frequency or unsubscribe at any time.
+          Choose a Daily or Weekly email, or unsubscribe at any time.
         </p>
+        <p className="mt-1.5 text-sm leading-6 text-[var(--text-sub)]">
+          Each email has up to 40 stories. When there are more, a &quot;see all&quot;
+          link takes you to Kicker News.
+        </p>
+
+        <div className="mt-4 max-w-sm">
+          <label className="text-sm font-medium text-slate-700" htmlFor="newsletter-email">
+            Email
+          </label>
+          <input
+            id="newsletter-email"
+            className={NEWSLETTER_FIELD_CLASSES}
+            type="email"
+            value={email}
+            readOnly
+          />
+        </div>
 
         <label className="mt-5 flex items-center gap-3 text-sm font-medium text-slate-700">
           <input
-            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-sky-400"
+            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
             type="checkbox"
             checked={newsletterEnabled}
             onChange={(event) => setNewsletterEnabled(event.target.checked)}
@@ -500,14 +501,14 @@ export function AccountSettings({
           </label>
           <select
             id="newsletter-frequency"
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            className={NEWSLETTER_FIELD_CLASSES}
             value={newsletterFrequency}
             onChange={(event) =>
-              setNewsletterFrequency(event.target.value as NewsletterFrequency)
+              setNewsletterFrequency(toNewsletterCadence(event.target.value))
             }
             disabled={!newsletterEnabled}
           >
-            {NEWSLETTER_FREQUENCY_OPTIONS.map((option) => (
+            {NEWSLETTER_CADENCE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -524,7 +525,7 @@ export function AccountSettings({
           </label>
           <select
             id="newsletter-email-format"
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            className={NEWSLETTER_FIELD_CLASSES}
             value={newsletterEmailFormat}
             onChange={(event) =>
               setNewsletterEmailFormat(
@@ -547,7 +548,7 @@ export function AccountSettings({
           </label>
           <select
             id="newsletter-sort-order"
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-60"
+            className={NEWSLETTER_FIELD_CLASSES}
             value={newsletterSortOrder}
             onChange={(event) => setNewsletterSortOrder(event.target.value as NewsletterSortOrder)}
             disabled={!newsletterEnabled}
@@ -569,7 +570,7 @@ export function AccountSettings({
           </label>
           <select
             id="newsletter-article-mode"
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            className={NEWSLETTER_FIELD_CLASSES}
             value={newsletterArticleMode}
             onChange={(event) =>
               setNewsletterArticleMode(
@@ -615,32 +616,8 @@ export function AccountSettings({
           ) : null}
         </div>
 
-        {newsletterEnabled && newsletterFrequency === "custom" ? (
-          <div className="mt-4 max-w-sm">
-            <label
-              className="text-sm font-medium text-slate-700"
-              htmlFor="newsletter-custom-frequency"
-            >
-              Custom frequency in hours
-            </label>
-            <input
-              id="newsletter-custom-frequency"
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-              type="number"
-              min="1"
-              step="1"
-              inputMode="numeric"
-              placeholder="Enter hours"
-              value={newsletterCustomFrequency}
-              onChange={(event) =>
-                setNewsletterCustomFrequency(event.target.value)
-              }
-            />
-          </div>
-        ) : null}
-
         <button
-          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4.5 py-2.5 text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4.5 py-2.5 text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
           type="button"
           onClick={handleSaveNewsletter}
           disabled={isSavingNewsletter}
@@ -648,9 +625,15 @@ export function AccountSettings({
           {isSavingNewsletter ? "Saving..." : "Save newsletter settings"}
         </button>
 
-        {newsletterMessage ? (
-          <p className="mt-3 text-sm text-slate-600" aria-live="polite">{newsletterMessage}</p>
-        ) : null}
+        {/* Always rendered, so a screen reader hears each new message. */}
+        <div aria-live="polite">
+          {newsletterMessage ? (
+            <p className={`mt-3 text-sm ${newsletterFailed ? "text-rose-700" : "text-slate-600"}`}>
+              {newsletterFailed ? <strong>Error: </strong> : null}
+              {newsletterMessage}
+            </p>
+          ) : null}
+        </div>
       </section>
 
       <section className="editorial-page-card rounded-[1rem] p-5 sm:p-6">

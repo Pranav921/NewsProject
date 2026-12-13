@@ -1,4 +1,5 @@
 import {
+  getRequestedContentColumns,
   getValidatedNewsletterSettings,
   type NewsletterSubscriptionRequest,
 } from "@/lib/newsletter-subscription-settings";
@@ -66,10 +67,9 @@ export async function POST(request: Request) {
       const { error: reactivateError } = await supabase
         .from("newsletter_subscriptions")
         .update({
-          article_mode: validatedSettings.articleMode,
+          ...getRequestedContentColumns(body, validatedSettings),
           sort_order: validatedSettings.sortOrder,
           custom_frequency: validatedSettings.customFrequency,
-          email_format: validatedSettings.emailFormat,
           frequency: validatedSettings.frequency,
           is_active: true,
           updated_at: new Date().toISOString(),
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({
-      message: "You are on the list. Newsletter sending can be added later.",
+      message: "You are subscribed. Your first email goes out with the next daily send that has new stories.",
     });
   } catch (error) {
     logApiError("[newsletter][subscribe][unexpected]", error);

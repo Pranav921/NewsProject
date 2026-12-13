@@ -4,7 +4,6 @@ import { axeViolations, expect, openHome, test } from "./support/test";
 // Remove an entry when its ledger item is fixed. Do not add one without a ledger entry.
 const KNOWN_VIOLATIONS = new Set([
   "color-contrast", // KN-27: muted text is 2.84:1 on white.
-  "select-name", // KN-28: the newsletter frequency select has no label.
 ]);
 
 for (const width of [390, 1440]) {

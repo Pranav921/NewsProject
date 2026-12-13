@@ -129,7 +129,8 @@ input[type="reset"]:not(:disabled),
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  /* --text-muted is below 4.5:1 on white (KN-27). */
+  color: var(--text-sub);
 }
 
 .editorial-primary-button {

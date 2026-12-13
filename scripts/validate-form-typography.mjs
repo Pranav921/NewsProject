@@ -53,8 +53,8 @@ export default function Page() {
     </section>
     <section data-typo="AiNewsBriefing"><AiNewsBriefing /></section>
     <section data-typo="AskKicker"><AskKicker /></section>
-    <section data-typo="AccountSettings"><AccountSettings email="fixture@example.com" userId="fixture" initialAlertKeywords={["chips"]} initialEmailSendLogs={[]} initialNewsletterClickedArticleCount={0} initialNewsletterArticleMode="all_missed" initialNewsletterCustomFrequency={null} initialNewsletterEmailFormat="standard" initialNewsletterFrequency="daily" initialNewsletterSortOrder="category" initialNewsletterPersonalizationReady={false} initialPreferences={preferences} /></section>
-    <section data-typo="NewsletterSignup"><NewsletterSignup /></section>
+    <section data-typo="AccountSettings"><AccountSettings email="fixture@example.com" userId="fixture" initialAlertKeywords={["chips"]} initialEmailSendLogs={[]} initialNewsletterClickedArticleCount={0} initialNewsletterArticleMode="all_missed" initialNewsletterEnabled initialNewsletterEmailFormat="standard" initialNewsletterFrequency="daily" initialNewsletterSortOrder="category" initialNewsletterPersonalizationReady={false} initialPreferences={preferences} /></section>
+    <section data-typo="NewsletterSignup"><NewsletterSignup initialEmail="fixture@example.com" /></section>
     <section data-typo="AdvertiseContactForm"><AdvertiseContactForm /></section>
     {/* Probes: utilities on form controls must apply now that no unlayered rule overrides them. */}
     <div data-typo-probe hidden={false} className="text-base font-normal leading-6">

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { getValidatedNewsletterSettings } from "../lib/newsletter-subscription-settings.ts";
+import * as subscriptionSettings from "../lib/newsletter-subscription-settings.ts";
 import * as deliveryMode from "../lib/newsletter-delivery-mode.ts";
 
 // Compile the real route with boundary mocks so no database or emails are touched.
@@ -20,7 +20,7 @@ function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "
   };
   const supabase = { auth: { async getUser() { return { data: { user } }; } }, from(table) { assert.equal(table, "newsletter_subscriptions"); return builder; } };
   const imports = {
-    "@/lib/newsletter-subscription-settings": { getValidatedNewsletterSettings },
+    "@/lib/newsletter-subscription-settings": subscriptionSettings,
     "@/lib/api-logging": { logApiError() {}, logApiInfo() {} },
     "@/lib/ratelimit": { async enforceRateLimit() { return null; } },
     "@/lib/supabase/server": { async createSupabaseServerClient() { return supabase; } },
@@ -119,8 +119,63 @@ test("analytics counts delivered articles from sent runs only", async () => {
   assert.equal(body.overview[0].total_failed, 1);
 });
 
+const { getValidatedNewsletterSettings, toNewsletterCadence } = subscriptionSettings;
+const REJECTED_FREQUENCIES = ["hourly", "custom", "monthly", "", 24, undefined];
+
+test("newsletter settings accept daily and weekly only, and name the rejected field", () => {
+  for (const frequency of ["daily", "weekly"]) {
+    for (const field of ["frequency", "preferredFrequency"]) {
+      const result = getValidatedNewsletterSettings({ [field]: frequency });
+      assert.deepEqual([result.status, result.frequency, result.customFrequency], [200, frequency, null]);
+    }
+  }
+  for (const frequency of REJECTED_FREQUENCIES) {
+    const result = getValidatedNewsletterSettings({ frequency, customFrequency: "3" });
+    assert.equal(result.status, 400, String(frequency));
+    assert.match(result.errorMessage, /^Frequency /);
+  }
+});
+
+test("legacy stored frequencies read as daily", () => {
+  assert.deepEqual(["hourly", "custom", "daily", "weekly", null].map(toNewsletterCadence), ["daily", "daily", "daily", "weekly", "daily"]);
+});
+
 for (const [routePath, methods] of [["../app/api/newsletter-subscriptions/route.ts", ["POST", "PUT"]], ["../app/api/newsletter/subscribe/route.ts", ["POST"]]]) {
   for (const method of methods) {
+    test(`${routePath} ${method} accepts daily and weekly and rejects anything else without writes`, async () => {
+      for (const frequency of ["daily", "weekly"]) {
+        const { handlers, writes } = loadRoute(routePath);
+        assert.equal((await handlers[method](request({ preferredFrequency: frequency }))).status, 200);
+        assert.deepEqual([writes[0].data.frequency, writes[0].data.custom_frequency], [frequency, null]);
+      }
+      for (const frequency of REJECTED_FREQUENCIES) {
+        const { handlers, writes } = loadRoute(routePath);
+        const response = await handlers[method](request({ preferredFrequency: frequency, customFrequency: "3" }));
+        assert.equal(response.status, 400, String(frequency));
+        const body = await response.json();
+        assert.match(body.error ?? body.message, /^Frequency /);
+        assert.equal(writes.length, 0);
+      }
+    });
+    for (const stored of ["hourly", "custom"]) {
+      test(`${routePath} ${method} resubscribes a ${stored} row as daily and keeps its article mode and format`, async () => {
+        const existing = { id: 17, is_active: false, frequency: stored, article_mode: "personalized", email_format: "compact" };
+        const { handlers, writes } = loadRoute(routePath, { existing });
+        const response = await handlers[method](request({ preferredFrequency: toNewsletterCadence(existing.frequency), sortOrder: "default" }));
+        assert.equal(response.status, 200);
+        assert.equal(writes.length, 1);
+        assert.equal(writes[0].action, "update");
+        assert.deepEqual([writes[0].data.frequency, writes[0].data.custom_frequency, writes[0].data.is_active], ["daily", null, true]);
+        for (const column of ["article_mode", "email_format", "unsubscribe_token", "last_sent_at"]) {
+          assert.ok(!(column in writes[0].data), `${column} must keep its stored value`);
+        }
+      });
+    }
+    test(`${routePath} ${method} uses the session email, not the request's`, async () => {
+      const { handlers, writes } = loadRoute(routePath);
+      await handlers[method](request({ preferredFrequency: "daily", email: "someone-else@example.com" }));
+      assert.equal(writes[0].data.email, "user@example.com");
+    });
     for (const existing of [null, { id: 17, is_active: false }, ...(method === "PUT" ? [{ id: 17, is_active: true }] : [])]) {
       test(`${routePath} ${method} persists category order on ${existing ? existing.is_active ? "update" : "reactivation" : "insert"}`, async () => {
         const { handlers, writes, scopes } = loadRoute(routePath, { existing });

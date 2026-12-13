@@ -634,14 +634,13 @@ function formatSourceName(value: string) {
 
 function formatScheduleLabel(value: string) {
   switch (value) {
+    // Legacy `hourly` and `custom` rows are delivered daily.
     case "hourly":
-      return "Hourly";
+    case "custom":
     case "daily":
       return "Daily";
     case "weekly":
       return "Weekly";
-    case "custom":
-      return "Custom";
     default:
       return "Unknown";
   }
