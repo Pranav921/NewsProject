@@ -4,6 +4,7 @@ import { trackEvent } from "@/lib/analytics";
 import { postAuth, submitPasswordAuth } from "@/lib/auth-client";
 import { requestAccountFocus } from "@/lib/auth-focus";
 import { CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE, LINK_EXPIRED_MESSAGE } from "@/lib/auth-messages";
+import { preloadSupabaseClient } from "@/lib/supabase/load-client";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -23,6 +24,9 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // The signed-in page needs the client next, so fetch it once the reader opens sign-in.
+  useEffect(preloadSupabaseClient, []);
 
   useEffect(() => {
     if (!syncWithHash) {

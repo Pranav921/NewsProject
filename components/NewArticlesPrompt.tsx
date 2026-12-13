@@ -12,7 +12,7 @@ import {
 import { fetchLatestNews } from "@/lib/news-client";
 import { countLabel } from "@/lib/plural";
 import type { FeedStatus, NewsItem } from "@/lib/types";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export type DetectedUpdate = {
   articles: NewsItem[];
@@ -45,7 +45,7 @@ export function useNewsUpdates({
   const [pending, setPending] = useState<(DetectedUpdate & { announced: NewsItem[]; listKey: string }) | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const listKey = articles.map((article) => article.link).join("|");
+  const listKey = useMemo(() => articles.map((article) => article.link).join("|"), [articles]);
   // Stories detected against an earlier list no longer apply.
   const current = pending?.listKey === listKey ? pending : null;
 
@@ -128,7 +128,7 @@ export function NewArticlesPrompt({
   const initialLinksRef = useRef(initialLinks);
   const onDetectedRef = useRef(onDetected);
   const detectedKeyRef = useRef("");
-  const initialLinksKey = initialLinks.map(normalizeArticleLink).join("|");
+  const initialLinksKey = useMemo(() => initialLinks.join("|"), [initialLinks]);
 
   useEffect(() => {
     initialLinksRef.current = initialLinks;
@@ -140,6 +140,8 @@ export function NewArticlesPrompt({
     let inFlight = false;
     let lastCheckedAt = Date.now();
     const controller = new AbortController();
+    // A changed list starts over: the same stories may need offering again.
+    detectedKeyRef.current = "";
 
     async function checkForNewArticles() {
       if (inFlight || Date.now() - lastCheckedAt < 30000 || document.visibilityState !== "visible") return;

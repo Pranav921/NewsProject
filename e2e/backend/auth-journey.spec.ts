@@ -82,7 +82,17 @@ test("a reader signs up, confirms, resets the password and signs back in", async
     await page.getByRole("link", { name: "Continue to Kicker News" }).click();
     await signOut();
 
+    // Opening sign-in fetches the Supabase client that signed-out pages leave out.
+    // Leave first: from "/" only the hash would change, and this document already has the client.
+    await page.goto("about:blank");
+    const supabaseClient = page.waitForResponse(
+      async (response) =>
+        response.request().resourceType() === "script" &&
+        (await response.text().catch(() => "")).includes("supabase-ssr/"),
+      { timeout: 60_000 },
+    );
     await page.goto("/#public-auth-panel-login");
+    await supabaseClient;
     await panel.getByLabel("Email address").fill(email);
     await panel.getByLabel("Password").fill(password);
     await panel.getByLabel("Password").press("Enter");

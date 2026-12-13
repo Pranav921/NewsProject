@@ -1,8 +1,8 @@
 "use client";
 
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/load-client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type UserMenuProps = {
   email: string | null;
@@ -16,15 +16,21 @@ export function UserMenu({
   variant = "card",
 }: UserMenuProps) {
   const router = useRouter();
-  const [supabase] = useState(() => createSupabaseBrowserClient());
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Only signed-in readers see this menu: have their client running before a click.
+  useEffect(() => {
+    void loadSupabaseBrowserClient().catch(() => {});
+  }, []);
 
   async function handleSignOut() {
     setIsPending(true);
     setMessage(null);
 
-    const { error } = await supabase.auth.signOut().catch((error: unknown) => ({ error }));
+    const { error } = await loadSupabaseBrowserClient()
+      .then((supabase) => supabase.auth.signOut())
+      .catch((error: unknown) => ({ error }));
 
     if (error) {
       setMessage("Couldn't sign out. Please try again.");

@@ -2,12 +2,46 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  ARTICLE_LINK_MEMO_LIMIT,
+  canonicalizeArticleLink,
   getAnnouncedArticles,
+  getArticleLinkMemoSize,
   getNewArticleLinks,
   mergeNewArticles,
   normalizeArticleLink,
   resolveCurrentLinks,
 } from "../lib/news-updates.ts";
+
+test("the link memo gives the unmemoised result and parses a seen link only once", (t) => {
+  const links = [
+    "https://example.com/memo/a/#top",
+    "  HTTPS://Example.com:443/memo/b//?q=1  ",
+    "http://example.com",
+    "//example.com/memo",
+    "/memo/relative",
+    "mailto:reader@example.com",
+    "",
+  ];
+  const expected = links.map(canonicalizeArticleLink);
+
+  assert.deepEqual(links.map((link) => normalizeArticleLink(link)), expected);
+
+  const RealURL = globalThis.URL;
+  t.after(() => { globalThis.URL = RealURL; });
+  globalThis.URL = class { constructor() { assert.fail("parsed a seen link again"); } };
+
+  assert.deepEqual(links.map((link) => normalizeArticleLink(link)), expected);
+});
+
+test("the link memo stays within its bound and stays correct after eviction", () => {
+  const link = (index) => `https://example.com/bounded/${index}/`;
+
+  for (let index = 0; index < ARTICLE_LINK_MEMO_LIMIT + 100; index += 1) normalizeArticleLink(link(index));
+
+  assert.equal(getArticleLinkMemoSize(), ARTICLE_LINK_MEMO_LIMIT);
+  assert.equal(normalizeArticleLink(link(0)), canonicalizeArticleLink(link(0)));
+  assert.equal(getArticleLinkMemoSize(), ARTICLE_LINK_MEMO_LIMIT);
+});
 
 test("first load produces no new-article detection when baseline and latest links match", () => {
   const currentLinks = [

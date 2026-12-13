@@ -27,6 +27,23 @@ test("homepage renders the fixture lead and cards", async ({ page }) => {
   await expect(storyCount(page)).toHaveText(/^60 stories/);
 });
 
+test("a signed-out load fetches no Supabase client until sign-in is opened", async ({ page }) => {
+  const scripts: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (response.request().resourceType() === "script") scripts.push(response.text().catch(() => ""));
+  });
+  // @supabase/ssr names itself in a request header, which survives minification.
+  const hasSupabaseClient = async () => (await Promise.all(scripts)).some((body) => body.includes("supabase-ssr/"));
+
+  await openHome(page);
+  await page.waitForLoadState("networkidle");
+  expect(scripts.length).toBeGreaterThan(0);
+  expect(await hasSupabaseClient()).toBe(false);
+
+  await page.evaluate(() => { window.location.hash = "#public-auth-panel-login"; });
+  await expect.poll(hasSupabaseClient, { timeout: 30_000 }).toBe(true);
+});
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test.describe(`page weight at ${viewport.width}px`, () => {
     // A dense screen is the case that would ask for the largest logo.

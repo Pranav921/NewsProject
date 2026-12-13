@@ -20,7 +20,7 @@ import {
 } from "@/lib/news-updates";
 import { countLabel } from "@/lib/plural";
 import { createSavedToggler, toSavedArticle, toSavedArticleRow } from "@/lib/saved-articles";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/load-client";
 import {
   getSmartAlertMatch,
   type SmartAlertImportance,
@@ -134,7 +134,6 @@ export function NewsFeed({
 }: NewsFeedProps) {
   const isPublicViewer = viewerMode === "public";
   const normalizedInitialPreferences = normalizeUserPreferences(initialPreferences);
-  const supabase = useMemo(() => isPublicViewer ? null : createSupabaseBrowserClient(), [isPublicViewer]);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<NewsCategory | "all">("all");
   const [coverageFilter, setCoverageFilter] = useState<CoverageFilter>("all");
@@ -158,7 +157,9 @@ export function NewsFeed({
   const [savePreferences] = useState(() =>
     createPreferenceWriter(
       toPreferenceRow(normalizedInitialPreferences, userId),
-      (row) => supabase?.from("user_preferences").upsert(row),
+      (row) => loadSupabaseBrowserClient()
+        .then((supabase) => supabase.from("user_preferences").upsert(row))
+        .catch(() => undefined),
     ),
   );
   const protectedActionRef = useRef<HTMLDivElement>(null);
@@ -700,8 +701,13 @@ export function NewsFeed({
     );
   }, [alertKeywords, hasLoadedAlertKeywords, isPublicViewer, userId]);
 
+  // A signed-in reader's client starts with the feed, which keeps the session fresh.
   useEffect(() => {
-    if (!supabase || !userId) {
+    if (!isPublicViewer) void loadSupabaseBrowserClient().catch(() => {});
+  }, [isPublicViewer]);
+
+  useEffect(() => {
+    if (isPublicViewer || !userId) {
       return;
     }
 
@@ -712,7 +718,7 @@ export function NewsFeed({
         userId,
       ),
     );
-  }, [savePreferences, selectedSource, supabase, timeFilter, userId, viewMode]);
+  }, [isPublicViewer, savePreferences, selectedSource, timeFilter, userId, viewMode]);
 
   useEffect(() => {
     const savedPreviousLinks = sessionStorage.getItem(PENDING_PREVIOUS_LINKS_KEY);
@@ -843,7 +849,7 @@ export function NewsFeed({
       return;
     }
 
-    if (!supabase || !userId) {
+    if (!userId) {
       return;
     }
 
@@ -864,7 +870,8 @@ export function NewsFeed({
       article: toSavedArticle(article),
       wasSaved: isAlreadySaved,
       update: setSavedArticles,
-      write: () => {
+      write: async () => {
+        const supabase = await loadSupabaseBrowserClient();
         if (isAlreadySaved) {
           return supabase
             .from("saved_articles")
@@ -872,7 +879,7 @@ export function NewsFeed({
             .eq("user_id", userId)
             .eq("article_link", article.link);
         }
-        if (!row) return Promise.resolve({ error: new Error("The article link is too long to save.") });
+        if (!row) return { error: new Error("The article link is too long to save.") };
         return supabase.from("saved_articles").upsert(row, {
           onConflict: "user_id,article_link",
         });
@@ -907,7 +914,7 @@ export function NewsFeed({
       return;
     }
 
-    if (!supabase || !userId || isSavingAlertKeyword) {
+    if (!userId || isSavingAlertKeyword) {
       return;
     }
 
@@ -936,15 +943,17 @@ export function NewsFeed({
     setAlertDialogMessage(null);
     setAlertKeywords(nextAlertKeywords);
 
-    const { error } = await supabase.from("user_alert_keywords").upsert(
-      {
-        user_id: userId,
-        keyword: normalizedKeyword,
-      },
-      {
-        onConflict: "user_id,keyword",
-      },
-    );
+    const { error } = await loadSupabaseBrowserClient()
+      .then((supabase) => supabase.from("user_alert_keywords").upsert(
+        {
+          user_id: userId,
+          keyword: normalizedKeyword,
+        },
+        {
+          onConflict: "user_id,keyword",
+        },
+      ))
+      .catch((error: unknown) => ({ error }));
 
     if (error) {
       setAlertKeywords(previousAlertKeywords);

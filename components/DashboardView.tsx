@@ -44,7 +44,7 @@ export function DashboardView({
   const [currentFeedError, setCurrentFeedError] = useState(feedErrorMessage);
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);
   const [activeShellTab, setActiveShellTab] = useState<ShellTab>("feed");
-  const articleLinks = currentArticles.map((article) => article.link);
+  const articleLinks = useMemo(() => currentArticles.map((article) => article.link), [currentArticles]);
   const [, setSavedArticleCount] = useState(
     initialSavedArticles.length,
   );
@@ -137,7 +137,6 @@ export function DashboardView({
       <h1 className="sr-only">Kicker News: latest headlines</h1>
 
       <NewArticlesPrompt
-        key={articleLinks.join("|")}
         initialLinks={articleLinks}
         onDetected={updates.handleDetected}
       />

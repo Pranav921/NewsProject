@@ -31,7 +31,7 @@ export function PublicNewsView({
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);
   const [activeShellTab, setActiveShellTab] = useState<ShellTab>("feed");
   const [isAuthPanelVisible, setIsAuthPanelVisible] = useState(false);
-  const articleLinks = currentArticles.map((article) => article.link);
+  const articleLinks = useMemo(() => currentArticles.map((article) => article.link), [currentArticles]);
   const updates = useNewsUpdates({
     articles: currentArticles,
     feedStatus: currentFeedStatus,
@@ -97,7 +97,6 @@ export function PublicNewsView({
       {accountUnavailable ? <AccountUnavailableNotice /> : null}
 
       <NewArticlesPrompt
-        key={articleLinks.join("|")}
         initialLinks={articleLinks}
         onDetected={updates.handleDetected}
       />

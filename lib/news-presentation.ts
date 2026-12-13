@@ -88,20 +88,9 @@ export function capLeadImageWidth(imageUrl: string): string {
 }
 
 // A fixed zone keeps server and browser output identical. Eastern matches the newsletter.
-const PUBLISHED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "America/New_York",
-});
-
-const PUBLISHED_COMPACT_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "2-digit",
-  day: "2-digit",
-  year: "2-digit",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "America/New_York",
-});
+// Created on first use: building them at module load slows phone startup.
+let publishedDateFormat: Intl.DateTimeFormat | undefined;
+let publishedCompactFormat: Intl.DateTimeFormat | undefined;
 
 /** ICU versions differ in the kind of space before AM/PM, so use plain spaces. */
 function formatEastern(format: Intl.DateTimeFormat, publishedAt: string): string {
@@ -113,7 +102,13 @@ export function formatPublishedDate(publishedAt: string | null): string {
     return "Date unavailable";
   }
 
-  return formatEastern(PUBLISHED_DATE_FORMAT, publishedAt);
+  publishedDateFormat ??= new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "America/New_York",
+  });
+
+  return formatEastern(publishedDateFormat, publishedAt);
 }
 
 export function formatPublishedCompact(publishedAt: string | null): string {
@@ -121,5 +116,14 @@ export function formatPublishedCompact(publishedAt: string | null): string {
     return "";
   }
 
-  return formatEastern(PUBLISHED_COMPACT_FORMAT, publishedAt).replace(",", "");
+  publishedCompactFormat ??= new Intl.DateTimeFormat("en-US", {
+    month: "2-digit",
+    day: "2-digit",
+    year: "2-digit",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/New_York",
+  });
+
+  return formatEastern(publishedCompactFormat, publishedAt).replace(",", "");
 }

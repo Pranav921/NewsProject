@@ -60,8 +60,30 @@ export function getAnnouncedArticles(
   return detected.filter((article) => shownSources.has(article.source) && !unavailableSources.has(article.source));
 }
 
-/** The canonical form of an absolute http(s) link; "" for anything else. */
+/** Comfortably above the links one page holds, so a session never re-parses them. */
+export const ARTICLE_LINK_MEMO_LIMIT = 5000;
+const articleLinkMemo = new Map<string, string>();
+
+export function getArticleLinkMemoSize() {
+  return articleLinkMemo.size;
+}
+
+/** `canonicalizeArticleLink`, remembered by raw link: `new URL` is slow on phones. */
 export function normalizeArticleLink(link: string): string {
+  const known = articleLinkMemo.get(link);
+  if (known !== undefined) return known;
+
+  const normalized = canonicalizeArticleLink(link);
+  // Full: forget the oldest entry.
+  if (articleLinkMemo.size >= ARTICLE_LINK_MEMO_LIMIT) {
+    articleLinkMemo.delete(articleLinkMemo.keys().next().value!);
+  }
+  articleLinkMemo.set(link, normalized);
+  return normalized;
+}
+
+/** The canonical form of an absolute http(s) link; "" for anything else. */
+export function canonicalizeArticleLink(link: string): string {
   try {
     const parsedUrl = new URL(link.trim());
 

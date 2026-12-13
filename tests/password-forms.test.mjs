@@ -40,6 +40,7 @@ function render(path, name, hydration) {
     "@/lib/auth-client": {},
     "@/lib/auth-focus": {},
     "@/lib/auth-messages": {},
+    "@/lib/supabase/load-client": { preloadSupabaseClient() {} },
     "@/lib/use-hydrated": hydration,
   })[name];
   const html = renderToStaticMarkup(React.createElement(component));

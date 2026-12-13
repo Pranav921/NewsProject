@@ -76,7 +76,9 @@ test("the lead image asks resizing publishers for at most 960 px and leaves sign
   assert.equal(capLeadImageWidth("/og-image.png?width=1600"), "/og-image.png?width=960");
 });
 
-test("the signed-in feed writes no preferences on mount, and writes once after a reader changes one", () => {
+test("the signed-in feed writes no preferences on mount, and writes once after a reader changes one", async () => {
+  // The client is loaded on demand, so a write lands a few microtasks later.
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
   for (const initialPreferences of [null, { defaultSourceFilter: "all", defaultTimeFilter: "", defaultViewMode: "compact" }]) {
     const writes = [];
     const hooks = [];
@@ -105,7 +107,7 @@ test("the signed-in feed writes no preferences on mount, and writes once after a
       react,
       "@/lib/user-preferences": preferences,
       "@/lib/news-categories": categories,
-      "@/lib/supabase/client": { createSupabaseBrowserClient: () => supabase },
+      "@/lib/supabase/load-client": { loadSupabaseBrowserClient: async () => supabase },
     }, { sessionStorage: { getItem: () => null } });
     const articles = [];
     const render = () => {
@@ -118,10 +120,12 @@ test("the signed-in feed writes no preferences on mount, and writes once after a
 
     render();
     const tree = render();
+    await settle();
     assert.deepEqual(writes, []);
 
     find(tree, (node) => node?.props?.id === "time-filter").props.onChange({ target: { value: "24h" } });
     render();
+    await settle();
     assert.equal(writes.length, 1);
     assert.equal(writes[0].default_time_filter, "24h");
   }
