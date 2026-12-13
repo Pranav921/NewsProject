@@ -16,6 +16,7 @@
     "dev:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-check.mjs",
     "build": "next build",
     "start": "next start",
+    "schema:check": "node scripts/schema-check.mjs",
     "lint": "eslint",
     "test": "node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs",
     "test:e2e": "playwright test",

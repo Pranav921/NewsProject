@@ -1,0 +1,186 @@
+{
+  "tables": {
+    "newsletter_subscriptions": {
+      "reason": "Holds every newsletter subscriber and their settings.",
+      "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/api/send-newsletter/route.ts"],
+      "columns": {
+        "id": { "type": "integer", "reason": "Handled as a number and filtered by.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts"] },
+        "user_id": { "type": "uuid", "reason": "Links a subscription to its account.", "usedBy": ["app/account/page.tsx", "app/newsletter/page.tsx", "app/api/newsletter-subscriptions/route.ts"] },
+        "email": { "type": "text", "reason": "Subscriber address, used for lookups and delivery.", "usedBy": ["app/api/newsletter/subscribe/route.ts", "app/api/send-newsletter/route.ts"] },
+        "frequency": { "type": "text", "reason": "Daily or weekly cadence.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "custom_frequency": { "type": "text", "reason": "Written by every subscribe and settings change.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/api/newsletter/subscribe/route.ts"] },
+        "email_format": { "type": "text", "reason": "Chosen email layout.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/account/page.tsx"] },
+        "article_mode": { "type": "text", "reason": "Personalized or all missed stories.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/api/send-newsletter/route.ts"] },
+        "sort_order": { "type": "text", "reason": "Story order in the email.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/newsletter/page.tsx"] },
+        "is_active": { "type": "boolean", "reason": "Whether the subscriber receives email.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/unsubscribe/route.ts"] },
+        "last_sent_at": { "type": "timestamp", "reason": "Claims a subscriber before sending and sets their story window.", "usedBy": ["app/api/send-newsletter/route.ts", "scripts/local-newsletter.mjs"] },
+        "last_status": { "type": "text", "reason": "Outcome of the last send.", "usedBy": ["app/api/send-newsletter/route.ts"] },
+        "last_error": { "type": "text", "reason": "Failure note of the last send.", "usedBy": ["app/api/send-newsletter/route.ts"] },
+        "unsubscribe_token": { "type": "text", "reason": "Secret in the unsubscribe link.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/unsubscribe/route.ts"] },
+        "created_at": { "type": "timestamp", "reason": "Orders the send run and is shown in analytics.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts", "scripts/e2e-identity.mjs"] },
+        "updated_at": { "type": "timestamp", "reason": "Set on settings changes and unsubscribes.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/api/unsubscribe/route.ts"] }
+      },
+      "unique": [
+        { "columns": ["id"], "reason": "One-row token read by id.", "usedBy": ["app/api/send-newsletter/route.ts"] },
+        { "columns": ["email"], "reason": "maybeSingle lookup by email fails on two rows.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/api/newsletter/subscribe/route.ts"] },
+        { "columns": ["user_id"], "reason": "maybeSingle lookup by user fails on two rows.", "usedBy": ["app/account/page.tsx", "app/newsletter/page.tsx"] },
+        { "columns": ["unsubscribe_token"], "reason": "A token must find exactly one subscriber.", "usedBy": ["app/api/unsubscribe/route.ts"] }
+      ],
+      "rls": {
+        "reason": "The user client reaches this table, so rows must be limited to their owner.",
+        "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/account/page.tsx"],
+        "policies": {
+          "select": { "reason": "Users read their own subscription.", "usedBy": ["app/account/page.tsx", "app/newsletter/page.tsx"] },
+          "insert": { "reason": "Users subscribe.", "usedBy": ["app/api/newsletter-subscriptions/route.ts", "app/api/newsletter/subscribe/route.ts"] },
+          "update": { "reason": "Users change settings, resubscribe and unsubscribe.", "usedBy": ["app/api/newsletter-subscriptions/route.ts"] }
+        }
+      }
+    },
+    "email_send_logs": {
+      "reason": "Delivery history and the target of tracking links.",
+      "usedBy": ["app/api/send-newsletter/route.ts", "lib/newsletter-tracking.ts"],
+      "columns": {
+        "id": { "type": "uuid", "reason": "Generated with crypto.randomUUID() and carried in tracking links.", "usedBy": ["app/api/send-newsletter/route.ts", "lib/newsletter-tracking.ts"] },
+        "subscription_id": { "type": "integer", "reason": "The subscriber's numeric id.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts"] },
+        "user_id": { "type": "uuid", "reason": "Scopes history to an account.", "usedBy": ["app/account/page.tsx"] },
+        "email": { "type": "text", "reason": "Recipient, used by analytics and tracking.", "usedBy": ["app/api/email-analytics/route.ts", "lib/newsletter-tracking.ts"] },
+        "status": { "type": "text", "reason": "Sent, failed or skipped.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/health/newsletter/route.ts"] },
+        "error": { "type": "text", "reason": "Failure note.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "article_count": { "type": "integer", "reason": "Stories in the email.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "sent_at": { "type": "timestamp", "reason": "Orders history and reports the last send.", "usedBy": ["app/account/page.tsx", "app/api/health/newsletter/route.ts"] },
+        "created_at": { "type": "timestamp", "reason": "Orders the fallback id lookup.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts", "scripts/e2e-identity.mjs"] }
+      },
+      "unique": [
+        { "columns": ["id"], "reason": "A tracking link must find exactly one send.", "usedBy": ["lib/newsletter-tracking.ts"] }
+      ],
+      "rls": {
+        "reason": "The account page reads it with the user client.",
+        "usedBy": ["app/account/page.tsx"],
+        "policies": {
+          "select": { "reason": "Users see their own delivery history.", "usedBy": ["app/account/page.tsx"] }
+        }
+      }
+    },
+    "newsletter_sent_articles": {
+      "reason": "Which stories each subscriber was sent.",
+      "usedBy": ["app/api/send-newsletter/route.ts", "lib/newsletter-tracking.ts"],
+      "columns": {
+        "id": { "type": ["uuid", "integer"], "reason": "Row key for test cleanup.", "usedBy": ["scripts/e2e-identity.mjs"] },
+        "subscription_id": { "type": "integer", "reason": "Finds a subscriber's recent stories.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts"] },
+        "user_id": { "type": "uuid", "reason": "Account of the recipient.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts"] },
+        "email": { "type": "text", "reason": "Recipient, used by analytics.", "usedBy": ["app/api/email-analytics/route.ts"] },
+        "send_log_id": { "type": "uuid", "reason": "Links a story to its send.", "usedBy": ["app/api/send-newsletter/route.ts", "lib/newsletter-tracking.ts"] },
+        "article_link": { "type": "text", "reason": "Prevents repeats and validates click destinations.", "usedBy": ["app/api/send-newsletter/route.ts", "lib/newsletter-tracking.ts"] },
+        "article_title": { "type": "text", "reason": "Shown in analytics and copied to clicks.", "usedBy": ["app/api/email-analytics/route.ts", "lib/newsletter-tracking.ts"] },
+        "article_source": { "type": "text", "reason": "Shown in analytics and copied to clicks.", "usedBy": ["app/api/email-analytics/route.ts", "lib/newsletter-tracking.ts"] },
+        "sent_at": { "type": "timestamp", "reason": "Limits the repeat check to recent sends.", "usedBy": ["app/api/send-newsletter/route.ts"] },
+        "created_at": { "type": "timestamp", "reason": "Read when listing test identities.", "usedBy": ["scripts/e2e-identity.mjs"] }
+      }
+    },
+    "email_open_events": {
+      "reason": "Open tracking.",
+      "usedBy": ["lib/newsletter-tracking.ts", "app/api/email-analytics/route.ts"],
+      "columns": {
+        "id": { "type": ["uuid", "integer"], "reason": "Row key for test cleanup.", "usedBy": ["scripts/e2e-identity.mjs"] },
+        "send_log_id": { "type": "uuid", "reason": "The send that was opened.", "usedBy": ["lib/newsletter-tracking.ts"] },
+        "subscription_id": { "type": "integer", "reason": "Scopes analytics to a subscriber.", "usedBy": ["lib/newsletter-tracking.ts", "app/api/email-analytics/route.ts"] },
+        "email": { "type": "text", "reason": "Recipient of the opened email.", "usedBy": ["lib/newsletter-tracking.ts", "scripts/e2e-identity.mjs"] },
+        "user_agent": { "type": "text", "reason": "Recorded from the request.", "usedBy": ["lib/newsletter-tracking.ts"] },
+        "ip_address": { "type": "text", "reason": "Copied unvalidated from a request header.", "usedBy": ["lib/newsletter-tracking.ts"] },
+        "opened_at": { "type": "timestamp", "reason": "Time of the open in analytics.", "usedBy": ["app/api/email-analytics/route.ts"] },
+        "created_at": { "type": "timestamp", "reason": "Analytics fallback time, also read when listing test identities.", "usedBy": ["app/api/email-analytics/route.ts", "scripts/e2e-identity.mjs"] }
+      }
+    },
+    "email_click_events": {
+      "reason": "Click tracking and personalization.",
+      "usedBy": ["lib/newsletter-tracking.ts", "app/api/send-newsletter/route.ts"],
+      "columns": {
+        "id": { "type": ["uuid", "integer"], "reason": "Row key for test cleanup.", "usedBy": ["scripts/e2e-identity.mjs"] },
+        "send_log_id": { "type": "uuid", "reason": "The send that was clicked.", "usedBy": ["lib/newsletter-tracking.ts", "app/account/page.tsx"] },
+        "subscription_id": { "type": "integer", "reason": "Finds a subscriber's clicks.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "user_id": { "type": "uuid", "reason": "Finds an account's clicks.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "email": { "type": "text", "reason": "Finds clicks by recipient.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "article_link": { "type": "text", "reason": "The clicked story.", "usedBy": ["lib/newsletter-tracking.ts", "app/account/page.tsx"] },
+        "article_title": { "type": "text", "reason": "Shown in analytics.", "usedBy": ["lib/newsletter-tracking.ts", "app/api/email-analytics/route.ts"] },
+        "article_source": { "type": "text", "reason": "Source preference and analytics.", "usedBy": ["app/api/send-newsletter/route.ts", "app/api/email-analytics/route.ts"] },
+        "user_agent": { "type": "text", "reason": "Recorded from the request.", "usedBy": ["lib/newsletter-tracking.ts"] },
+        "ip_address": { "type": "text", "reason": "Copied unvalidated from a request header.", "usedBy": ["lib/newsletter-tracking.ts"] },
+        "clicked_at": { "type": "timestamp", "reason": "Orders clicks and filters automated ones.", "usedBy": ["app/api/send-newsletter/route.ts", "app/account/page.tsx"] },
+        "created_at": { "type": "timestamp", "reason": "Read when listing test identities.", "usedBy": ["scripts/e2e-identity.mjs"] }
+      }
+    },
+    "saved_articles": {
+      "reason": "Stories a user saved.",
+      "usedBy": ["components/NewsFeed.tsx", "app/page.tsx"],
+      "columns": {
+        "id": { "type": ["uuid", "integer"], "reason": "Row key for test cleanup.", "usedBy": ["scripts/e2e-identity.mjs"] },
+        "user_id": { "type": "uuid", "reason": "Owner of the saved story.", "usedBy": ["components/NewsFeed.tsx", "app/page.tsx"] },
+        "article_link": { "type": "text", "reason": "Identifies the story.", "usedBy": ["lib/saved-articles.ts", "components/NewsFeed.tsx"] },
+        "title": { "type": "text", "reason": "Shown in the saved list.", "usedBy": ["lib/saved-articles.ts", "app/page.tsx"] },
+        "source": { "type": "text", "reason": "Shown in the saved list.", "usedBy": ["lib/saved-articles.ts", "app/page.tsx"] },
+        "summary": { "type": "text", "reason": "Shown in the saved list.", "usedBy": ["lib/saved-articles.ts", "app/page.tsx"] },
+        "published_at": { "type": "timestamp", "reason": "Publication time of the story.", "usedBy": ["lib/saved-articles.ts", "app/page.tsx"] },
+        "category": { "type": "text", "reason": "Topic kept after the story leaves the feeds.", "usedBy": ["lib/saved-articles.ts", "app/page.tsx"] },
+        "created_at": { "type": "timestamp", "reason": "Orders the saved list.", "usedBy": ["app/page.tsx"] }
+      },
+      "unique": [
+        { "columns": ["user_id", "article_link"], "onConflict": true, "reason": "Target of the save upsert.", "usedBy": ["components/NewsFeed.tsx"] }
+      ],
+      "rls": {
+        "reason": "The browser writes this table directly.",
+        "usedBy": ["components/NewsFeed.tsx", "app/page.tsx"],
+        "policies": {
+          "select": { "reason": "Users read their saved stories.", "usedBy": ["app/page.tsx"] },
+          "insert": { "reason": "Users save a story.", "usedBy": ["components/NewsFeed.tsx"] },
+          "update": { "reason": "The save upsert updates on conflict.", "usedBy": ["components/NewsFeed.tsx"] },
+          "delete": { "reason": "Users remove a saved story.", "usedBy": ["components/NewsFeed.tsx"] }
+        }
+      }
+    },
+    "user_preferences": {
+      "reason": "One row of feed preferences per user.",
+      "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"],
+      "columns": {
+        "user_id": { "type": "uuid", "reason": "Owner of the preferences.", "usedBy": ["lib/user-preferences.ts", "app/page.tsx"] },
+        "default_source_filter": { "type": "text", "reason": "Preferred source, also used to rank the email.", "usedBy": ["lib/user-preferences.ts", "app/api/send-newsletter/route.ts"] },
+        "default_time_filter": { "type": "text", "reason": "Preferred time filter.", "usedBy": ["lib/user-preferences.ts", "app/account/page.tsx"] },
+        "default_view_mode": { "type": "text", "reason": "Preferred view.", "usedBy": ["lib/user-preferences.ts", "app/account/page.tsx"] }
+      },
+      "unique": [
+        { "columns": ["user_id"], "primaryKey": true, "onConflict": true, "reason": "Upserts without onConflict resolve on the primary key.", "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"] }
+      ],
+      "rls": {
+        "reason": "The browser writes this table directly.",
+        "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"],
+        "policies": {
+          "select": { "reason": "Users read their preferences.", "usedBy": ["app/page.tsx", "app/account/page.tsx"] },
+          "insert": { "reason": "The first upsert creates the row.", "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"] },
+          "update": { "reason": "Later upserts change the row.", "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"] }
+        }
+      }
+    },
+    "user_alert_keywords": {
+      "reason": "Keywords a user wants highlighted.",
+      "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"],
+      "columns": {
+        "id": { "type": ["uuid", "integer"], "reason": "Row key for test cleanup.", "usedBy": ["scripts/e2e-identity.mjs"] },
+        "user_id": { "type": "uuid", "reason": "Owner of the keyword.", "usedBy": ["components/AccountSettings.tsx", "app/page.tsx"] },
+        "keyword": { "type": "text", "reason": "The alert keyword.", "usedBy": ["components/AccountSettings.tsx", "app/api/send-newsletter/route.ts"] },
+        "created_at": { "type": "timestamp", "reason": "Orders the keyword list.", "usedBy": ["app/page.tsx", "app/account/page.tsx"] }
+      },
+      "unique": [
+        { "columns": ["user_id", "keyword"], "onConflict": true, "reason": "Target of the keyword upsert.", "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"] }
+      ],
+      "rls": {
+        "reason": "The browser writes this table directly.",
+        "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"],
+        "policies": {
+          "select": { "reason": "Users read their keywords.", "usedBy": ["app/page.tsx", "app/account/page.tsx"] },
+          "insert": { "reason": "Users add a keyword.", "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"] },
+          "update": { "reason": "The keyword upsert updates on conflict.", "usedBy": ["components/NewsFeed.tsx", "components/AccountSettings.tsx"] },
+          "delete": { "reason": "Users remove a keyword.", "usedBy": ["components/AccountSettings.tsx"] }
+        }
+      }
+    }
+  }
+}

@@ -4,6 +4,23 @@
 
 Paths below are relative to the repo root. "git 7a48409" means an older version of the file in history. No `.rpc(` calls and no Storage use exist anywhere in app/, lib/, components/ or scripts/. (Only a test mock defines `rpc`.)
 
+## Replacing the baseline with the production schema
+
+`required-schema.json` lists what the code relies on. `npm run schema:check` compares the running local database with it. Run these steps from the repo root, before release.
+
+1. Take a schema-only dump of production. This only reads; never run any other command against production.
+   `npx supabase@3.6.0 db dump --db-url "<production connection string>" --schema public -f e2e/supabase/migrations/20260101_production_schema.sql`
+   The connection string holds the database password: do not commit or share it.
+2. Replace the baseline file: delete `e2e/supabase/migrations/20260101_reconstructed_baseline.sql`, leaving the dump in its place. Keep the `20260101` prefix so it applies first.
+3. Remove the copies in `e2e/supabase/migrations/` of migrations the dump already contains (`20260424` and `20261030`). Keep unapplied ones such as `20261213`. If the dump lacks what `20260424` or `20261030` adds, production has not applied it: stop and report, because keeping the copy would hide the gap.
+4. `npx supabase@3.6.0 db reset --workdir e2e` (start the stack first with `npm run stack:start`).
+5. `npm run schema:check`
+6. `npm run test:e2e:all`
+
+**What a failure means:** the code assumes something production lacks. Stop and report before deploying. Do not edit the dump or `required-schema.json` to make it pass.
+
+The check does not compare policy conditions, table grants, column defaults, nullability or check constraints. The browser suite in step 6 covers some of these, not all.
+
 ## Clients
 
 - **Admin (service role, bypasses RLS):** `createSupabaseAdminClient()` in `lib/supabase/admin.ts:4-13`.
