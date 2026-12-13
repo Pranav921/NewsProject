@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { AccountUnavailablePage } from "@/components/AccountUnavailable";
+import { getPageAuth } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -44,10 +45,11 @@ const RANGE_OPTIONS: Array<{ label: string; value: RangeKey }> = [
 export default async function EmailAnalyticsPage({
   searchParams,
 }: EmailAnalyticsPageProps) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, accountUnavailable } = await getPageAuth();
+
+  if (accountUnavailable) {
+    return <AccountUnavailablePage />;
+  }
 
   if (!user) {
     redirect("/");

@@ -230,14 +230,63 @@ for (const [name, body] of [["form-encoded", oneClick], ["empty", () => undefine
 for (const [name, token, fail, status, page] of [
   ["a missing token", "", undefined, 400, "invalid"],
   ["an unknown token", "nope", undefined, 404, "invalid"],
-  ["a lookup error", "good-token", (table, action) => action === "select", 404, "error"],
-  ["an update error", "good-token", (table, action) => action === "update", 500, "error"],
+  ["a lookup error", "good-token", (table, action) => action === "select", 503, "error"],
+  ["an update error", "good-token", (table, action) => action === "update", 503, "error"],
 ]) {
   test(`unsubscribe reports ${name} without writing`, async () => {
     const { send, writes } = loadUnsubscribe({ fail });
     assert.equal((await send("POST", token, oneClick())).status, status);
     assert.equal(statusOf(await send("POST", token, confirmation())), page);
     assert.equal(writes.length, 0);
+  });
+}
+
+// The admin client either cannot be built (no service key) or cannot reach the database.
+const OUTAGES = {
+  "a missing service key": () => { throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY environment variable."); },
+  "an unreachable database": () => ({ from() { throw new TypeError("fetch failed"); } }),
+};
+
+for (const [outage, createSupabaseAdminClient] of Object.entries(OUTAGES)) {
+  const trackingRoute = routePath => {
+    const library = compile("../lib/newsletter-tracking.ts", {
+      "@/lib/api-logging": { logApiError() {} },
+      "@/lib/newsletter": { getAppBaseUrl: () => "https://kicker.example", SEE_ALL_LINK_TITLE: newsletter.SEE_ALL_LINK_TITLE },
+      "@/lib/sponsors": { getNewsletterTopSponsor: () => null, getNewsletterMidSponsor: () => null },
+      "@/lib/supabase/admin": { createSupabaseAdminClient },
+      "next/server": { NextResponse },
+    });
+    return compile(routePath, { "@/lib/newsletter-tracking": library });
+  };
+
+  test(`a click during ${outage} redirects to the homepage`, async () => {
+    const { GET } = trackingRoute("../app/api/newsletter/click/route.ts");
+    const response = await GET(new Request(`https://kicker.example/api?${new URLSearchParams({ sendLogId: "log-1", url: ARTICLE })}`));
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), HOME);
+  });
+
+  test(`an open during ${outage} still returns the pixel`, async () => {
+    const { GET } = trackingRoute("../app/api/newsletter/open/route.ts");
+    const response = await GET(new Request("https://kicker.example/api?sendLogId=log-1"));
+
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/gif");
+  });
+
+  test(`unsubscribe during ${outage} says to try again later`, async () => {
+    const { POST } = compile("../app/api/unsubscribe/route.ts", {
+      "@/lib/api-logging": { logApiError() {}, logApiInfo() {} },
+      "@/lib/supabase/admin": { createSupabaseAdminClient },
+      "next/server": { NextResponse },
+    });
+    const send = body => POST(new Request("https://kicker.example/api/unsubscribe?token=good-token", { method: "POST", body }));
+
+    assert.equal((await send(oneClick())).status, 503);
+    const redirect = await send(confirmation());
+    assert.equal(redirect.status, 303);
+    assert.equal(statusOf(redirect), "error");
   });
 }
 

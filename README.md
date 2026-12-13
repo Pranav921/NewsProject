@@ -84,11 +84,28 @@ Copy `.env.example` to `.env.local` and fill in the values you need.
 - `RESEND_API_BASE_URL` (capture mode only)
 - `NEWSLETTER_MAILING_ADDRESS`
 
-### Optional Analytics
+### Upstash Redis (required for login and sign-up)
+
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+
+Rate limiting fails closed: in production, login and sign-up return 503 when these
+are missing or Upstash cannot be reached.
+
+### Optional Analytics (currently inert)
 
 - `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID`
 - `NEXT_PUBLIC_POSTHOG_KEY`
+
+### Inert `NEXT_PUBLIC_*` variables
+
+Setting these has no visible effect today:
+
+- `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_GA_MEASUREMENT_ID` and
+  `NEXT_PUBLIC_POSTHOG_KEY`: the app loads no Plausible, Google Analytics or PostHog
+  script, so no events reach those providers.
+- `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED`: the in-feed sponsor card is not rendered.
 
 ### Optional Sponsors
 
@@ -342,6 +359,9 @@ Optional build-time source map upload vars:
 Source map upload stays optional and only runs in builds on Vercel with the auth token
 configured. Local and CI builds never upload, even if `.env.sentry-build-plugin` holds a token.
 
+Errors group by exception type and code location. Reports carry stack frames with
+app-relative paths, never messages, request data or user details.
+
 ### Newsletter Crons monitor
 
 With Sentry enabled, each newsletter run checks in to the Sentry Crons monitor
@@ -357,8 +377,10 @@ Use these public endpoints for uptime checks:
 - `/api/health/newsletter`
 
 `/api/health` is the best default monitor target because it is fast, public, and does not touch private user data.
+It reports liveness only: it stays 200 while Supabase is down.
 
-`/api/health/newsletter` reports `appBaseUrlConfigured`, `resendConfigured`,
+Point the external uptime monitor's dependency check at `/api/health/newsletter`.
+It reports `appBaseUrlConfigured`, `resendConfigured`,
 `testGateActive` (`TEST_NEWSLETTER_EMAIL` is set), `deliveryMode` and
 `lastSuccessfulSendAt`. It returns 503 with `ok: false` when the database cannot
 be read, and exposes no addresses or ids.

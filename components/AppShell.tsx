@@ -13,7 +13,7 @@ type AppShellProps = {
   isRefreshing?: boolean;
   updateAnnouncement?: string;
   userEmail?: string | null;
-  viewerMode: "authenticated" | "public";
+  viewerMode: "authenticated" | "public" | "unavailable";
 };
 
 export function AppShell({

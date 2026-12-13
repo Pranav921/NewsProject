@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountUnavailableNotice } from "@/components/AccountUnavailable";
 import { AuthPanel } from "@/components/AuthPanel";
 import { AppShell, type ShellTab } from "@/components/AppShell";
 import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
@@ -10,12 +11,15 @@ import type { FeedStatus, NewsItem } from "@/lib/types";
 import { useEffect, useState } from "react";
 
 type PublicNewsViewProps = {
+  // The account could not be checked: show the news with no sign-in prompts.
+  accountUnavailable?: boolean;
   articles: NewsItem[];
   feedErrorMessage?: string | null;
   feedStatus?: FeedStatus | null;
 };
 
 export function PublicNewsView({
+  accountUnavailable = false,
   articles,
   feedErrorMessage = null,
   feedStatus = null,
@@ -81,8 +85,10 @@ export function PublicNewsView({
         isRefreshing={updates.isRefreshing}
         updateAnnouncement={updates.announcement}
         refreshLinks={articleLinks}
-        viewerMode="public"
+        viewerMode={accountUnavailable ? "unavailable" : "public"}
       />
+
+      {accountUnavailable ? <AccountUnavailableNotice /> : null}
 
       <NewArticlesPrompt
         key={articleLinks.join("|")}
@@ -90,7 +96,7 @@ export function PublicNewsView({
         onDetected={updates.handleDetected}
       />
 
-      {isAuthPanelVisible ? (
+      {isAuthPanelVisible && !accountUnavailable ? (
         <section
           id="public-auth-panel"
           aria-labelledby="public-auth-title"
@@ -151,6 +157,7 @@ export function PublicNewsView({
       ) : null}
 
       <NewsFeed
+        accountUnavailable={accountUnavailable}
         activeShellTab={activeShellTab}
         articles={currentArticles}
         authCtaHref="#public-auth-panel-login"

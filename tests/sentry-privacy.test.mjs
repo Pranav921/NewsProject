@@ -29,6 +29,42 @@ test("Sentry error/transaction/span hooks drop questions, payloads, credentials 
   assert.equal(privacy.sentryPrivacyOptions.beforeSendLog({ body: privateText }), null);
 });
 
+const errorEvent = (type, frames) => ({ exception: { values: [{ type, value: "PRIVATE_value", stacktrace: { frames } }] } });
+const frame = (filename, name, extra = {}) => ({ filename, function: name, lineno: 3, colno: 7, in_app: true, ...extra });
+
+test("error events keep only exception types and allowlisted frame fields, with app-relative paths", () => {
+  const safe = privacy.sanitizeSentryEvent(errorEvent("TypeError", [
+    frame("C:\\Users\\PRIVATE_name\\app\\site\\app\\api\\route.ts", "GET", { abs_path: "PRIVATE_abs", module: "PRIVATE_module",
+      pre_context: ["PRIVATE_pre"], context_line: "PRIVATE_line", post_context: ["PRIVATE_post"], vars: { key: "PRIVATE_var" } }),
+    frame("https://PRIVATE_host.example/_next/static/chunks/page.js?q=PRIVATE_query", "render"),
+    frame("file:///home/PRIVATE_name/site/node_modules/next/dist/server.js", "run", { in_app: false }),
+    frame("/Users/PRIVATE_name/site/proxy.ts", "proxy"),
+    frame("data:text/javascript,PRIVATE_source.js", "https://PRIVATE_function"),
+  ]));
+
+  assert.doesNotMatch(JSON.stringify(safe), /PRIVATE_/);
+  const [exception] = safe.exception.values;
+  assert.deepEqual(Object.keys(exception), ["type", "stacktrace"]);
+  assert.equal(exception.type, "TypeError");
+  assert.deepEqual(exception.stacktrace.frames.map((f) => f.filename),
+    ["app/api/route.ts", "_next/static/chunks/page.js", "node_modules/next/dist/server.js", "proxy.ts", undefined]);
+  assert.deepEqual(JSON.parse(JSON.stringify(exception.stacktrace.frames[0])),
+    { function: "GET", filename: "app/api/route.ts", lineno: 3, colno: 7, in_app: true });
+});
+
+test("errors are fingerprinted by type and the in-app frame nearest the throw", () => {
+  const fingerprint = (type, frames) => privacy.sanitizeSentryEvent(errorEvent(type, frames)).fingerprint;
+  const entry = frame("/srv/lib/entry.js", "entry");
+  const library = frame("/srv/node_modules/dep/index.js", "throwIt", { in_app: false });
+  const first = fingerprint("TypeError", [entry, frame("/srv/lib/a.js", "readA"), library]);
+
+  assert.deepEqual(first, ["TypeError", "lib/a.js", "readA"]);
+  assert.notDeepEqual(fingerprint("TypeError", [entry, frame("/srv/lib/b.js", "readB"), library]), first);
+  assert.notDeepEqual(fingerprint("RangeError", [entry, frame("/srv/lib/a.js", "readA")]), first);
+  assert.deepEqual(fingerprint("TypeError", [library]), ["TypeError"]);
+  assert.deepEqual(privacy.sanitizeSentryEvent({ message: "PRIVATE_message" }).fingerprint, ["sanitized-application-error"]);
+});
+
 test("Sentry privacy hooks are actually registered in server, edge and browser initialization; no replay or logs", () => {
   for (const path of ["../../sentry.server.config.ts", "../../sentry.edge.config.ts", "../../instrumentation-client.ts"]) {
     let options;

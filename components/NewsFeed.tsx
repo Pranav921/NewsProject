@@ -51,6 +51,8 @@ import {
 } from "react";
 
 type NewsFeedProps = {
+  /** The account could not be checked: never ask this visitor to sign in. */
+  accountUnavailable?: boolean;
   activeShellTab?: ShellTab;
   articles: NewsItem[];
   authCtaHref?: string;
@@ -112,6 +114,7 @@ const EMPTY_SAVED_ARTICLES: SavedArticle[] = [];
 const EMPTY_ALERT_IMPORTANCE: Record<string, SmartAlertImportance> = {};
 
 export function NewsFeed({
+  accountUnavailable = false,
   activeShellTab = "feed",
   articles,
   authCtaHref = "#public-auth-panel",
@@ -376,11 +379,18 @@ export function NewsFeed({
   const useTightestDesktopControls = hasNewOnlyToggle && showOnlyNew;
 
   function promptProtectedAction(feature: string) {
-    setProtectedActionMessage({
-      description:
-        "Create a free account to save stories and personalize your newsletter.",
-      title: `Sign in to ${feature}.`,
-    });
+    setProtectedActionMessage(
+      accountUnavailable
+        ? {
+            description: "Please try again in a moment.",
+            title: "Your account is temporarily unavailable.",
+          }
+        : {
+            description:
+              "Create a free account to save stories and personalize your newsletter.",
+            title: `Sign in to ${feature}.`,
+          },
+    );
   }
 
   function closeAlertDialog() {
@@ -400,6 +410,14 @@ export function NewsFeed({
   }
 
   function renderSignedOutTabCta(feature: "saved" | "alerts") {
+    if (accountUnavailable) {
+      return (
+        <p className="rounded-[1.45rem] border border-[var(--border)] bg-white px-8 py-16 text-center text-sm text-[var(--text-sub)]">
+          Your account is temporarily unavailable. Please try again in a moment.
+        </p>
+      );
+    }
+
     const title =
       feature === "saved" ? "Sign in to view saved stories" : "Sign in to manage alerts";
     const message =
@@ -1215,7 +1233,7 @@ export function NewsFeed({
               <p className="mt-1 text-sm leading-6 text-slate-600">
                 {protectedActionMessage.description}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2.5">
+              <div className={accountUnavailable ? "hidden" : "mt-3 flex flex-wrap gap-2.5"}>
                 <a
                   className="inline-flex min-h-10 items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                   href={authCtaHref}
@@ -1297,7 +1315,7 @@ export function NewsFeed({
           onAlertAction={SHOW_ALERTS_UI ? handleAlertAction : undefined}
           onToggleSavedArticle={toggleSavedArticle}
           savedArticleLinks={savedArticleLinks}
-          saveButtonLabel={isPublicViewer ? "Sign in to save" : "Save article"}
+          saveButtonLabel={isPublicViewer && !accountUnavailable ? "Sign in to save" : "Save article"}
           viewMode={viewMode}
           emptyStateTitle={
             activeShellTab === "saved" && !hasSavedArticles

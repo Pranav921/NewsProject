@@ -1,7 +1,8 @@
 import { AccountSettings } from "@/components/AccountSettings";
+import { AccountUnavailablePage } from "@/components/AccountUnavailable";
 import { PERSONALIZATION_MIN_UNIQUE_CLICKS } from "@/lib/personalization";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPageAuth } from "@/lib/supabase/server";
 import type { EmailSendLog } from "@/lib/types";
 import { normalizeUserPreferences } from "@/lib/user-preferences";
 import Link from "next/link";
@@ -11,10 +12,11 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function AccountPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user, accountUnavailable } = await getPageAuth();
+
+  if (accountUnavailable) {
+    return <AccountUnavailablePage />;
+  }
 
   if (!user) {
     redirect("/");

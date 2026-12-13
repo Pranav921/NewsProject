@@ -14,7 +14,7 @@ import {
   SITE_NAME,
 } from "@/lib/seo";
 import { isAiEnabled } from "@/lib/ai/feature-flag";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPageAuth } from "@/lib/supabase/server";
 import type { FeedStatus, NewsItem } from "@/lib/types";
 import { normalizeUserPreferences } from "@/lib/user-preferences";
 import type { Metadata } from "next";
@@ -30,10 +30,7 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function Home() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user, accountUnavailable } = await getPageAuth();
 
   let articles: NewsItem[] = [];
   // Partial outages travel as structured feedStatus (shown as a quiet notice);
@@ -107,7 +104,12 @@ export default async function Home() {
             __html: serializeJsonLd(homepageStructuredData),
           }}
         />
-        <PublicNewsView articles={articles} feedErrorMessage={feedErrorMessage} feedStatus={feedStatus} />
+        <PublicNewsView
+          accountUnavailable={accountUnavailable}
+          articles={articles}
+          feedErrorMessage={feedErrorMessage}
+          feedStatus={feedStatus}
+        />
       </main>
     );
   }

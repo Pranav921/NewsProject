@@ -1,14 +1,24 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { AUTH_LOOKUP_TIMEOUT_MS, lookupUser } from "./auth-lookup";
 import { createSupabaseFetch } from "./fetch";
 
-export async function createSupabaseServerClient() {
+// For pages: gives up on the auth lookup quickly and reports the account as
+// unavailable, so an outage is never shown as the signed-out view.
+export async function getPageAuth(timeoutMs = AUTH_LOOKUP_TIMEOUT_MS) {
+  const supabase = await createSupabaseServerClient(AbortSignal.timeout(timeoutMs));
+  const { user, unavailable } = await lookupUser(supabase, timeoutMs);
+
+  return { supabase, user, accountUnavailable: unavailable };
+}
+
+export async function createSupabaseServerClient(authDeadline?: AbortSignal) {
   const cookieStore = await cookies();
   const { supabaseAnonKey, supabaseUrl } = getSupabaseEnv();
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {
-    global: { fetch: createSupabaseFetch() },
+    global: { fetch: createSupabaseFetch(fetch, authDeadline) },
     cookies: {
       getAll() {
         return cookieStore.getAll();

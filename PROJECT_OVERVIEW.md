@@ -497,6 +497,11 @@ supporting code and tests are intact.
   propagates refreshed cookies. API handlers still authenticate independently.
   Supabase requests have a 10-second per-request deadline. The matcher excludes `/api/`, `/monitoring`
   (the Sentry tunnel), `_next/static`, `_next/image`, `favicon.ico`, and image extensions.
+- **Degraded mode** — the proxy and pages give up on the auth lookup after 4 s
+  ([lib/supabase/auth-lookup.ts](lib/supabase/auth-lookup.ts)); route handlers keep 10 s.
+  On a timeout or an unreachable Supabase, `/`, `/account`, `/newsletter` and
+  `/email-analytics` say "Your account is temporarily unavailable. News still works."
+  instead of showing the signed-out view. A missing session is still signed out.
 
 **Auth flows:** [AuthPanel](components/AuthPanel.tsx) posts to
 [/api/auth/login](app/api/auth/login/route.ts) (`signInWithPassword`) and
@@ -789,7 +794,9 @@ from `email_send_logs`, and other query parameters are ignored.
   nothing and serve a confirmation form. The confirmed form `POST` sets
   `is_active = false` and redirects to
   `/unsubscribe/success?status=success|invalid|error`; an RFC 8058 one-click
-  `POST` does the same and returns bare status codes (200/400/404/500).
+  `POST` does the same and returns bare status codes (200/400/404/503). A missing
+  service key or a database outage shows "Please try again later" (one-click: 503).
+  In the same cases a click goes to the homepage and an open still returns the pixel.
 
 The older [/api/email-open](app/api/email-open/route.ts) returns the pixel without
 recording, and [/api/email-click](app/api/email-click/route.ts) (`sid`/`url`)
@@ -923,6 +930,9 @@ whichever providers are configured: `window.dataLayer` (GTM, always), Plausible
 with `pathname`, a `viewport` bucket (mobile <640, tablet <1024, desktop), and
 `viewport_width`.
 
+The app loads none of those provider scripts, so the three variables are currently
+inert: no event reaches Plausible, GA4 or PostHog.
+
 Events currently emitted: `page_view`, `article_original_click`,
 `article_share_channel_click`, `saved_article_click`, `source_filter_change`,
 `newsletter_signup_submit`, `newsletter_signup_success`, `account_login_attempt`,
@@ -948,7 +958,10 @@ even though the Sentry plugin reads a local `.env.sentry-build-plugin` token by 
 (`tests/sentry-build-config.test.mjs`). Stage C registers the shared [privacy allowlist](lib/sentry.ts) in all three
 runtimes: outgoing request data/headers/cookies, private text, arbitrary context,
 attachments and span payloads are removed. SDK logs, breadcrumbs and replay are
-disabled, reducing general diagnostic detail. Deployed telemetry is not verified.
+disabled, reducing general diagnostic detail. Error events keep each exception's type and
+its stack frames (function, app-relative filename, line, column, `in_app`), never its
+value; they group by type plus the in-app frame nearest the throw. Deployed telemetry is
+not verified.
 
 ### Rate limiting — [lib/ratelimit.ts](lib/ratelimit.ts)
 
@@ -1017,11 +1030,16 @@ Copy [.env.example](.env.example) → `.env.local`.
 | `NEWSLETTER_MAILING_ADDRESS` | postal address in the email footer |
 | `TEST_NEWSLETTER_EMAIL` | **restricts sends to one address — clear it for real sends** |
 
+**Required for login and sign-up**
+
+| Var | Notes |
+|---|---|
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | rate limiting fails closed: rate-limited routes return 503 in production without them |
+
 **Recommended**
 
 | Var | Effect if missing |
 |---|---|
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | rate-limited routes return 503 in production |
 | `NEXT_PUBLIC_SENTRY_DSN` | no error reporting |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | no source-map upload |
 
@@ -1029,6 +1047,10 @@ Copy [.env.example](.env.example) → `.env.local`.
 `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_POSTHOG_KEY`,
 `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED`, and the ten
 `NEWSLETTER_TOP_SPONSOR_*` / `NEWSLETTER_MID_SPONSOR_*` fields.
+
+**Inert `NEXT_PUBLIC_*` variables** — `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`,
+`NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_POSTHOG_KEY` (no provider script is
+loaded) and `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED` (the card is not rendered).
 
 ---
 

@@ -10,7 +10,8 @@ type AccountMenuProps = {
   layout?: "desktop" | "mobile";
   onRefresh?: () => Promise<void> | void;
   userEmail?: string | null;
-  viewerMode: "authenticated" | "public";
+  // "unavailable" offers neither sign-in nor account actions.
+  viewerMode: "authenticated" | "public" | "unavailable";
 };
 
 export function AccountMenu({
@@ -77,7 +78,7 @@ export function AccountMenu({
         Newsletter
       </Link>
 
-      {isPublicViewer ? (
+      {viewerMode === "unavailable" ? null : isPublicViewer ? (
         <>
           <button
             className={`inline-flex items-center justify-center border border-[var(--border)] bg-white tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${sharedButtonTone} ${buttonClasses}`}

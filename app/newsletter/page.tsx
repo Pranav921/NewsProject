@@ -1,7 +1,8 @@
+import { AccountUnavailableNotice } from "@/components/AccountUnavailable";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { PublicPageShell } from "@/components/PublicPageShell";
 import { buildPageMetadata } from "@/lib/seo";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPageAuth } from "@/lib/supabase/server";
 import type { NewsletterFrequency, NewsletterSortOrder } from "@/lib/types";
 import type { Metadata } from "next";
 
@@ -13,10 +14,7 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function NewsletterPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user, accountUnavailable } = await getPageAuth();
 
   const { data: newsletterRow } = user
     ? await supabase
@@ -57,17 +55,21 @@ export default async function NewsletterPage() {
         settings from your account.
       </p>
       <div className="mt-8">
-        <NewsletterSignup
-          initialSortOrder={(newsletterRow?.sort_order as NewsletterSortOrder) ?? "default"}
-          initialCustomFrequency={newsletterRow?.custom_frequency ?? null}
-          initialEmail={user?.email ?? null}
-          initialFrequency={
-            (newsletterRow?.frequency as NewsletterFrequency | null) ?? "daily"
-          }
-          initialSubscriptionStatus={initialSubscriptionStatus}
-          title="Join the Kicker News newsletter"
-          description="Subscribe here to get the latest Kicker News headlines by email with your preferred cadence."
-        />
+        {accountUnavailable ? (
+          <AccountUnavailableNotice />
+        ) : (
+          <NewsletterSignup
+            initialSortOrder={(newsletterRow?.sort_order as NewsletterSortOrder) ?? "default"}
+            initialCustomFrequency={newsletterRow?.custom_frequency ?? null}
+            initialEmail={user?.email ?? null}
+            initialFrequency={
+              (newsletterRow?.frequency as NewsletterFrequency | null) ?? "daily"
+            }
+            initialSubscriptionStatus={initialSubscriptionStatus}
+            title="Join the Kicker News newsletter"
+            description="Subscribe here to get the latest Kicker News headlines by email with your preferred cadence."
+          />
+        )}
       </div>
     </PublicPageShell>
   );

@@ -82,55 +82,66 @@ async function handleUnsubscribeRequest(
     return NextResponse.redirect(redirectUrl, 303);
   }
 
-  const supabase = createSupabaseAdminClient();
-  const { data: subscription, error: lookupError } = await supabase
-    .from("newsletter_subscriptions")
-    .select("id")
-    .eq("unsubscribe_token", token)
-    .maybeSingle();
-
-  if (lookupError || !subscription) {
-    if (lookupError) {
-      logApiError("[unsubscribe][lookup]", lookupError);
-    }
-
+  // The success page words "error" as "Please try again later".
+  const tryAgainLater = () => {
     if (mode === "one-click") {
-      return new NextResponse(null, { status: 404 });
-    }
-
-    redirectUrl.searchParams.set("status", lookupError ? "error" : "invalid");
-    return NextResponse.redirect(redirectUrl, 303);
-  }
-
-  const { error: updateError } = await supabase
-    .from("newsletter_subscriptions")
-    .update({
-      is_active: false,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", subscription.id);
-
-  if (updateError) {
-    logApiError("[unsubscribe][update]", updateError, {
-      subscriptionId: subscription.id,
-    });
-
-    if (mode === "one-click") {
-      return new NextResponse(null, { status: 500 });
+      return new NextResponse(null, { status: 503 });
     }
 
     redirectUrl.searchParams.set("status", "error");
     return NextResponse.redirect(redirectUrl, 303);
+  };
+
+  // A missing service key or an unreachable database must not become a 500 page.
+  try {
+    const supabase = createSupabaseAdminClient();
+    const { data: subscription, error: lookupError } = await supabase
+      .from("newsletter_subscriptions")
+      .select("id")
+      .eq("unsubscribe_token", token)
+      .maybeSingle();
+
+    if (lookupError) {
+      logApiError("[unsubscribe][lookup]", lookupError);
+      return tryAgainLater();
+    }
+
+    if (!subscription) {
+      if (mode === "one-click") {
+        return new NextResponse(null, { status: 404 });
+      }
+
+      redirectUrl.searchParams.set("status", "invalid");
+      return NextResponse.redirect(redirectUrl, 303);
+    }
+
+    const { error: updateError } = await supabase
+      .from("newsletter_subscriptions")
+      .update({
+        is_active: false,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", subscription.id);
+
+    if (updateError) {
+      logApiError("[unsubscribe][update]", updateError, {
+        subscriptionId: subscription.id,
+      });
+      return tryAgainLater();
+    }
+
+    logApiInfo("[unsubscribe][success]", {
+      subscriptionId: subscription.id,
+    });
+
+    if (mode === "one-click") {
+      return new NextResponse(null, { status: 200 });
+    }
+
+    redirectUrl.searchParams.set("status", "success");
+    return NextResponse.redirect(redirectUrl, 303);
+  } catch (error) {
+    logApiError("[unsubscribe]", error);
+    return tryAgainLater();
   }
-
-  logApiInfo("[unsubscribe][success]", {
-    subscriptionId: subscription.id,
-  });
-
-  if (mode === "one-click") {
-    return new NextResponse(null, { status: 200 });
-  }
-
-  redirectUrl.searchParams.set("status", "success");
-  return NextResponse.redirect(redirectUrl, 303);
 }
