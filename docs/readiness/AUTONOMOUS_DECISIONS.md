@@ -1,0 +1,16 @@
+# Decisions made without the owner (overnight run)
+
+On 2026-12-13 the owner asked for every remaining readiness ticket to be finished overnight, with
+the lead making the best decision at each roadblock instead of waiting. Each decision below says
+what was decided, why, and how to undo it. Nothing here was pushed, merged or deployed, and nothing
+touched production data, production settings, live email or paid AI.
+
+Still reserved for the owner (never done overnight): pushes, merges, deploys, production accounts
+or data, production environment variables or cron schedules, production migrations, live email
+sends, paid AI calls, new paid services.
+
+| # | When | Decision | Why | How to undo |
+|---|---|---|---|---|
+| A1 | 2026-12-13 | Committed ticket 08 (commit 6d275e1) after its retry ended NEEDS ATTENTION. *Owner approved this one before going to sleep.* | All checks and the code review passed; the only blocker was an old share-button defect, now ticket 22. | `git revert 6d275e1` |
+| A3 | 2026-12-13 | For the local test database (ticket 13), reconstructed the base schema from the application code instead of waiting for the owner's read-only schema dump. The file is labelled as a reconstruction. | The dump needs the owner's database password, and the owner is asleep. Nothing touches production. | Replace `e2e/supabase/migrations/20260101_reconstructed_baseline.sql` with the dump and run `npx supabase@3.6.0 db reset --workdir e2e`. |
+| A2 | 2026-12-13 | Created ticket 22 (share button accessible name, part of milestone 08) and moved that part out of ticket 17. | It was milestone 08's only confirmed major defect, and ticket 17 already approved the wording. | Delete the ticket; ticket 17 still lists the criterion. |

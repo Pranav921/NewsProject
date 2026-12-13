@@ -49,3 +49,7 @@ next-env.d.ts
 
 # Ask Kicker evaluation reports (may contain model output; review before sharing)
 /.ask-eval/
+
+# local e2e Supabase CLI state
+/e2e/supabase/.temp/
+/e2e/supabase/.branches/

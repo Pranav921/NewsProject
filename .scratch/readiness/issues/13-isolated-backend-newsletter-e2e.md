@@ -68,8 +68,10 @@ touch production:
 ## Decisions
 
 - Owner decision D4: local Supabase in Docker, seeded from the owner's read-only schema-only dump.
-  - Before this run, the lead prepares `e2e/supabase/`: config with ports 55421–55429, `project_id = "kicker-news-e2e"`, email confirmations on, and a baseline migration from the dump plus copies of the repo migrations.
-  - The lead also starts the stack. Builders cannot pull images.
+  - The dump was not available (the owner was asleep), so the lead reconstructed the base schema from the application code (decision A3 in `docs/readiness/AUTONOMOUS_DECISIONS.md`): `e2e/supabase/migrations/20260101_reconstructed_baseline.sql`, with the evidence in `e2e/supabase/BASELINE_NOTES.md`. Use it as the schema and do not edit it in this ticket; the owner's dump replaces it later.
+  - Done before this run: the lead prepared `e2e/supabase/` for Supabase CLI 3.6.0, which uses `config.jsonc` (not `config.toml`). API `http://127.0.0.1:55421`, database 55422, Mailpit `http://127.0.0.1:55424`, `project_id = "kicker-news-e2e"`, email confirmations on, site URL `http://127.0.0.1:3301`. Migrations: the reconstructed baseline plus copies of the two repo migrations. Realtime, Storage, Studio, Edge Runtime and Analytics are off.
+  - The lead started the stack (`npx supabase@3.6.0 start --workdir e2e`); all migrations applied and every table answers through the local API. Builders cannot pull images. Pin the CLI as `supabase@3.6.0` in scripts so `npx` does not drift to a newer version.
+  - The workflow's e2e commands already point at `npm run test:e2e:all` (full) and `npm run test:e2e:all -- {specs}` (targeted), so this run's browser checks use that script.
 - The e2e project lives in `e2e/supabase/`, never in `supabase/`, so it cannot be confused with a production-linked project.
 
 ## Relevant files
@@ -77,7 +79,7 @@ touch production:
 - playwright.config.ts
 - playwright.all.config.ts
 - e2e/global-setup.ts
-- e2e/supabase/config.toml
+- e2e/supabase/config.jsonc
 - package.json
 - .gitignore
 - docs/readiness/E2E_COVERAGE.md

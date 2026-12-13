@@ -1,3 +1,7 @@
 {
-  "auto_commit": true
+  "auto_commit": true,
+  "commands": {
+    "e2e": "npm run test:e2e:all",
+    "e2e_targeted": "npm run test:e2e:all -- {specs}"
+  }
 }
