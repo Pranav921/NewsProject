@@ -63,9 +63,11 @@ compare-and-set on `last_sent_at`, so overlapping runs cannot both send. A faile
 send releases the claim; a delivered but partly recorded send keeps it and makes
 the run return HTTP 500. Tests cover database errors and concurrent runs.
 
-This is not absolute exactly-once delivery. A timeout or network error after the
-provider accepted the email can still lead to a resend, and a run killed between
-claim and send skips that subscriber's send window. See `PROJECT_OVERVIEW.md` §10.3.
+Delivery is at most once per subscriber per New York day. Since ticket 25, a timeout
+or network error after the provider accepted the email cannot cause a same-day resend:
+every same-day attempt reuses one idempotency key (`newsletter-<id>-<New York date>`),
+and a 409 idempotency conflict keeps the claim. A run killed between claim and send
+still skips that subscriber's send window. See `PROJECT_OVERVIEW.md` §10.3.
 
 Remaining (owner): a unique index on
 `newsletter_sent_articles(subscription_id, article_link)` would add

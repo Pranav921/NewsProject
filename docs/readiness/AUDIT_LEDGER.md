@@ -31,7 +31,7 @@ are kept in each entry.
 
 ## Status on 2026-12-13
 
-Every planned ticket (01–24) is done and committed locally; nothing is pushed. Items marked
+Every planned ticket (01–25) is done and committed locally; nothing is pushed. Items marked
 **fixed** were closed by the ticket named. Still open: KN-18 (the schema dump), KN-19 and KN-57's
 branch protection (D6), KN-36 (D7), KN-46 (production migration state), KN-47 and KN-54 (owner
 decisions), KN-58 (deferred), the 500 KB page-weight target (PERFORMANCE.md) and the owner
@@ -58,7 +58,7 @@ retention decision in KN-37. Overnight decisions are in `AUTONOMOUS_DECISIONS.md
   - Captured delivery goes only to a loopback capture URL.
   - Live delivery outside production is limited to one test address.
 
-### KN-02 Overlapping runs send duplicate emails; post-send DB failures resend (S2, confirmed) — fixed (ticket 03, commit f071763)
+### KN-02 Overlapping runs send duplicate emails; post-send DB failures resend (S2, confirmed) — fixed (ticket 03, commit f071763; same-day retry path closed by ticket 25, commit 80a8ec1)
 - **Evidence:**
   - No claim or lock (`route.ts:56-67`).
   - `last_sent_at` is written only after Resend returns (`:257-264`).
