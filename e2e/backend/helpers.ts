@@ -34,7 +34,11 @@ export async function createConfirmedUser(email: string, password: string) {
 export async function signInNewReader(page: Page, email: string) {
   const password = randomUUID();
   const user = await createConfirmedUser(email, password);
+  await signInThroughUi(page, email, password);
+  return user;
+}
 
+export async function signInThroughUi(page: Page, email: string, password: string) {
   await page.goto(`${BACKEND_URL}/#public-auth-panel-login`);
   const panel = page.locator("#public-auth-panel");
   // The panel renders only after hydration, and focuses its first field.
@@ -43,7 +47,6 @@ export async function signInNewReader(page: Page, email: string) {
   await panel.getByLabel("Password").fill(password);
   await panel.getByLabel("Password").press("Enter");
   await expect(page).toHaveURL(`${BACKEND_URL}/`, { timeout: 30_000 });
-  return user;
 }
 
 /** Deletes everything one test identity created, through the identity tool. */

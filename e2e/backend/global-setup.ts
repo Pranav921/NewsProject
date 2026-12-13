@@ -1,9 +1,10 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { startCaptureServer } from "./capture-server";
-import { BACKEND_URL, CAPTURE_DIR, CAPTURE_PORT, backendServerEnv } from "./env";
+import { BACKEND_URL, CAPTURE_DIR, CAPTURE_PORT, NEWS_FIXTURE_FILE, backendServerEnv } from "./env";
 import { assertBackendEnv } from "./guard";
 import { removeIdentitiesWhere } from "./helpers";
 
@@ -51,12 +52,28 @@ function stopApp(child: ChildProcess) {
   }
 }
 
+/** Moves every story forward so the fixture's reference time is now. */
+function writeCurrentNewsFixture() {
+  const { referenceTime, articles } = JSON.parse(readFileSync(path.resolve("e2e/fixtures/news.json"), "utf8")) as {
+    referenceTime: string;
+    articles: { publishedAt: string }[];
+  };
+  const shift = Date.now() - Date.parse(referenceTime);
+  const current = articles.map((article) => ({
+    ...article,
+    publishedAt: new Date(Date.parse(article.publishedAt) + shift).toISOString(),
+  }));
+  mkdirSync(path.dirname(NEWS_FIXTURE_FILE), { recursive: true });
+  writeFileSync(NEWS_FIXTURE_FILE, JSON.stringify({ articles: current }));
+}
+
 export default async function backendGlobalSetup() {
   const { readLocalStack } = await import("../../scripts/e2e-identity.mjs");
   const stack = readLocalStack();
   const env = backendServerEnv(stack);
   // Before any write: the capture server below empties its folder and binds a port.
   assertBackendEnv(env, stack);
+  writeCurrentNewsFixture();
   const capture = await startCaptureServer({ dir: CAPTURE_DIR, port: CAPTURE_PORT });
   let app: ChildProcess | undefined;
 

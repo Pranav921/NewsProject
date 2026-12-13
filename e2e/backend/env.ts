@@ -11,6 +11,9 @@ export const CAPTURE_PORT = 3302;
 export const CAPTURE_URL = `http://127.0.0.1:${CAPTURE_PORT}`;
 export const CAPTURE_DIR = path.resolve(".next/e2e-captures");
 export const MANIFEST_DIR = path.resolve(".next/e2e-manifests");
+// The fixture feed with current dates, written by global setup. The sender only
+// mails recent stories, and the server's clock cannot be frozen.
+export const NEWS_FIXTURE_FILE = path.resolve(".next/e2e-news.json");
 
 /** The public suite's fixture environment, pointed at the local stack. */
 export function backendServerEnv(stack: { anonKey: string; serviceRoleKey: string }): Record<string, string> {
@@ -18,6 +21,7 @@ export function backendServerEnv(stack: { anonKey: string; serviceRoleKey: strin
     ...webServerEnv,
     APP_BASE_URL: BACKEND_URL,
     NEXT_PUBLIC_APP_BASE_URL: BACKEND_URL,
+    KICKER_NEWS_FIXTURE_PATH: NEWS_FIXTURE_FILE,
     NEXT_PUBLIC_SUPABASE_URL: SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: stack.anonKey,
     SUPABASE_SERVICE_ROLE_KEY: stack.serviceRoleKey,
