@@ -94,7 +94,9 @@ try {
   await cdp("Page.navigate", { url: origin + "/" });
   await until(() => evaluate("document.readyState==='complete' && !!document.getElementById('category-filter')"), "homepage ready");
   await wait(3000);
-  report.browser.load = await evaluate(`(()=>{const n=performance.getEntriesByType('navigation')[0];return{ttfbMs:Math.round(n.responseStart),responseEndMs:Math.round(n.responseEnd),dclMs:Math.round(n.domContentLoadedEventEnd),loadMs:Math.round(n.loadEventEnd),lcpMs:Math.round(window.__lcp),cls:+window.__cls.toFixed(4),longTasks:window.__lt.length,longTaskMs:Math.round(window.__lt.reduce((a,b)=>a+b,0)),longestTaskMs:Math.round(Math.max(0,...window.__lt)),domNodes:document.querySelectorAll('*').length,articles:document.querySelectorAll('article').length,transferKB:Math.round(performance.getEntriesByType('resource').reduce((a,r)=>a+(r.transferSize||0),0)/1024+n.transferSize/1024),jsKB:Math.round(performance.getEntriesByType('resource').filter(r=>r.initiatorType==='script').reduce((a,r)=>a+(r.encodedBodySize||0),0)/1024)}})()`);
+  // Performance observer callbacks run at low priority, so a busy throttled page may not have stored its
+  // LCP yet: ask a buffered observer at read time instead of trusting the stored value alone.
+  report.browser.load = await evaluate(`(async()=>{const lcp=await new Promise(r=>{const o=new PerformanceObserver(l=>{const e=l.getEntries().at(-1);o.disconnect();r(e?e.startTime:window.__lcp);});o.observe({type:'largest-contentful-paint',buffered:true});setTimeout(()=>r(window.__lcp),5000);});window.__lcp=Math.max(window.__lcp,lcp);const n=performance.getEntriesByType('navigation')[0];return{ttfbMs:Math.round(n.responseStart),responseEndMs:Math.round(n.responseEnd),dclMs:Math.round(n.domContentLoadedEventEnd),loadMs:Math.round(n.loadEventEnd),lcpMs:Math.round(window.__lcp),cls:+window.__cls.toFixed(4),longTasks:window.__lt.length,longTaskMs:Math.round(window.__lt.reduce((a,b)=>a+b,0)),longestTaskMs:Math.round(Math.max(0,...window.__lt)),domNodes:document.querySelectorAll('*').length,articles:document.querySelectorAll('article').length,transferKB:Math.round(performance.getEntriesByType('resource').reduce((a,r)=>a+(r.transferSize||0),0)/1024+n.transferSize/1024),jsKB:Math.round(performance.getEntriesByType('resource').filter(r=>r.initiatorType==='script').reduce((a,r)=>a+(r.encodedBodySize||0),0)/1024)}})()`);
   const heap = await cdp("Runtime.getHeapUsage"); report.browser.load.heapMB = Math.round(heap.usedSize / 1048576);
   report.browser.load.initialApiNewsRequests = requests.filter((r) => r.path.startsWith("/api/news")).length;
   console.log("load", JSON.stringify(report.browser.load));
@@ -149,8 +151,9 @@ try {
   const loadedAt = await evaluate("performance.now()");
   const waitMs = Math.max(0, 31000 - loadedAt);
   await wait(waitMs + 500);
-  await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
-  await until(() => evaluate("!!document.querySelector('[aria-label^=\"Refresh to show\"]')"), "pill appears", 60000);
+  // The poll ignores checks within 30 s of its effect mounting, which on a throttled phone is
+  // well after navigation, so keep signalling "visible" until a check is allowed (at most one per 30 s).
+  await until(() => evaluate("document.querySelector('[aria-label^=\"Refresh to show\"]') ? true : (document.dispatchEvent(new Event('visibilitychange')), false)"), "pill appears", 60000);
   report.browser.pill = { label: await evaluate("document.querySelector('[aria-label^=\"Refresh to show\"]').getAttribute('aria-label')") };
   const reqBefore = requests.length;
   report.browser.pill.clickToVisible = await evaluate(`(async () => {
