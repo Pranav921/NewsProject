@@ -18,19 +18,16 @@ npm run ui-evidence   # screenshots and manifest only; needs the local Supabase 
 | Spec | Runs at | Covers |
 |---|---|---|
 | `e2e/smoke.spec.ts` | 1440×900 and 390×844 (touch) | Homepage lead and cards; search, category and time filters; "Clear filters"; `/about` and `/privacy`; no console or page errors |
-| `e2e/a11y.spec.ts` | 390 and 1440 px wide | axe WCAG 2 A/AA on `/`, `/newsletter`, `/privacy`; fails on rule ids outside the allowlist in the spec |
+| `e2e/a11y.spec.ts` | 390 and 1440 px wide; some tests at 390 px only | axe WCAG 2 A/AA plus heading and landmark rules on `/`, `/newsletter`, `/privacy` and an unknown address (no violations allowed); the open auth panel (no serious or critical violations); the branded 404; 44 px phone hit areas; placeholder contrast of at least 4.5:1; reduced motion |
 | `e2e/ui-evidence.spec.ts` | 1440×900, 820×1180, 390×844 | Screenshots in `ui-evidence/` and `ui-evidence/manifest.json`, with axe violation counts by rule id. Signed-in states are skipped under `npm run test:e2e` |
 | `e2e/newsletter-signup.spec.ts` | 390 and 1440 px wide | `/newsletter` signed out: account actions, no form, no serious axe violations. Signed in (only with the local stack): resubscribing a legacy row, account settings, the failed-save message |
 
 ### Accessibility allowlist
 
-| Rule id | Ledger entry in `AUDIT_LEDGER.md` |
-|---|---|
-| `button-name` | KN-24 |
-| `color-contrast` | KN-27 |
-
-The guard is by rule id: a new instance of an allowlisted rule does not fail the run. Compare the
-counts in the evidence manifest for that. Remove an id when its ledger item is fixed.
+Empty. `KNOWN_VIOLATIONS` in `e2e/a11y.spec.ts` lists no rule ids: the last entries (`button-name`,
+KN-24; `color-contrast`, KN-27; `select-name`, KN-28) were removed when tickets 22, 19, 23 and 15
+fixed them, so any axe violation on the checked pages fails the run. Add an id only together
+with a ledger entry in `AUDIT_LEDGER.md`, and remove it when that entry is fixed.
 
 ## Isolation guarantees
 
