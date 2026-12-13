@@ -59,6 +59,9 @@ contact method that uses the existing business address `latest@kicker.news`, wit
   Nothing on the page says an inquiry was sent or received. `components/AdvertiseContactForm.tsx`
   is deleted, along with anything only it used. The in-feed sponsor card's link to `/advertise`
   still works.
+- [ ] The message shown after joining the newsletter (`app/api/newsletter/subscribe/route.ts`,
+  "Your first email goes out with the next daily send…") does not suggest daily email to a
+  Weekly subscriber. It names the reader's chosen cadence and says when the first email goes out.
 - [ ] Browser tests assert:
   - the lead's "Read article" link at 390 and 820 px, and its target;
   - `/advertise` has no `form` element, has the `mailto:` link with its subject, and shows no
@@ -114,6 +117,7 @@ contact method that uses the existing business address `latest@kicker.news`, wit
 - app/advertise/page.tsx
 - app/contact/page.tsx
 - app/api/auth/login/route.ts
+- app/api/newsletter/subscribe/route.ts
 - lib/news-presentation.ts
 - e2e/ui-evidence.spec.ts
 - e2e/smoke.spec.ts
