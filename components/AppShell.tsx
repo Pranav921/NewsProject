@@ -1,5 +1,5 @@
 import { AccountMenu } from "@/components/AccountMenu";
-import Image from "next/image";
+import { BrandIcon } from "@/components/BrandLogo";
 
 export type ShellTab = "feed" | "saved" | "alerts";
 
@@ -43,13 +43,7 @@ export function AppShell({
         <div className="flex items-center justify-between gap-3 md:min-w-0 md:flex-1 md:flex-wrap md:gap-y-2">
           <div className="flex shrink-0 items-center gap-4 md:mr-8">
             <div className="flex items-center gap-3">
-              <Image
-                alt="Kicker News"
-                className="h-8 w-8 rounded-[0.7rem] object-contain sm:h-9 sm:w-9"
-                height={1024}
-                src="/logo-icon.png"
-                width={1024}
-              />
+              <BrandIcon className="h-8 w-8 rounded-[0.7rem] object-contain sm:h-9 sm:w-9" />
               <div className="flex items-baseline gap-1.5">
                 <span className="text-[16px] font-semibold tracking-tight text-[var(--foreground)] md:text-[17px]">
                   Kicker

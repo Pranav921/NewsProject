@@ -27,6 +27,51 @@ test("homepage renders the fixture lead and cards", async ({ page }) => {
   await expect(storyCount(page)).toHaveText(/^60 stories/);
 });
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test.describe(`page weight at ${viewport.width}px`, () => {
+    // A dense screen is the case that would ask for the largest logo.
+    test.use({ viewport, deviceScaleFactor: 3 });
+
+    test("small logo, lead image only where it shows, no layout shift", async ({ page, isMobile }) => {
+      test.skip(isMobile, "Sets its own widths, so the desktop project covers it.");
+      const requested: URL[] = [];
+      page.on("request", (request) => requested.push(new URL(request.url())));
+      await page.addInitScript(() => {
+        const state = window as unknown as { shift: number };
+        state.shift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) {
+            if (!entry.hadRecentInput) state.shift += entry.value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+
+      await page.goto("/");
+      await page.waitForLoadState("networkidle");
+      expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(0.01);
+      await page.locator("footer").scrollIntoViewIfNeeded();
+      await page.waitForLoadState("networkidle");
+
+      const logoWidths = requested
+        .filter((url) => url.pathname === "/_next/image" && url.searchParams.get("url") === "/logo-icon.png")
+        .map((url) => Number(url.searchParams.get("w")));
+      expect(logoWidths.length).toBeGreaterThan(0);
+      expect(Math.max(...logoWidths)).toBeLessThanOrEqual(96);
+      expect(requested.filter((url) => url.pathname === "/logo-icon.png")).toEqual([]);
+
+      const leadRequests = requested.filter((url) => url.pathname === "/og-image.png");
+      if (viewport.width < 1024) {
+        expect(leadRequests).toEqual([]);
+        return;
+      }
+      expect([...new Set(leadRequests.map((url) => url.searchParams.get("width")))]).toEqual(["960"]);
+      const image = page.getByRole("img", { name: LEAD_TITLE }).filter({ visible: true });
+      await expect(image).toHaveAttribute("loading", "eager");
+      await expect(image).toHaveAttribute("fetchpriority", "high");
+    });
+  });
+}
+
 test("share buttons are named after their headline", async ({ page }) => {
   await openHome(page);
   const cards = page.locator("article").filter({ visible: true });

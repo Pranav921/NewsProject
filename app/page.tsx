@@ -2,6 +2,7 @@ import { DashboardView } from "@/components/DashboardView";
 import { PublicNewsView } from "@/components/PublicNewsView";
 import { PublicFooter } from "@/components/PublicFooter";
 import { enhanceLeadArticleImage } from "@/lib/article-images";
+import { toClientArticles } from "@/lib/client-articles";
 import { fromAlertKeywordRows } from "@/lib/custom-alerts";
 import { getNewsSnapshot } from "@/lib/rss";
 import { fromSavedArticleRows } from "@/lib/saved-articles";
@@ -106,7 +107,7 @@ export default async function Home() {
         />
         <PublicNewsView
           accountUnavailable={accountUnavailable}
-          articles={articles}
+          articles={toClientArticles(articles)}
           feedErrorMessage={feedErrorMessage}
           feedStatus={feedStatus}
         />
@@ -114,21 +115,27 @@ export default async function Home() {
     );
   }
 
-  const { data: userPreferencesRow } = await supabase
-    .from("user_preferences")
-    .select("default_source_filter, default_time_filter, default_view_mode")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const { data: savedArticleRows } = await supabase
-    .from("saved_articles")
-    .select("article_link, title, source, summary, published_at, category")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
-  const { data: alertKeywordRows } = await supabase
-    .from("user_alert_keywords")
-    .select("keyword")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true });
+  const [
+    { data: userPreferencesRow },
+    { data: savedArticleRows },
+    { data: alertKeywordRows },
+  ] = await Promise.all([
+    supabase
+      .from("user_preferences")
+      .select("default_source_filter, default_time_filter, default_view_mode")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("saved_articles")
+      .select("article_link, title, source, summary, published_at, category")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("user_alert_keywords")
+      .select("keyword")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true }),
+  ]);
   const initialPreferences = normalizeUserPreferences(
     userPreferencesRow
       ? {
@@ -154,7 +161,7 @@ export default async function Home() {
         // One shared AI switch for both panels; both API routes still enforce it per request.
         aiBriefingEnabled={aiEnabled}
         askKickerEnabled={aiEnabled}
-        articles={articles}
+        articles={toClientArticles(articles)}
         feedErrorMessage={feedErrorMessage}
         feedStatus={feedStatus}
         initialAlertKeywords={initialAlertKeywords}

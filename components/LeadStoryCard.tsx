@@ -5,6 +5,7 @@ import { SubscriptionRequiredBadge } from "@/components/SubscriptionRequiredBadg
 import { trackEvent } from "@/lib/analytics";
 import { getArticleCategory, getCategoryLabel } from "@/lib/news-categories";
 import {
+  capLeadImageWidth,
   formatPublishedCompact,
   formatPublishedDate,
   getCoverageLabel,
@@ -25,6 +26,8 @@ type LeadStoryCardProps = {
   saveButtonLabel?: string;
 };
 
+const EMPTY_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 function LeadImagePanel({
   article,
   leadImageUrl,
@@ -38,15 +41,23 @@ function LeadImagePanel({
     <div className="relative z-10 hidden rounded-[0.95rem] border border-white/8 bg-white/[0.04] p-3 lg:block">
       {leadImageUrl && !hasImageError ? (
         <div className="overflow-hidden rounded-[8px] border border-white/10 bg-white/[0.06]">
-          {/* Using a plain img here keeps arbitrary RSS-hosted images working without maintaining Next remote patterns. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt={article.title}
-            className="aspect-[5/4] w-full object-cover"
-            loading="lazy"
-            src={leadImageUrl}
-            onError={() => setHasImageError(true)}
-          />
+          {/* Below lg the panel is hidden: the source does not match, so nothing is downloaded. */}
+          <picture className="block">
+            <source media="(min-width: 1024px)" srcSet={capLeadImageWidth(leadImageUrl)} />
+            {/* Using a plain img here keeps arbitrary RSS-hosted images working without maintaining Next remote patterns. */}
+            <img
+              alt={article.title}
+              className="aspect-[5/4] w-full object-cover"
+              fetchPriority="high"
+              loading="eager"
+              // An eager image can fail before hydration attaches onError.
+              ref={(image) => {
+                if (image?.complete && image.currentSrc && !image.naturalWidth) setHasImageError(true);
+              }}
+              src={EMPTY_PIXEL}
+              onError={() => setHasImageError(true)}
+            />
+          </picture>
         </div>
       ) : (
         <div className="flex aspect-[5/4] items-center justify-center rounded-[8px] border border-white/10 bg-white/[0.06]">

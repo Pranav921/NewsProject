@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { BrandIcon } from "@/components/BrandLogo";
 import Link from "next/link";
 
 const PUBLIC_LINKS = [
@@ -16,13 +16,7 @@ export function PublicFooter() {
       <div className="flex flex-col gap-3.5 md:flex-row md:items-start md:justify-between">
         <div className="max-w-sm">
           <div className="inline-flex w-fit items-center gap-3">
-            <Image
-              alt="Kicker News"
-              className="h-7 w-7 rounded-[0.7rem] object-contain sm:h-8 sm:w-8"
-              height={1024}
-              src="/logo-icon.png"
-              width={1024}
-            />
+            <BrandIcon className="h-7 w-7 rounded-[0.7rem] object-contain sm:h-8 sm:w-8" />
             <div>
               <p className="text-base font-semibold tracking-tight text-slate-950 sm:text-lg">
                 Kicker News

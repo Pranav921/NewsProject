@@ -5,10 +5,11 @@ import { AiHub } from "@/components/AiHub";
 import { DashboardTabs, type DashboardSection } from "@/components/DashboardTabs";
 import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
 import { NewsFeed } from "@/components/NewsFeed";
+import { fromClientArticles, type ClientArticle } from "@/lib/client-articles";
 import { fetchLatestNews } from "@/lib/news-client";
 import type { FeedStatus, NewsItem, SavedArticle, UserPreferences } from "@/lib/types";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // `?view=ai` is a shareable direct link to the AI Hub. The News Feed keeps the clean URL.
 const SECTION_PARAM = "view";
@@ -16,7 +17,7 @@ const SECTION_PARAM = "view";
 type DashboardViewProps = {
   aiBriefingEnabled?: boolean;
   askKickerEnabled?: boolean;
-  articles: NewsItem[];
+  articles: Array<ClientArticle | NewsItem>;
   feedErrorMessage?: string | null;
   feedStatus?: FeedStatus | null;
   initialAlertKeywords: string[];
@@ -29,7 +30,7 @@ type DashboardViewProps = {
 export function DashboardView({
   aiBriefingEnabled = false,
   askKickerEnabled = false,
-  articles,
+  articles: serverArticles,
   feedErrorMessage = null,
   feedStatus = null,
   initialAlertKeywords,
@@ -38,6 +39,7 @@ export function DashboardView({
   userEmail,
   userId,
 }: DashboardViewProps) {
+  const articles = useMemo(() => fromClientArticles(serverArticles), [serverArticles]);
   const [currentArticles, setCurrentArticles] = useState(articles);
   const [currentFeedError, setCurrentFeedError] = useState(feedErrorMessage);
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);

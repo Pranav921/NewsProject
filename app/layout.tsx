@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DM_Mono, DM_Sans } from "next/font/google";
 import { AnalyticsProvider } from "@/components/AnalyticsProvider";
 import { AuthNotice } from "@/components/AuthNotice";
-import { SITE_NAME } from "@/lib/seo";
+import { buildCanonicalUrl, getSiteUrl, SITE_NAME } from "@/lib/seo";
 import { Suspense } from "react";
 import "./globals.css";
 
@@ -19,11 +19,11 @@ const dmMono = DM_Mono({
   weight: ["400", "500"],
 });
 
-const SITE_URL = "https://kicker.news";
+const SITE_URL = getSiteUrl();
 const SITE_DESCRIPTION =
   "A clean, real-time feed for the day’s most important headlines.";
-const OPEN_GRAPH_IMAGE_URL = `${SITE_URL}/og-image.png`;
-const TWITTER_IMAGE_URL = `${SITE_URL}/twitter-image.png`;
+const OPEN_GRAPH_IMAGE_URL = buildCanonicalUrl("/og-image.png");
+const TWITTER_IMAGE_URL = buildCanonicalUrl("/twitter-image.png");
 
 export const metadata: Metadata = {
   applicationName: SITE_NAME,

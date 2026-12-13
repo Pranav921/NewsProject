@@ -58,6 +58,35 @@ export function isNewYorkTimesSource(source: string): boolean {
   );
 }
 
+export const LEAD_IMAGE_MAX_WIDTH = 960;
+
+/**
+ * Asks publishers that resize by query string for a lead image no wider than
+ * 960 px. Signed URLs are left alone, because changing them breaks the image.
+ */
+export function capLeadImageWidth(imageUrl: string): string {
+  const relativeBase = "http://relative.invalid";
+  let url: URL;
+
+  try {
+    url = new URL(imageUrl, relativeBase);
+  } catch {
+    return imageUrl;
+  }
+
+  if (!["s", "sig", "signature"].some((key) => url.searchParams.has(key))) {
+    for (const [widthKey, heightKey] of [["w", "h"], ["width", "height"]]) {
+      const width = Number(url.searchParams.get(widthKey));
+      if (!(width > LEAD_IMAGE_MAX_WIDTH)) continue;
+      const height = Number(url.searchParams.get(heightKey));
+      url.searchParams.set(widthKey, String(LEAD_IMAGE_MAX_WIDTH));
+      if (height > 0) url.searchParams.set(heightKey, String(Math.round((height * LEAD_IMAGE_MAX_WIDTH) / width)));
+    }
+  }
+
+  return url.origin === relativeBase ? `${url.pathname}${url.search}` : url.toString();
+}
+
 // A fixed zone keeps server and browser output identical. Eastern matches the newsletter.
 const PUBLISHED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",

@@ -6,24 +6,26 @@ import { AppShell, type ShellTab } from "@/components/AppShell";
 import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
 import { NewsFeed } from "@/components/NewsFeed";
 import { PublicFooter } from "@/components/PublicFooter";
+import { fromClientArticles, type ClientArticle } from "@/lib/client-articles";
 import { fetchLatestNews } from "@/lib/news-client";
 import type { FeedStatus, NewsItem } from "@/lib/types";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type PublicNewsViewProps = {
   // The account could not be checked: show the news with no sign-in prompts.
   accountUnavailable?: boolean;
-  articles: NewsItem[];
+  articles: Array<ClientArticle | NewsItem>;
   feedErrorMessage?: string | null;
   feedStatus?: FeedStatus | null;
 };
 
 export function PublicNewsView({
   accountUnavailable = false,
-  articles,
+  articles: serverArticles,
   feedErrorMessage = null,
   feedStatus = null,
 }: PublicNewsViewProps) {
+  const articles = useMemo(() => fromClientArticles(serverArticles), [serverArticles]);
   const [currentArticles, setCurrentArticles] = useState(articles);
   const [currentFeedError, setCurrentFeedError] = useState(feedErrorMessage);
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);

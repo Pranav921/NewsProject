@@ -1,6 +1,6 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { GET as getEmailAnalytics } from "@/app/api/email-analytics/route";
 import { AccountUnavailablePage } from "@/components/AccountUnavailable";
 import { getPageAuth } from "@/lib/supabase/server";
 
@@ -444,14 +444,11 @@ async function fetchAnalytics(
   range: RangeKey,
 ): Promise<AnalyticsResponse | { error: string }> {
   try {
-    const headerList = await headers();
-    const url = `${await getBaseUrl()}/api/email-analytics?range=${range}`;
-    const cookie = headerList.get("cookie");
-    const response = await fetch(url, {
-      cache: "no-store",
-      credentials: "include",
-      headers: cookie ? { cookie } : undefined,
-    });
+    // A direct call: it reads the session from this request's cookies, and only
+    // the query string of this URL is used.
+    const response = await getEmailAnalytics(
+      new Request(`http://localhost/api/email-analytics?range=${range}`),
+    );
 
     if (!response.ok) {
       const body = (await response.json()) as { message?: string };
@@ -464,20 +461,6 @@ async function fetchAnalytics(
   } catch {
     return { error: "Unable to load newsletter analytics right now." };
   }
-}
-
-async function getBaseUrl() {
-  const configured = process.env.APP_BASE_URL?.trim();
-
-  if (configured) {
-    return configured.replace(/\/+$/, "");
-  }
-
-  const headerList = await headers();
-  const host = headerList.get("host");
-  const protocol = host?.includes("localhost") ? "http" : "https";
-
-  return `${protocol}://${host}`;
 }
 
 function normalizeRange(value: string | undefined): RangeKey {

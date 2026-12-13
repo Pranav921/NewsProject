@@ -24,26 +24,34 @@ export default async function AccountPage() {
 
   const adminSupabase = createSupabaseAdminClient();
 
-  const { data: userPreferencesRow } = await supabase
-    .from("user_preferences")
-    .select("default_source_filter, default_time_filter, default_view_mode")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const { data: alertKeywordRows } = await supabase
-    .from("user_alert_keywords")
-    .select("keyword")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true });
-  const { data: newsletterRow } = await supabase
-    .from("newsletter_subscriptions")
-    .select("id, frequency, email_format, article_mode, sort_order, is_active")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const { data: emailSendLogRows } = await supabase
-    .from("email_send_logs")
-    .select("status, error, article_count, sent_at")
-    .eq("user_id", user.id)
-    .order("sent_at", { ascending: false });
+  const [
+    { data: userPreferencesRow },
+    { data: alertKeywordRows },
+    { data: newsletterRow },
+    { data: emailSendLogRows },
+  ] = await Promise.all([
+    supabase
+      .from("user_preferences")
+      .select("default_source_filter, default_time_filter, default_view_mode")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("user_alert_keywords")
+      .select("keyword")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("newsletter_subscriptions")
+      .select("id, frequency, email_format, article_mode, sort_order, is_active")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("email_send_logs")
+      .select("status, error, article_count, sent_at")
+      .eq("user_id", user.id)
+      .order("sent_at", { ascending: false }),
+  ]);
+  // These need the subscription id, so they run after it.
   const [
     clickEventsBySubscriptionResult,
     clickEventsByEmailResult,

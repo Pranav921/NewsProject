@@ -21,6 +21,8 @@ type NewsCardProps = {
   article: NewsItem;
   isNew?: boolean;
   isSaved?: boolean;
+  /** Set by a list that shows one width range only, so the other layout is not sent. */
+  layout?: "mobile" | "desktop";
   onAlertAction?: (article: NewsItem) => void;
   onToggleSaved?: (article: NewsItem) => void;
   saveButtonLabel?: string;
@@ -196,6 +198,7 @@ export const NewsCard = memo(function NewsCard({
   article,
   isNew = false,
   isSaved = false,
+  layout,
   onAlertAction,
   onToggleSaved,
   saveButtonLabel = "Save article",
@@ -218,6 +221,7 @@ export const NewsCard = memo(function NewsCard({
 
   return (
     <article className="fade-up group relative">
+      {layout === "desktop" ? null : (
       <div className="md:hidden">
         <div className="grid grid-cols-[68px_minmax(0,1fr)] gap-0 border-b border-[var(--border)]">
           <div className="flex flex-col items-center border-r border-[var(--border)] px-2 pt-1.5">
@@ -276,8 +280,9 @@ export const NewsCard = memo(function NewsCard({
           </div>
         </div>
       </div>
+      )}
 
-      {isCompact ? (
+      {layout === "mobile" ? null : isCompact ? (
         <div
           className={`hidden md:block md:overflow-visible md:rounded-[10px] md:border md:px-[16px] md:py-[14px] md:shadow-[0_8px_24px_rgba(26,24,20,0.04)] ${cardToneClasses}`}
         >

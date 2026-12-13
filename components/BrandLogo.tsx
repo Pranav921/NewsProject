@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 
 type BrandLogoProps = {
   className?: string;
@@ -28,6 +28,18 @@ export function BrandLogo({
       width={1536}
     />
   );
+}
+
+/**
+ * The 36 px header and footer mark. `next/image` given `sizes` would offer every
+ * width (128 px on a 3x screen), so its fixed 1x/2x candidates (48 and 96 px)
+ * are kept and `sizes` is added to the element.
+ */
+export function BrandIcon({ className }: { className: string }) {
+  const { props } = getImageProps({ alt: "Kicker News", height: 36, src: "/logo-icon.png", width: 36 });
+
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img {...props} alt="Kicker News" className={className} sizes="36px" />;
 }
 
 export function BrandBadge({

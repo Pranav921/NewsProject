@@ -36,10 +36,10 @@ import type { ShellTab } from "@/components/AppShell";
 import {
   DEFAULT_SOURCE_FILTER,
   DEFAULT_TIME_FILTER,
-  DEFAULT_VIEW_MODE,
   createPreferenceWriter,
   normalizeUserPreferences,
   resolveDisplayedSource,
+  toPreferenceRow,
 } from "@/lib/user-preferences";
 import type { FormEvent, ReactNode } from "react";
 import {
@@ -156,12 +156,7 @@ export function NewsFeed({
   const [saveFailure, setSaveFailure] = useState<{ link: string; message: string } | null>(null);
   const [savePreferences] = useState(() =>
     createPreferenceWriter(
-      {
-        default_source_filter: normalizedInitialPreferences.defaultSourceFilter,
-        default_time_filter: normalizedInitialPreferences.defaultTimeFilter,
-        default_view_mode: normalizedInitialPreferences.defaultViewMode as string,
-        user_id: userId,
-      },
+      toPreferenceRow(normalizedInitialPreferences, userId),
       (row) => supabase?.from("user_preferences").upsert(row),
     ),
   );
@@ -709,12 +704,13 @@ export function NewsFeed({
       return;
     }
 
-    savePreferences({
-      default_source_filter: selectedSource || DEFAULT_SOURCE_FILTER,
-      default_time_filter: timeFilter || DEFAULT_TIME_FILTER,
-      default_view_mode: viewMode || DEFAULT_VIEW_MODE,
-      user_id: userId,
-    });
+    // Also runs on mount, where the writer sees what was read and sends nothing.
+    savePreferences(
+      toPreferenceRow(
+        { defaultSourceFilter: selectedSource, defaultTimeFilter: timeFilter, defaultViewMode: viewMode },
+        userId,
+      ),
+    );
   }, [savePreferences, selectedSource, supabase, timeFilter, userId, viewMode]);
 
   useEffect(() => {

@@ -28,6 +28,19 @@ export function sourcePreferenceOptions(sources: string[]) {
   return [DEFAULT_SOURCE_FILTER, ...new Set(sources)].map((source) => ({ label: source, value: source }));
 }
 
+/** The stored form of the feed's choices: the same for what was read and what is on screen. */
+export function toPreferenceRow(
+  preferences: { defaultSourceFilter: string; defaultTimeFilter: string; defaultViewMode: string },
+  userId: string | null,
+) {
+  return {
+    default_source_filter: preferences.defaultSourceFilter || DEFAULT_SOURCE_FILTER,
+    default_time_filter: preferences.defaultTimeFilter || DEFAULT_TIME_FILTER,
+    default_view_mode: preferences.defaultViewMode || DEFAULT_VIEW_MODE,
+    user_id: userId,
+  };
+}
+
 /** Writes preferences only when they differ from what is already stored. */
 export function createPreferenceWriter<Row>(
   stored: Row,
