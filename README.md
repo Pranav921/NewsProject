@@ -272,7 +272,17 @@ always refused when `VERCEL_ENV=production`. `NEXT_PUBLIC_SUPABASE_URL` is fixed
 at build time, so build the app against the local Supabase too.
 
 Each provider request times out after 15 seconds. A timeout counts as that
-subscriber's failure and the run continues.
+subscriber's failure and the run continues. A rate limit (429) is retried once
+with the same idempotency key.
+
+A run first checks its configuration (`APP_BASE_URL` must be an absolute
+http(s) URL, in every mode), then processes subscribers least recently sent
+first. It has a time budget: no new subscriber is started after 240 seconds
+(`maxDuration` is 300). The summary's `remaining` counts those not started, and
+the run returns 500 when it is above zero. They are not re-run the same day.
+
+**Owner check:** confirm in the Resend dashboard that your plan's daily, monthly
+and per-second limits cover your subscriber count.
 
 New York Times articles are labeled "Subscription required" in both newsletter
 email formats.
@@ -332,6 +342,13 @@ Optional build-time source map upload vars:
 Source map upload stays optional and only runs in builds on Vercel with the auth token
 configured. Local and CI builds never upload, even if `.env.sentry-build-plugin` holds a token.
 
+### Newsletter Crons monitor
+
+With Sentry enabled, each newsletter run checks in to the Sentry Crons monitor
+`newsletter-send` (`0 13 * * *` UTC, matching `vercel.json`): in progress, then
+ok or error. A missed or failed run raises an alert. The first check-in creates
+the monitor; set up alert notifications in Sentry.
+
 ### UptimeRobot
 
 Use these public endpoints for uptime checks:
@@ -340,6 +357,11 @@ Use these public endpoints for uptime checks:
 - `/api/health/newsletter`
 
 `/api/health` is the best default monitor target because it is fast, public, and does not touch private user data.
+
+`/api/health/newsletter` reports `appBaseUrlConfigured`, `resendConfigured`,
+`testGateActive` (`TEST_NEWSLETTER_EMAIL` is set), `deliveryMode` and
+`lastSuccessfulSendAt`. It returns 503 with `ok: false` when the database cannot
+be read, and exposes no addresses or ids.
 
 ## Testing Checklist
 

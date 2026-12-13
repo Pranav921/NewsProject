@@ -11,15 +11,17 @@ import { deduplicateNewsletterArticles } from "../lib/newsletter-deduplication.t
 import { selectNewsletterArticlesForUser } from "../lib/personalization.ts";
 
 const { webcrypto } = nodeCrypto;
-const productionEnv = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key" };
-const localEnv = { NODE_ENV: "development", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key" };
+const productionEnv = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key", APP_BASE_URL: "https://kicker.example" };
+const localEnv = { NODE_ENV: "development", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key", APP_BASE_URL: "http://localhost:3000" };
 
 const fixtureArticle = { title: "Astronauts prepare next space station mission", link: "https://example.com/story", source: "NASA", category: "science", summary: null, publishedAt: new Date().toISOString() };
 
 // `fail` turns a matching query into a database error, `beforeQuery` stands in
 // for a concurrent writer, and `maxRows` is the server's row limit.
-function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null, articles = [fixtureArticle], history = [], maxRows = 1000, fail = null, beforeQuery = null, provider = null, realHtml = false } = {}) {
-  const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [], timeouts = [], rendered = [], tokens = [];
+// `clock.now` stands in for the time, and `adminError` for a client that cannot
+// be created.
+function loadSender({ migrated = false, providerStatus = 200, lastSent = null, env = productionEnv, token = "fixture-token", providerUrl = "https://api.resend.com/emails", hangFor = null, builtSupabaseUrl = null, articles = [fixtureArticle], history = [], clicks = [], maxRows = 1000, fail = null, beforeQuery = null, provider = null, realHtml = false, clock = null, adminError = null, feedError = null } = {}) {
+  const deliveries = [], writes = [], sorts = [], reads = [], providerRequests = [], errors = [], timeouts = [], rendered = [], tokens = [], delays = [], profiles = [], checkIns = [], flushes = [];
   const subscriptions = ["reader@example.com", "other@example.com"].map((email, index) => ({
     id: index + 1, user_id: null, email, is_active: true, frequency: "daily",
     custom_frequency: null, article_mode: "all_missed", email_format: "standard",
@@ -27,7 +29,7 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     ...(migrated ? { sort_order: "category" } : {}),
   }));
   subscriptions.push({ ...subscriptions[0], id: 3, email: "paused@example.com", is_active: false });
-  const tables = { newsletter_subscriptions: subscriptions, newsletter_sent_articles: history.map(row => ({ ...row })) };
+  const tables = { newsletter_subscriptions: subscriptions, newsletter_sent_articles: history.map(row => ({ ...row })), email_click_events: clicks.map(row => ({ ...row })) };
   // In memory. Each query runs in one synchronous step, so a conditional update
   // is atomic, and reads return copies, as a real database would.
   const supabase = { from(table) {
@@ -38,7 +40,7 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
       beforeQuery?.(query, tables);
       if (fail?.(query)) return { data: null, count: null, error: { message: "fixture database failure" } };
       const rows = (tables[table] ??= []);
-      const matching = () => rows.filter(row => filters.every(([key, value, operator]) => operator === "gte" ? row[key] >= value : row[key] === value));
+      const matching = () => rows.filter(row => filters.every(([key, value, operator]) => operator === "gte" ? row[key] >= value : operator === "in" ? value.includes(row[key]) : row[key] === value));
       if (action) {
         writes.push({ table, action, payload, filters });
         if (action === "insert") {
@@ -67,7 +69,8 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
       gte(key, value) { filters.push([key, value, "gte"]); return this; },
       order(key, { ascending = true } = {}) { orders.push([key, ascending]); return this; },
       range(from, to) { window = [from, to]; return this; },
-      in() { return this; }, limit() { return this; },
+      in(key, values) { filters.push([key, values, "in"]); return this; },
+      limit(count) { window = [0, count - 1]; return this; },
       update(value) { action = "update"; payload = value; return this; },
       insert(value) { action = "insert"; payload = value; return this; },
       upsert(value) { action = "upsert"; payload = value; return this; },
@@ -79,7 +82,12 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     return builder;
   }, async rpc(name, payload) { writes.push({ table: name, action: "rpc", payload }); return { data: null, error: null }; } };
   const imports = {
-    "@/lib/rss": { async getAllNewsItems() { return articles; } },
+    "@/lib/rss": { async getAllNewsItems() { if (feedError) throw feedError; return articles; } },
+    "@sentry/nextjs": {
+      captureCheckIn(checkIn, config) { checkIns.push(JSON.parse(JSON.stringify({ checkIn, config }))); return "check-in-id"; },
+      async flush(timeout) { flushes.push(timeout); return true; },
+    },
+    "@/lib/sentry": { getSentryEnabled: () => Boolean(env.SENTRY_DSN || env.NEXT_PUBLIC_SENTRY_DSN) },
     "node:buffer": nodeBuffer,
     "node:crypto": nodeCrypto,
     "@/lib/newsletter-delivery-mode": deliveryMode,
@@ -91,8 +99,8 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     },
     // Generated fixture stories are near-identical, so grouping would merge them.
     "@/lib/newsletter-deduplication": { deduplicateNewsletterArticles: articles.length > 1 ? items => items : deduplicateNewsletterArticles },
-    "@/lib/personalization": { selectNewsletterArticlesForUser },
-    "@/lib/supabase/admin": { createSupabaseAdminClient: () => supabase },
+    "@/lib/personalization": { selectNewsletterArticlesForUser(...args) { profiles.push(args[1]); return selectNewsletterArticlesForUser(...args); } },
+    "@/lib/supabase/admin": { createSupabaseAdminClient: () => { if (adminError) throw adminError; return supabase; } },
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
   };
   const exports = {};
@@ -106,9 +114,12 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     setTimeout(() => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")), 5);
     return controller.signal;
   } };
+  const FakeDate = class extends Date { static now() { return clock.now; } };
   runInNewContext(code, { exports, require(name) { assert.ok(imports[name], name); return imports[name]; },
     process: { env: { ...env } },
-    URL, Date, Error, AbortSignal: abortSignal, crypto: webcrypto, console: { info() {}, error() {} },
+    URL, Date: clock ? FakeDate : Date, Error, AbortSignal: abortSignal, crypto: webcrypto, console: { info() {}, error() {} },
+    // Records the retry wait and returns at once.
+    setTimeout(resolve, ms) { delays.push(ms); resolve(); },
     async fetch(url, init) {
       assert.equal(url, providerUrl);
       providerRequests.push(init);
@@ -121,7 +132,7 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
       return Response.json(providerStatus === 200 ? { id: "provider-id" } : { message: "Provider unavailable" }, { status: providerStatus });
     },
   });
-  return { handler: exports.GET, deliveries, writes, sorts, reads, providerRequests, errors, timeouts, rendered, tokens, tables, subscriptions };
+  return { handler: exports.GET, routeExports: exports, deliveries, writes, sorts, reads, providerRequests, errors, timeouts, rendered, tokens, tables, subscriptions, delays, profiles, checkIns, flushes };
 }
 function request(query = "", authorized = true) { return new Request(`https://example.com/api/send-newsletter${query}`, { headers: authorized ? { authorization: "Bearer fixture-secret" } : {} }); }
 
@@ -184,7 +195,7 @@ for (const [name, env, authorization] of [
 test("production defaults to live with the provider request and response unchanged", async () => {
   const { handler, providerRequests, deliveries } = loadSender();
   const response = await handler(request());
-  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, partial: 0, sent: 2, skipped: 0 });
+  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, partial: 0, remaining: 0, sent: 2, skipped: 0 });
   const [{ method, headers }] = providerRequests;
   assert.equal(method, "POST");
   assert.deepEqual(Object.keys(headers), ["Authorization", "Content-Type", "Idempotency-Key", "User-Agent"]);
@@ -264,7 +275,7 @@ test("capture sends the live provider request to the loopback server and writes 
   const capture = loadSender({ env: captureEnv, providerUrl: captureUrl });
   await live.handler(request());
   const response = await capture.handler(request());
-  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, partial: 0, sent: 2, skipped: 0 });
+  assert.deepEqual(await response.json(), { attempted: 2, eligible_users: 2, failed: 0, partial: 0, remaining: 0, sent: 2, skipped: 0 });
   const comparable = ({ method, headers, body }) => ({ method, body, headers: { ...headers, "Idempotency-Key": typeof headers["Idempotency-Key"] } });
   assert.deepEqual(capture.providerRequests.map(comparable), live.providerRequests.map(comparable));
   const shape = ({ table, action }) => `${table}:${action}`;
@@ -395,7 +406,7 @@ for (const [name, fail] of [
     const { handler, deliveries, subscriptions } = loadSender({ fail });
     const response = await handler(request(reader));
     assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), { attempted: 1, eligible_users: 1, failed: 0, partial: 1, sent: 1, skipped: 0 });
+    assert.deepEqual(await response.json(), { attempted: 1, eligible_users: 1, failed: 0, partial: 1, remaining: 0, sent: 1, skipped: 0 });
     assert.ok(subscriptions[0].last_sent_at);
     assert.equal((await handler(request(reader))).status, 200);
     assert.equal(deliveries.length, 1);
@@ -462,7 +473,8 @@ test("each subscriber's window starts at their own previous send", async () => {
   subscriptions[0].last_sent_at = hoursAgo(30);
   subscriptions[1].frequency = "weekly";
   assert.equal((await (await handler(request())).json()).sent, 2);
-  assert.deepEqual(rendered.map(links => links.map(link => link.split("/").pop())), [["new", "older"], ["new", "older", "before-send"]]);
+  // The never-sent subscriber is processed first.
+  assert.deepEqual(rendered.map(links => links.map(link => link.split("/").pop())), [["new", "older", "before-send"], ["new", "older"]]);
 });
 
 test("only the listed stories are recorded as sent when more than 40 qualify", async () => {
@@ -497,6 +509,160 @@ test("stories left out by the limit are not carried into the next day's email", 
   const recorded = new Set(tables.newsletter_sent_articles.map(row => row.article_link));
   assert.equal(recorded.size, 80);
   assert.ok(unlisted.every(link => !recorded.has(link)));
+});
+
+for (const [name, options] of [
+  ["a missing APP_BASE_URL", { env: { ...productionEnv, APP_BASE_URL: undefined } }],
+  ["a relative APP_BASE_URL", { env: { ...productionEnv, APP_BASE_URL: "/news" } }],
+  ["an APP_BASE_URL without a scheme", { env: { ...productionEnv, APP_BASE_URL: "localhost:3000" } }],
+  ["a non-http APP_BASE_URL", { env: { ...productionEnv, APP_BASE_URL: "ftp://kicker.example" } }],
+  ["a missing APP_BASE_URL in a dry run", { env: { ...localEnv, APP_BASE_URL: "" } }],
+  ["a live run without a provider key", { env: { ...productionEnv, RESEND_API_KEY: undefined } }],
+  ["a capture run without a provider key", { env: { ...captureEnv, RESEND_API_KEY: undefined } }],
+  ["an unusable database client", { adminError: new Error("Missing SUPABASE_SERVICE_ROLE_KEY environment variable.") }],
+]) {
+  test(`${name} fails the run before any subscriber is processed`, async () => {
+    const { handler, deliveries, reads, writes, errors } = loadSender({ token: null, ...options });
+    const response = await handler(request());
+    assert.equal(response.status, 500);
+    assert.deepEqual([deliveries.length, reads.length, writes.length], [0, 0, 0]);
+    assert.equal(errors.length, 1);
+  });
+}
+
+test("the route allows 300 seconds", () => {
+  assert.equal(loadSender().routeExports.maxDuration, 300);
+});
+
+const daysAgo = days => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+test("no subscriber is started after 240 seconds, and those waiting longest go first", async () => {
+  const clock = { now: Date.now() };
+  // Each send takes 80 seconds, so a fourth would start at exactly 240.
+  const { handler, deliveries, writes, subscriptions } = loadSender({ clock, provider: () => {
+    clock.now += 80_000;
+    return Response.json({ id: "provider-id" });
+  } });
+  subscriptions.length = 0;
+  subscriptions.push(...[["two", 2], ["ten", 10], ["never", null], ["five", 5], ["three", 3]].map(([name, days], index) => ({
+    id: index + 1, user_id: null, email: `${name}@example.com`, is_active: true, frequency: "daily",
+    article_mode: "all_missed", last_sent_at: days === null ? null : daysAgo(days), unsubscribe_token: "fixture-token",
+  })));
+  const response = await handler(request());
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.deepEqual([body.sent, body.remaining], [3, 2]);
+  assert.deepEqual(deliveries.map(delivery => delivery.to[0]), ["never@example.com", "ten@example.com", "five@example.com"]);
+  assert.equal(writes.filter(row => row.table === "email_send_logs").length, 3);
+});
+
+test("a dry run cut short by the time budget also reports what remains", async () => {
+  const clock = { now: Date.now() };
+  const { handler } = loadSender({ env: localEnv, clock, beforeQuery({ table }) {
+    if (table === "newsletter_sent_articles") clock.now += 240_000;
+  } });
+  const response = await handler(request());
+  assert.equal(response.status, 500);
+  assert.equal((await response.json()).remaining, 1);
+});
+
+for (const maxRows of [1000, 400]) {
+  test(`all 1,202 subscriptions are read with a server limit of ${maxRows} rows`, async () => {
+    const { handler, reads, subscriptions } = loadSender({ env: localEnv, maxRows });
+    subscriptions.push(...Array.from({ length: 1200 }, (_, index) => ({ ...subscriptions[0], id: index + 4, email: `reader-${index}@example.com` })));
+    const body = await (await handler(request())).json();
+    assert.equal(body.subscribers.length, 1202);
+    assert.equal(new Set(body.subscribers.map(row => row.subscriptionId)).size, 1202);
+    const pages = reads.filter(row => row.table === "newsletter_subscriptions");
+    assert.equal(pages.length, Math.ceil(1202 / maxRows));
+    assert.ok(pages.every(row => row.window[1] - row.window[0] === 999));
+  });
+}
+
+test("a subscriber's clicks are all read, however many newer clicks others have", async t => {
+  const previousBaseUrl = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://kicker.example";
+  t.after(() => { if (previousBaseUrl === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previousBaseUrl; });
+  const click = (id, email, link, clickedAt) => ({ subscription_id: id, user_id: null, email, article_link: link, article_source: "NASA", clicked_at: clickedAt });
+  const theirs = Array.from({ length: 600 }, (_, index) => click(2, "other@example.com", `https://example.com/theirs-${index}`, daysAgo(1)));
+  const mine = Array.from({ length: 1100 }, (_, index) => click(1, "reader@example.com", `https://example.com/mine-${index}`, daysAgo(30)));
+  const homepage = click(1, "reader@example.com", "https://kicker.example/", daysAgo(30));
+  const { handler, profiles } = loadSender({ clicks: [...theirs, ...mine, homepage] });
+  await handler(request(reader));
+  assert.equal(profiles[0].clickedArticleLinks.length, 1100);
+  assert.ok(profiles[0].clickedArticleLinks.every(link => link.includes("/mine-")));
+  assert.deepEqual([...profiles[0].clickedSources], ["nasa"]);
+});
+
+test("a subscriber's account preferences and keywords shape their profile", async () => {
+  const { handler, profiles, subscriptions, tables } = loadSender();
+  subscriptions[0].user_id = "user-1";
+  tables.user_preferences = [{ user_id: "user-1", default_source_filter: "NASA" }, { user_id: "user-2", default_source_filter: "BBC" }];
+  tables.user_alert_keywords = [{ user_id: "user-1", keyword: " Space " }, { user_id: "user-2", keyword: "markets" }];
+  await handler(request(reader));
+  assert.equal(profiles[0].preferredSource, "NASA");
+  assert.deepEqual([...profiles[0].alertKeywords], ["space"]);
+});
+
+const rateLimited = retryAfter => Response.json({ message: "Too many requests" }, { status: 429, headers: retryAfter === null ? {} : { "Retry-After": retryAfter } });
+
+for (const [retryAfter, delay] of [["3", 3000], [null, 2000], ["soon", 2000], ["60", 10000]]) {
+  test(`a rate limit with Retry-After ${retryAfter} waits ${delay} ms and retries with the same key`, async () => {
+    let calls = 0;
+    const { handler, providerRequests, delays } = loadSender({ provider: () => ++calls === 1 ? rateLimited(retryAfter) : Response.json({ id: "provider-id" }) });
+    const response = await handler(request(reader));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sent, 1);
+    assert.deepEqual(delays, [delay]);
+    assert.equal(providerRequests.length, 2);
+    assert.equal(providerRequests[0].headers["Idempotency-Key"], providerRequests[1].headers["Idempotency-Key"]);
+  });
+}
+
+test("a second rate limit is recorded as a provider failure", async () => {
+  const { handler, providerRequests, writes, subscriptions } = loadSender({ provider: () => rateLimited("1") });
+  const response = await handler(request(reader));
+  assert.equal(response.status, 500);
+  assert.equal((await response.json()).failed, 1);
+  assert.equal(providerRequests.length, 2);
+  assert.equal(subscriptions[0].last_sent_at, null);
+  assert.equal(subscriptions[0].last_status, "failed");
+  assert.match(writes.find(row => row.table === "email_send_logs").payload.error, /^Resend error 429/);
+});
+
+const sentryEnv = { ...productionEnv, NEXT_PUBLIC_SENTRY_DSN: "https://key@sentry.invalid/1" };
+
+for (const [name, options, status] of [
+  ["a successful run", {}, "ok"],
+  ["a failed send", { providerStatus: 503 }, "error"],
+  ["a configuration failure", { env: { ...sentryEnv, APP_BASE_URL: undefined } }, "error"],
+]) {
+  test(`${name} checks in to Sentry Crons as ${status}`, async () => {
+    const { handler, checkIns, flushes } = loadSender({ env: sentryEnv, ...options });
+    await handler(request());
+    assert.deepEqual(checkIns.map(entry => entry.checkIn), [
+      { monitorSlug: "newsletter-send", status: "in_progress" },
+      { checkInId: "check-in-id", monitorSlug: "newsletter-send", status },
+    ]);
+    assert.deepEqual(checkIns[0].config.schedule, { type: "crontab", value: "0 13 * * *" });
+    assert.equal(checkIns[0].config.timezone, "UTC");
+    assert.doesNotMatch(JSON.stringify(checkIns), /@/);
+    assert.equal(flushes.length, 1);
+  });
+}
+
+test("a run that throws checks in as error", async () => {
+  const { handler, checkIns } = loadSender({ env: sentryEnv, feedError: new Error("feeds down") });
+  await assert.rejects(handler(request()), /feeds down/);
+  assert.deepEqual(checkIns.map(entry => entry.checkIn.status), ["in_progress", "error"]);
+});
+
+test("nothing is sent to Sentry when it is disabled or the request is unauthorized", async () => {
+  const disabled = loadSender();
+  await disabled.handler(request());
+  const unauthorized = loadSender({ env: sentryEnv });
+  await unauthorized.handler(request("", false));
+  assert.deepEqual([disabled.checkIns.length, disabled.flushes.length, unauthorized.checkIns.length], [0, 0, 0]);
 });
 
 test("the delivery mode helper resolves defaults from the deployment environment", () => {

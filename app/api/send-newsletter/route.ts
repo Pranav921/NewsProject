@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
 import { getAllNewsItems } from "@/lib/rss";
 import { logApiError, logApiInfo } from "@/lib/api-logging";
 import {
@@ -19,16 +20,32 @@ import {
   selectNewsletterArticlesForUser,
   type PersonalizationProfile,
 } from "@/lib/personalization";
+import { getSentryEnabled } from "@/lib/sentry";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { NextResponse } from "next/server";
 
 const NEWSLETTER_FROM = "Kicker News <latest@kicker.news>";
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
 const PROVIDER_TIMEOUT_MS = 15_000;
+const RATE_LIMIT_DEFAULT_DELAY_MS = 2_000;
+const RATE_LIMIT_MAX_DELAY_MS = 10_000;
+// No subscriber is started after this, which leaves the last one time to finish
+// inside `maxDuration`.
+const RUN_BUDGET_MS = 240_000;
 const SENT_HISTORY_WINDOW_MS = 8 * 24 * 60 * 60 * 1000;
-const SENT_HISTORY_PAGE_SIZE = 1000;
+const PAGE_SIZE = 1000;
+const CRON_MONITOR_SLUG = "newsletter-send";
+const CRON_MONITOR_CONFIG = {
+  // Matches the cron in vercel.json.
+  schedule: { type: "crontab" as const, value: "0 13 * * *" },
+  timezone: "UTC",
+  // Minutes. Vercel may start a cron late within its hour.
+  checkinMargin: 60,
+  maxRuntime: 6,
+};
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 export const runtime = "nodejs";
 
 type SendResultSummary = {
@@ -37,6 +54,8 @@ type SendResultSummary = {
   failed: number;
   // Delivered, but not fully recorded. These are also counted in `sent`.
   partial: number;
+  // Not started because the time budget ran out.
+  remaining: number;
   sent: number;
   skipped: number;
 };
@@ -52,13 +71,42 @@ type DryRunSubscriber = {
 };
 
 export async function GET(request: Request) {
-  const startedAt = Date.now();
   const authorizationHeader = request.headers.get("authorization");
-  const isDevelopment = process.env.NODE_ENV === "development";
 
   if (!isAuthorizedCronRequest(authorizationHeader, process.env.CRON_SECRET)) {
     return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
   }
+
+  return withCronCheckIn(() => runNewsletter(request));
+}
+
+// Reports the run to Sentry Crons, so a missed or failed run raises an alert.
+async function withCronCheckIn(run: () => Promise<Response>) {
+  if (!getSentryEnabled()) {
+    return run();
+  }
+
+  const monitorSlug = CRON_MONITOR_SLUG;
+  const checkInId = Sentry.captureCheckIn(
+    { monitorSlug, status: "in_progress" },
+    CRON_MONITOR_CONFIG,
+  );
+  let status: "ok" | "error" = "error";
+
+  try {
+    const response = await run();
+    status = response.ok ? "ok" : "error";
+    return response;
+  } finally {
+    Sentry.captureCheckIn({ checkInId, monitorSlug, status });
+    // A serverless function can be frozen as soon as it has responded.
+    await Sentry.flush(2000);
+  }
+}
+
+async function runNewsletter(request: Request) {
+  const startedAt = Date.now();
+  const isDevelopment = process.env.NODE_ENV === "development";
 
   const delivery = resolveNewsletterDeliveryMode({
     ...process.env,
@@ -77,28 +125,53 @@ export async function GET(request: Request) {
   const captureBaseUrl =
     delivery.mode === "capture" ? delivery.providerBaseUrl : null;
 
-  if (!isDryRun && !process.env.RESEND_API_KEY) {
+  // Everything the run needs is checked before any subscriber is touched.
+  let supabase: ReturnType<typeof createSupabaseAdminClient>;
+
+  try {
+    if (!isAbsoluteHttpUrl(process.env.APP_BASE_URL?.trim() ?? "")) {
+      throw new Error("APP_BASE_URL must be an absolute http(s) URL.");
+    }
+
+    if (!isDryRun && !process.env.RESEND_API_KEY) {
+      throw new Error("Missing RESEND_API_KEY environment variable.");
+    }
+
+    // Throws when a Supabase variable is missing or unusable.
+    supabase = createSupabaseAdminClient();
+  } catch (error) {
+    logApiError("[newsletter][send][config]", error);
+
     return NextResponse.json(
-      { message: "Missing RESEND_API_KEY environment variable." },
+      {
+        message:
+          error instanceof Error ? error.message : "Invalid configuration.",
+      },
       { status: 500 },
     );
   }
 
-  const supabase = createSupabaseAdminClient();
   const now = new Date();
   const requestedEmail = new URL(request.url).searchParams.get("email")?.trim().toLowerCase();
-  let subscriptionsQuery = supabase
-    .from("newsletter_subscriptions")
-    // Optional preferences may not exist until their migrations are installed.
-    // Read available columns and use the defaults below rather than aborting
-    // delivery for every subscriber when a new preference column is missing.
-    .select("*")
-    .eq("is_active", true)
-    .order("created_at", { ascending: true });
-  if (requestedEmail) {
-    subscriptionsQuery = subscriptionsQuery.eq("email", requestedEmail);
-  }
-  const { data: subscriptions, error: subscriptionsError } = await subscriptionsQuery;
+  const { data: subscriptions, error: subscriptionsError } =
+    await readAllPages<NewsletterSubscriptionRow, { message: string }>(
+      (from, to) => {
+        let query = supabase
+          .from("newsletter_subscriptions")
+          // Optional preferences may not exist until their migrations are
+          // installed. Read available columns and use the defaults below rather
+          // than aborting delivery for every subscriber when a new preference
+          // column is missing.
+          .select("*", { count: "exact" })
+          .eq("is_active", true)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true });
+        if (requestedEmail) {
+          query = query.eq("email", requestedEmail);
+        }
+        return query.range(from, to);
+      },
+    );
 
   if (subscriptionsError) {
     logApiError("[newsletter][send][subscriptions]", subscriptionsError);
@@ -111,8 +184,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const activeSubscriptions = (subscriptions ??
-    []) as NewsletterSubscriptionRow[];
+  const activeSubscriptions = subscriptions;
   const testEmail =
     process.env.TEST_NEWSLETTER_EMAIL?.trim().toLowerCase() ?? "";
   const filteredSubscriptions = testEmail
@@ -120,10 +192,11 @@ export async function GET(request: Request) {
         (subscription) => subscription.email.toLowerCase() === testEmail,
       )
     : activeSubscriptions;
-  const personalizationMaps = await getPersonalizationMaps(
-    supabase,
-    filteredSubscriptions,
-  );
+  // Least recently sent first, never sent before everyone, so those who have
+  // waited longest are served before the time budget runs out.
+  const lastSentTime = (subscription: NewsletterSubscriptionRow) =>
+    Date.parse(subscription.last_sent_at ?? "") || 0;
+  filteredSubscriptions.sort((a, b) => lastSentTime(a) - lastSentTime(b));
 
   const feedArticles = await getAllNewsItems({ fresh: true });
   // Each subscriber has their own window. Most share one, so each distinct window
@@ -145,6 +218,7 @@ export async function GET(request: Request) {
     eligible_users: 0,
     failed: 0,
     partial: 0,
+    remaining: 0,
     sent: 0,
     skipped: activeSubscriptions.length - filteredSubscriptions.length,
   };
@@ -164,7 +238,12 @@ export async function GET(request: Request) {
     });
   };
 
-  for (const subscription of filteredSubscriptions) {
+  for (const [index, subscription] of filteredSubscriptions.entries()) {
+    if (Date.now() - startedAt >= RUN_BUDGET_MS) {
+      summary.remaining = filteredSubscriptions.length - index;
+      break;
+    }
+
     const eligibility = canUserReceiveAutomaticNewsletterNow(subscription, now);
 
     if (!eligibility.eligible) {
@@ -247,7 +326,7 @@ export async function GET(request: Request) {
 
     const rankedArticles = selectNewsletterArticlesForUser(
       recentArticles,
-      getPersonalizationProfile(subscription, personalizationMaps),
+      await getPersonalizationProfile(supabase, subscription),
       now,
       sentArticleLinks,
       subscription.article_mode,
@@ -498,23 +577,73 @@ export async function GET(request: Request) {
       frequency: "weekly",
       last_sent_at: null,
     }).length,
+    remaining: summary.remaining,
     sent: summary.sent,
     skipped: summary.skipped,
     subscriptionsConsidered: filteredSubscriptions.length,
   });
 
   if (isDryRun) {
-    return NextResponse.json({
-      mode: delivery.mode,
-      ...summary,
-      subscribers: dryRunSubscribers,
-    });
+    return NextResponse.json(
+      {
+        mode: delivery.mode,
+        ...summary,
+        subscribers: dryRunSubscribers,
+      },
+      { status: summary.remaining > 0 ? 500 : 200 },
+    );
   }
 
   const runFailed =
-    summary.partial > 0 || (summary.attempted > 0 && summary.sent === 0);
+    summary.remaining > 0 ||
+    summary.partial > 0 ||
+    (summary.attempted > 0 && summary.sent === 0);
 
   return NextResponse.json(summary, { status: runFailed ? 500 : 200 });
+}
+
+function isAbsoluteHttpUrl(value: string) {
+  if (!/^https?:\/\//i.test(value)) {
+    return false;
+  }
+
+  try {
+    return Boolean(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Reads every row of a query, a page at a time. The count comes with each page,
+// so a server row limit below the page size cannot end the loop early.
+async function readAllPages<TRow, TError>(
+  readPage: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{
+    data: TRow[] | null;
+    error: TError | null;
+    count: number | null;
+  }>,
+): Promise<{ data: TRow[]; error: null } | { data: null; error: TError }> {
+  const rows: TRow[] = [];
+
+  while (true) {
+    const { data, error, count } = await readPage(
+      rows.length,
+      rows.length + PAGE_SIZE - 1,
+    );
+
+    if (error) {
+      return { data: null, error };
+    }
+
+    rows.push(...(data ?? []));
+
+    if (!data?.length || rows.length >= (count ?? 0)) {
+      return { data: rows, error: null };
+    }
+  }
 }
 
 function isAuthorizedCronRequest(
@@ -533,16 +662,17 @@ function isAuthorizedCronRequest(
   );
 }
 
-type PersonalizationMaps = {
-  alertKeywordsByUserId: Map<string, string[]>;
-  clickedArticleLinksByEmail: Map<string, string[]>;
-  clickedArticleLinksBySubscriptionId: Map<number, string[]>;
-  clickedArticleLinksByUserId: Map<string, string[]>;
-  clickedSourcesByEmail: Map<string, string[]>;
-  clickedSourcesBySubscriptionId: Map<number, string[]>;
-  clickedSourcesByUserId: Map<string, string[]>;
-  preferredSourceByUserId: Map<string, string | null>;
-};
+// Seconds or an HTTP date, per the Retry-After header's two forms.
+function getRateLimitDelayMs(retryAfter: string | null) {
+  const value = retryAfter?.trim() ?? "";
+  const delay = /^\d+(\.\d+)?$/.test(value)
+    ? Number(value) * 1000
+    : Date.parse(value) - Date.now();
+
+  return Number.isNaN(delay)
+    ? RATE_LIMIT_DEFAULT_DELAY_MS
+    : Math.min(Math.max(delay, 0), RATE_LIMIT_MAX_DELAY_MS);
+}
 
 async function sendNewsletterEmail({
   captureBaseUrl,
@@ -565,26 +695,35 @@ async function sendNewsletterEmail({
 }) {
   try {
     const url = captureBaseUrl ? `${captureBaseUrl}/emails` : RESEND_EMAILS_URL;
-    const response = await fetch(url, {
-      method: "POST",
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-      // A redirect could carry a captured email off this machine.
-      ...(captureBaseUrl ? { redirect: "error" as const } : {}),
-      headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-        "User-Agent": "kicker-news-newsletter/0.1",
-      },
-      body: JSON.stringify({
-        from: NEWSLETTER_FROM,
-        headers,
-        html,
-        subject,
-        text,
-        to: [email],
-      }),
-    });
+    const post = () =>
+      fetch(url, {
+        method: "POST",
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+        // A redirect could carry a captured email off this machine.
+        ...(captureBaseUrl ? { redirect: "error" as const } : {}),
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+          "User-Agent": "kicker-news-newsletter/0.1",
+        },
+        body: JSON.stringify({
+          from: NEWSLETTER_FROM,
+          headers,
+          html,
+          subject,
+          text,
+          to: [email],
+        }),
+      });
+    let response = await post();
+
+    // One retry for a rate limit. The same key stops a second delivery.
+    if (response.status === 429) {
+      const delayMs = getRateLimitDelayMs(response.headers.get("retry-after"));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      response = await post();
+    }
 
     if (debug) {
       logApiInfo("[newsletter][send][resend-debug]", {
@@ -644,27 +783,33 @@ async function sendNewsletterEmail({
   }
 }
 
-async function getPersonalizationMaps(
+// Only this subscriber's rows are read, so nobody else's history can crowd them
+// out of a result.
+async function getPersonalizationProfile(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
-  subscriptions: NewsletterSubscriptionRow[],
-): Promise<PersonalizationMaps> {
-  const userIds = Array.from(
-    new Set(
-      subscriptions
-        .map((subscription) => subscription.user_id)
-        .filter((value): value is string => Boolean(value)),
-    ),
-  );
-  const subscriptionIds = Array.from(
-    new Set(subscriptions.map((subscription) => subscription.id)),
-  );
-  const emails = Array.from(
-    new Set(
-      subscriptions
-        .map((subscription) => subscription.email.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  );
+  subscription: NewsletterSubscriptionRow,
+): Promise<PersonalizationProfile> {
+  const email = subscription.email.trim().toLowerCase();
+  const userId = subscription.user_id;
+  const noRows = Promise.resolve({ data: [], error: null });
+  const readClicks = (
+    column: "email" | "subscription_id" | "user_id",
+    value: number | string,
+  ) =>
+    readAllPages<
+      { article_link: string | null; article_source: string | null },
+      { message: string }
+    >((from, to) =>
+      supabase
+        .from("email_click_events")
+        .select("article_link, article_source", { count: "exact" })
+        .eq(column, value)
+        .order("clicked_at", { ascending: false })
+        // Ties need a fixed order, or a page boundary could skip a row.
+        .order("article_link", { ascending: true })
+        .order("article_source", { ascending: true })
+        .range(from, to),
+    );
 
   const [
     preferencesResult,
@@ -672,178 +817,60 @@ async function getPersonalizationMaps(
     clicksBySubscriptionResult,
     clicksByEmailResult,
     clicksByUserIdResult,
-  ] =
-    await Promise.all([
-      userIds.length > 0
-        ? supabase
-            .from("user_preferences")
-            .select("user_id, default_source_filter")
-            .in("user_id", userIds)
-        : Promise.resolve({ data: [], error: null }),
-      userIds.length > 0
-        ? supabase
-            .from("user_alert_keywords")
-            .select("user_id, keyword")
-            .in("user_id", userIds)
-            .order("created_at", { ascending: true })
-        : Promise.resolve({ data: [], error: null }),
-      subscriptionIds.length > 0
-        ? supabase
-            .from("email_click_events")
-            .select("subscription_id, article_link, article_source")
-            .in("subscription_id", subscriptionIds)
-            .order("clicked_at", { ascending: false })
-            .limit(500)
-        : Promise.resolve({ data: [], error: null }),
-      emails.length > 0
-        ? supabase
-            .from("email_click_events")
-            .select("email, article_link, article_source")
-            .in("email", emails)
-            .order("clicked_at", { ascending: false })
-            .limit(500)
-        : Promise.resolve({ data: [], error: null }),
-      userIds.length > 0
-        ? supabase
-            .from("email_click_events")
-            .select("user_id, article_link, article_source")
-            .in("user_id", userIds)
-            .order("clicked_at", { ascending: false })
-            .limit(500)
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-
-  if (preferencesResult.error) {
-    logApiError(
-      "[newsletter][send][personalization-preferences]",
-      preferencesResult.error,
-    );
-  }
-
-  if (alertKeywordsResult.error) {
-    logApiError(
-      "[newsletter][send][personalization-alert-keywords]",
-      alertKeywordsResult.error,
-    );
-  }
-
-  if (clicksBySubscriptionResult.error) {
-    logApiError(
-      "[newsletter][send][personalization-clicks-subscription]",
-      clicksBySubscriptionResult.error,
-    );
-  }
-
-  if (clicksByEmailResult.error) {
-    logApiError(
-      "[newsletter][send][personalization-clicks-email]",
-      clicksByEmailResult.error,
-    );
-  }
-
-  if (clicksByUserIdResult.error) {
-    logApiError(
-      "[newsletter][send][personalization-clicks-user-id]",
-      clicksByUserIdResult.error,
-    );
-  }
-
-  const preferredSourceByUserId = new Map<string, string | null>();
-  for (const row of preferencesResult.data ?? []) {
-    preferredSourceByUserId.set(
-      row.user_id,
-      normalizePreferredSource(row.default_source_filter),
-    );
-  }
-
-  const alertKeywordsByUserId = new Map<string, string[]>();
-  for (const row of alertKeywordsResult.data ?? []) {
-    const normalizedKeyword = normalizeKeyword(row.keyword);
-    if (!normalizedKeyword) {
-      continue;
-    }
-
-    const existing = alertKeywordsByUserId.get(row.user_id) ?? [];
-    existing.push(normalizedKeyword);
-    alertKeywordsByUserId.set(row.user_id, existing);
-  }
-
-  const clickedArticleLinksBySubscriptionId = new Map<number, string[]>();
-  const clickedSourcesBySubscriptionId = new Map<number, string[]>();
-  for (const row of clicksBySubscriptionResult.data ?? []) {
-    appendUnique(
-      clickedArticleLinksBySubscriptionId,
-      row.subscription_id,
-      row.article_link,
-    );
-    appendUnique(
-      clickedSourcesBySubscriptionId,
-      row.subscription_id,
-      normalizeSource(row.article_source),
-    );
-  }
-
-  const clickedArticleLinksByEmail = new Map<string, string[]>();
-  const clickedSourcesByEmail = new Map<string, string[]>();
-  for (const row of clicksByEmailResult.data ?? []) {
-    const normalizedEmail = row.email.trim().toLowerCase();
-    appendUnique(clickedArticleLinksByEmail, normalizedEmail, row.article_link);
-    appendUnique(
-      clickedSourcesByEmail,
-      normalizedEmail,
-      normalizeSource(row.article_source),
-    );
-  }
-
-  const clickedArticleLinksByUserId = new Map<string, string[]>();
-  const clickedSourcesByUserId = new Map<string, string[]>();
-  for (const row of clicksByUserIdResult.data ?? []) {
-    appendUnique(clickedArticleLinksByUserId, row.user_id, row.article_link);
-    appendUnique(
-      clickedSourcesByUserId,
-      row.user_id,
-      normalizeSource(row.article_source),
-    );
-  }
-
-  return {
-    alertKeywordsByUserId,
-    clickedArticleLinksByEmail,
-    clickedArticleLinksBySubscriptionId,
-    clickedArticleLinksByUserId,
-    clickedSourcesByEmail,
-    clickedSourcesBySubscriptionId,
-    clickedSourcesByUserId,
-    preferredSourceByUserId,
-  };
-}
-
-function getPersonalizationProfile(
-  subscription: NewsletterSubscriptionRow,
-  maps: PersonalizationMaps,
-): PersonalizationProfile {
-  const normalizedEmail = subscription.email.trim().toLowerCase();
-  const userId = subscription.user_id;
-  const clickedArticleLinks = dedupeStrings([
-    ...(maps.clickedArticleLinksBySubscriptionId.get(subscription.id) ?? []),
-    ...(userId ? maps.clickedArticleLinksByUserId.get(userId) ?? [] : []),
-    ...(maps.clickedArticleLinksByEmail.get(normalizedEmail) ?? []),
-  ]).filter((link) => !isNewsletterHomepageLink(link));
-  const clickedSources = dedupeStrings([
-    ...(maps.clickedSourcesBySubscriptionId.get(subscription.id) ?? []),
-    ...(userId ? maps.clickedSourcesByUserId.get(userId) ?? [] : []),
-    ...(maps.clickedSourcesByEmail.get(normalizedEmail) ?? []),
+  ] = await Promise.all([
+    userId
+      ? supabase
+          .from("user_preferences")
+          .select("default_source_filter")
+          .eq("user_id", userId)
+      : noRows,
+    userId
+      ? supabase
+          .from("user_alert_keywords")
+          .select("keyword")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true })
+      : noRows,
+    readClicks("subscription_id", subscription.id),
+    email ? readClicks("email", email) : noRows,
+    userId ? readClicks("user_id", userId) : noRows,
   ]);
+
+  for (const [scope, { error }] of [
+    ["preferences", preferencesResult],
+    ["alert-keywords", alertKeywordsResult],
+    ["clicks-subscription", clicksBySubscriptionResult],
+    ["clicks-email", clicksByEmailResult],
+    ["clicks-user-id", clicksByUserIdResult],
+  ] as const) {
+    if (error) {
+      logApiError(`[newsletter][send][personalization-${scope}]`, error, {
+        subscriptionId: subscription.id,
+      });
+    }
+  }
+
+  const clicks = [
+    ...(clicksBySubscriptionResult.data ?? []),
+    ...(clicksByUserIdResult.data ?? []),
+    ...(clicksByEmailResult.data ?? []),
+  ];
 
   // Ranking stays additive: we blend preferences, alerts, and click history,
   // then fall back to recency if the user has little or no personal history.
   return {
-    alertKeywords: userId ? maps.alertKeywordsByUserId.get(userId) ?? [] : [],
-    clickedArticleLinks,
-    clickedSources,
-    preferredSource: userId
-      ? maps.preferredSourceByUserId.get(userId) ?? null
-      : null,
+    alertKeywords: (alertKeywordsResult.data ?? [])
+      .map((row) => normalizeKeyword(row.keyword))
+      .filter(Boolean),
+    clickedArticleLinks: dedupeStrings(
+      clicks.map((row) => row.article_link ?? ""),
+    ).filter((link) => !isNewsletterHomepageLink(link)),
+    clickedSources: dedupeStrings(
+      clicks.map((row) => normalizeSource(row.article_source) ?? ""),
+    ),
+    preferredSource: normalizePreferredSource(
+      preferencesResult.data?.at(-1)?.default_source_filter ?? null,
+    ),
   };
 }
 
@@ -935,23 +962,6 @@ async function releaseClaim(
     logApiError("[newsletter][send][release-claim]", error, {
       subscriptionId: subscription.id,
     });
-  }
-}
-
-function appendUnique<TKey>(
-  map: Map<TKey, string[]>,
-  key: TKey,
-  value: string | null,
-) {
-  if (!value) {
-    return;
-  }
-
-  const existing = map.get(key) ?? [];
-
-  if (!existing.includes(value)) {
-    existing.push(value);
-    map.set(key, existing);
   }
 }
 
@@ -1048,36 +1058,28 @@ async function getSentArticleLinksForSubscription(
   now: Date,
 ) {
   const since = new Date(now.getTime() - SENT_HISTORY_WINDOW_MS).toISOString();
-  const links = new Set<string>();
-  let offset = 0;
-
-  while (true) {
-    const { data, error, count } = await supabase
+  const { data, error } = await readAllPages<
+    { article_link: string },
+    { message: string }
+  >((from, to) =>
+    supabase
       .from("newsletter_sent_articles")
-      // The count comes with each page, so a server row limit below the page
-      // size cannot end the loop early.
       .select("article_link", { count: "exact" })
       .eq("subscription_id", subscriptionId)
       .gte("sent_at", since)
       .order("sent_at", { ascending: true })
       .order("article_link", { ascending: true })
-      .range(offset, offset + SENT_HISTORY_PAGE_SIZE - 1);
+      .range(from, to),
+  );
 
-    if (error) {
-      logApiError("[newsletter][send][sent-articles]", error, {
-        subscriptionId,
-      });
-      return null;
-    }
-
-    const rows = data ?? [];
-    rows.forEach((row) => links.add(row.article_link));
-    offset += rows.length;
-
-    if (rows.length === 0 || offset >= (count ?? 0)) {
-      return links;
-    }
+  if (error) {
+    logApiError("[newsletter][send][sent-articles]", error, {
+      subscriptionId,
+    });
+    return null;
   }
+
+  return new Set(data.map((row) => row.article_link));
 }
 
 async function insertSentArticles(

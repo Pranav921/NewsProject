@@ -569,25 +569,34 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
    resolved by
    [lib/newsletter-delivery-mode.ts](lib/newsletter-delivery-mode.ts): only Vercel
    production is live by default, dry-run sends and writes nothing, and capture
-   is limited to a loopback provider URL and a loopback Supabase. Missing
-   `RESEND_API_KEY` in live or capture mode → 500.
-2. **Load subscriptions** — all `is_active` rows, oldest first, using `select("*")`
-   so a missing optional preference column does not abort delivery for everyone.
+   is limited to a loopback provider URL and a loopback Supabase.
+   **Configuration check** — before any subscriber is loaded, `APP_BASE_URL` must
+   be an absolute http(s) URL (in every mode), the Supabase variables must be
+   present, and live or capture mode needs `RESEND_API_KEY`. Otherwise the run
+   logs the error and returns 500 with no writes and no provider call.
+2. **Load subscriptions** — all `is_active` rows, in pages of 1,000 until
+   exhausted, using `select("*")` so a missing optional preference column does not
+   abort delivery for everyone. They are processed by ascending `last_sent_at`,
+   never-sent first.
    `?email=<subscriber-email>` trims/lowercases the value and restricts the query
    to that active subscriber; normal cron authorization and send rules still apply.
 3. **Test gate** — if `TEST_NEWSLETTER_EMAIL` is set, every other subscriber is
    filtered out and counted as skipped. This is the safety valve for production
    targeted sends. In live mode this still sends real email; it is not a dry-run.
-4. **Build personalization maps** once for the whole batch (§10.4).
-5. **Fetch articles once** — `getAllNewsItems({ fresh: true })`. Each eligible
+4. **Fetch articles once** — `getAllNewsItems({ fresh: true })`. Each eligible
    subscriber's window filter (§10.2) and cross-source story deduplication
    (§10.5) run once per distinct window.
+5. **Time budget** — the route has `maxDuration = 300` and starts no new
+   subscriber once 240 s have elapsed. Subscribers not started are counted in
+   `remaining`. They are not re-run the same day (a second cron would be a
+   schedule change); the next scheduled run takes those waiting longest first.
 6. **Per subscriber**:
    - Not eligible → log `skipped` with the reason, continue.
    - No recent articles → log `skipped` / `no-recent-articles`.
    - Load links sent to this subscription in the last 8 days from
      `newsletter_sent_articles`, in pages of up to 1,000 rows until exhausted.
      A lookup error → log `skipped` / `sent-history-unavailable`, send nothing.
+   - Load this subscriber's personalization profile (§10.4).
    - Select articles (§10.5). Empty → log `skipped` / `all-articles-already-sent`.
    - Ensure an unsubscribe token: reuse the existing one, or generate a UUID
      (dashes stripped) with a `.is("unsubscribe_token", null)` guard so two
@@ -601,7 +610,9 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
      `failed` / `claim-failed`, send nothing.
    - POST to Resend with `Idempotency-Key: newsletter-<subscription id>-<claim
      timestamp>` and `List-Unsubscribe` /
-     `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers.
+     `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers. A 429 response
+     is retried once with the same `Idempotency-Key`, after the `Retry-After`
+     delay (at most 10 s, 2 s if absent); a second failure counts as below.
    - On success (any 2xx): log `sent`, insert one `newsletter_sent_articles` row
      per article, and update `last_sent_at` / `last_status` / clear `last_error`.
      If any of these writes fails, the claim stays and the subscriber is counted
@@ -610,9 +621,28 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
      (restore `last_sent_at`, only if it still holds this run's value), log
      `failed` with the Resend error (truncated to 1000 chars) and record
      `last_error`, so a later run can deliver.
-7. Returns a summary: `{ attempted, eligible_users, failed, partial, sent, skipped }`,
-   with HTTP 500 if `partial > 0`, or if sends were attempted and none succeeded;
-   otherwise 200.
+7. Returns a summary:
+   `{ attempted, eligible_users, failed, partial, remaining, sent, skipped }`,
+   with HTTP 500 if `remaining > 0`, `partial > 0`, or sends were attempted and
+   none succeeded; otherwise 200. A dry run returns 500 only for `remaining > 0`.
+
+**Sentry Crons.** When Sentry is enabled, every authorized run checks in to the
+monitor `newsletter-send` (schedule `0 13 * * *`, UTC): `in_progress` at the
+start, then `ok`, or `error` when the response is not 2xx or the run throws. The
+monitor is created by the first check-in, with a 60-minute check-in margin and a
+6-minute maximum runtime, so a missed, stuck or failed run raises an alert. Keep
+the schedule in step with [vercel.json](vercel.json). Alert routing is configured
+in Sentry.
+
+**Health.** `/api/health/newsletter` reports `appBaseUrlConfigured`,
+`resendConfigured`, `testGateActive` (`TEST_NEWSLETTER_EMAIL` is set, so only
+that address is sent to), `deliveryMode` (`null` if the delivery settings are
+refused) and `lastSuccessfulSendAt` (newest `sent` row in `email_send_logs`, or
+`null`). It returns 503 with `ok: false` when the database cannot be read.
+
+**Owner check: Resend plan limits.** The code does not know the plan's daily,
+monthly or per-second sending limits. Check in the Resend dashboard that they
+cover the subscriber count; past a quota, sends fail with 429.
 
 **Delivery guarantees.** Overlapping runs cannot both send to a subscriber, and a
 delivered email keeps its claim even when recording it fails. This is not an
@@ -634,11 +664,11 @@ read or save `sort_order` and saved-story categories.
 
 ### 10.4 Personalization profile
 
-Built in `getPersonalizationMaps()` and assembled per subscriber in
-`getPersonalizationProfile()`. Click history is gathered by **three independent
-keys** and merged — `subscription_id`, `user_id`, and lowercased `email` (500 rows
-each, newest first) — so history survives a subscription being recreated or an
-account being linked after the fact.
+Built per subscriber in `getPersonalizationProfile()`, reading only that
+subscriber's rows. Click history is gathered by **three independent keys** and
+merged — `subscription_id`, `user_id`, and lowercased `email` (all rows, newest
+first, in pages of 1,000) — so history survives a subscription being recreated or
+an account being linked after the fact.
 
 ```ts
 type PersonalizationProfile = {
@@ -821,7 +851,7 @@ of erroring.
 | [/api/email-open](app/api/email-open/route.ts), [/api/email-click](app/api/email-click/route.ts) | GET | none | Legacy tracking (`sid`/`sub` params) |
 | [/api/email-analytics](app/api/email-analytics/route.ts) | GET | user | User-scoped analytics aggregates |
 | [/api/health](app/api/health/route.ts) | GET | public | Liveness — best default uptime monitor |
-| [/api/health/newsletter](app/api/health/newsletter/route.ts) | GET | public | Reports whether `RESEND_API_KEY` and `APP_BASE_URL` are configured (booleans only, no secrets) |
+| [/api/health/newsletter](app/api/health/newsletter/route.ts) | GET | public | Newsletter configuration, delivery mode, test gate and last successful send (§10.3; no addresses, ids or secrets) |
 
 ---
 

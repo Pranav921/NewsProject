@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { getValidatedNewsletterSettings } from "../lib/newsletter-subscription-settings.ts";
+import * as deliveryMode from "../lib/newsletter-delivery-mode.ts";
 
 // Compile the real route with boundary mocks so no database or emails are touched.
 function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "USER@example.com" }, writeError = null } = {}) {
@@ -31,6 +32,67 @@ function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "
   return { handlers: exports, writes, scopes };
 }
 function request(body) { return new Request("https://example.com/api/newsletter-subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+
+function loadHealth({ env = {}, logs = [], error = null, adminError = null } = {}) {
+  const admin = { from(table) {
+    assert.equal(table, "email_send_logs");
+    let rows = logs;
+    return {
+      select(columns) { assert.equal(columns, "sent_at"); return this; },
+      eq(key, value) { rows = rows.filter(row => row[key] === value); return this; },
+      order(key, { ascending }) { rows = [...rows].sort((a, b) => a[key].localeCompare(b[key]) * (ascending ? 1 : -1)); return this; },
+      limit(count) { rows = rows.slice(0, count); return this; },
+      async maybeSingle() { return error ? { data: null, error } : { data: rows[0] ? { sent_at: rows[0].sent_at } : null, error: null }; },
+    };
+  } };
+  const imports = {
+    "@/lib/api-logging": { logApiError() {} },
+    "@/lib/newsletter-delivery-mode": deliveryMode,
+    "@/lib/supabase/admin": { createSupabaseAdminClient: () => { if (adminError) throw adminError; return admin; } },
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+  };
+  const code = ts.transpileModule(readFileSync(new URL("../app/api/health/newsletter/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports = {};
+  runInNewContext(code, { exports, require(name) { assert.ok(imports[name], `Unexpected dependency ${name}`); return imports[name]; }, process: { env }, URL, Error });
+  return exports.GET;
+}
+
+const productionHealthEnv = { VERCEL: "1", VERCEL_ENV: "production", APP_BASE_URL: "https://kicker.example", RESEND_API_KEY: "fixture-key" };
+const sendLog = (status, sent_at) => ({ id: "private-id", email: "reader@example.com", status, sent_at });
+
+test("newsletter health reports the delivery settings and the last successful send", async () => {
+  const get = loadHealth({ env: productionHealthEnv, logs: [sendLog("sent", "2026-04-13T13:00:00.000Z"), sendLog("sent", "2026-04-14T13:00:00.000Z"), sendLog("failed", "2026-04-15T13:00:00.000Z")] });
+  const response = await get();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await response.json(), {
+    appBaseUrlConfigured: true, deliveryMode: "live", lastSuccessfulSendAt: "2026-04-14T13:00:00.000Z",
+    ok: true, resendConfigured: true, testGateActive: false,
+  });
+});
+
+test("newsletter health reports an active test gate and no send yet", async () => {
+  const response = await loadHealth({ env: { TEST_NEWSLETTER_EMAIL: "reader@example.com" }, logs: [sendLog("skipped", "2026-04-14T13:00:00.000Z")] })();
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.doesNotMatch(text, /@|private-id/);
+  assert.deepEqual(JSON.parse(text), {
+    appBaseUrlConfigured: false, deliveryMode: "dry-run", lastSuccessfulSendAt: null,
+    ok: true, resendConfigured: false, testGateActive: true,
+  });
+});
+
+for (const [name, options] of [
+  ["a query fails", { error: { message: "fixture database failure" } }],
+  ["no client can be created", { adminError: new Error("Missing SUPABASE_SERVICE_ROLE_KEY environment variable.") }],
+]) {
+  test(`newsletter health returns 503 when ${name}`, async () => {
+    const response = await loadHealth({ env: productionHealthEnv, ...options })();
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.deepEqual([body.ok, body.lastSuccessfulSendAt], [false, null]);
+  });
+}
 
 test("analytics counts delivered articles from sent runs only", async () => {
   const log = (status, article_count) => ({ subscription_id: 17, email: "user@example.com", status, error: null, article_count, sent_at: `2026-04-14T13:00:0${article_count % 10}.000Z` });
