@@ -51,7 +51,7 @@ small, independently verified tickets.
 
 - **Newsletter delivery safety:** tickets 01–03 (milestone ticket 03). Done.
 - **Instant updates:** tickets 04–06 (milestone ticket 06).
-- **Performance:** tickets 07–08 (milestone ticket 08), and ticket 18 (page weight).
+- **Performance:** tickets 07–08 (milestone ticket 08), ticket 22 (share button name, a fix for milestone 08's UI review, part of 08), and ticket 18 (page weight).
 - **Reliability and observability:** tickets 09–12 (milestone ticket 12).
 - **Accounts and newsletter signup:** tickets 13–15 (milestone ticket 15). Ticket 13 needs the owner's schema dump.
 - **Isolated newsletter verification:** ticket 16 (milestone).

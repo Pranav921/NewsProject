@@ -127,7 +127,7 @@ are kept in each entry.
 ### KN-11 Saved stories unreachable below 1280 px (S2, confirmed) — planned (ticket 17)
 - **Evidence:** the only control has `hidden xl:flex` (`NewsFeed.tsx:1020-1067`). The Saved empty-state action leaves the shell tab stuck on "saved".
 
-### KN-12 Lead story cannot be clicked at 640–1023 px (S2, confirmed in code) — planned (ticket 17)
+### KN-12 Lead story cannot be clicked at 640–1023 px (S2, confirmed in code) — fixed (ticket 08 retry, commit 6d275e1; hit-test in e2e/smoke.spec.ts)
 - **Evidence:** the headline link is `sm:pointer-events-none` (`LeadStoryCard.tsx:135`), and "Read article" is `lg:` only (`:183`).
 
 ### KN-13 "N new updates" re-fetches every publisher on click; failures lose updates (S2, measured) — planned (ticket 06)
@@ -185,7 +185,7 @@ are kept in each entry.
 | KN-21 | Anyone can forge open/click events for any subscriber, polluting analytics and personalization. Email addresses appear in tracking URLs (`open/route.ts:26-46`, `click/route.ts:47-75`). | confirmed | ticket 10 |
 | KN-22 | A GET or HEAD on the unsubscribe URL unsubscribes immediately, so link scanners can unsubscribe readers (`unsubscribe/route.ts:8-10,53-59`). | confirmed path; scanner behaviour external | ticket 10 |
 | KN-23 | No security headers (CSP/frame-ancestors, nosniff, referrer). RSS `javascript:` links are blocked only by React. | confirmed | ticket 20 |
-| KN-24 | Share button has no accessible name, a malformed menu role and loses focus. Lead share tray icons have 1.24:1 contrast and the tray clips at 768–1023 px. | confirmed | ticket 17 |
+| KN-24 | Share button has no accessible name, a malformed menu role and loses focus. Lead share tray icons have 1.24:1 contrast and the tray clips at 768–1023 px. | confirmed | ticket 22 (name), ticket 17 (rest) |
 | KN-25 | "Sign in to save" feedback renders off-screen. The auth panel opens without scrolling or focus. | confirmed in code | ticket 17 |
 | KN-26 | The auth panel is not a form (Enter does nothing). Sign-up uses `current-password`. There is no password reset. There is no email-confirmation callback route, so the link likely lands on `/?code=` signed out. | confirmed; callback is a hypothesis | ticket 14 |
 | KN-27 | Muted text `#a09890` is 2.84:1 on white. It is used for Save labels, metadata, the search placeholder and counts. | confirmed (computed) | ticket 19 |
