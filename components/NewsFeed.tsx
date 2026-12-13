@@ -9,7 +9,7 @@ import {
   parseAlertKeywords,
   suggestAlertKeywordForArticle,
 } from "@/lib/custom-alerts";
-import { NEWS_CATEGORIES, filterArticlesByCategory, getArticleCategory } from "@/lib/news-categories";
+import { NEWS_CATEGORIES, filterArticlesByCategory } from "@/lib/news-categories";
 import { filterArticlesByCoverage } from "@/lib/feeds";
 import {
   getNewArticleLinks,
@@ -18,7 +18,7 @@ import {
   PENDING_PREVIOUS_LINKS_KEY,
   resolveCurrentLinks,
 } from "@/lib/news-updates";
-import { createSavedToggler, toSavedArticle } from "@/lib/saved-articles";
+import { createSavedToggler, toSavedArticle, toSavedArticleRow } from "@/lib/saved-articles";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   getSmartAlertMatch,
@@ -858,31 +858,24 @@ export function NewsFeed({
 
     setSaveFailure((failure) => (failure?.link === article.link ? null : failure));
 
+    const row = toSavedArticleRow(article, userId);
     const result = await toggleSaved({
       article: toSavedArticle(article),
       wasSaved: isAlreadySaved,
       update: setSavedArticles,
-      write: () =>
-        isAlreadySaved
-          ? supabase
-              .from("saved_articles")
-              .delete()
-              .eq("user_id", userId)
-              .eq("article_link", article.link)
-          : supabase.from("saved_articles").upsert(
-              {
-                article_link: article.link,
-                category: getArticleCategory(article),
-                published_at: article.publishedAt,
-                source: article.source,
-                summary: article.summary,
-                title: article.title,
-                user_id: userId,
-              },
-              {
-                onConflict: "user_id,article_link",
-              },
-            ),
+      write: () => {
+        if (isAlreadySaved) {
+          return supabase
+            .from("saved_articles")
+            .delete()
+            .eq("user_id", userId)
+            .eq("article_link", article.link);
+        }
+        if (!row) return Promise.resolve({ error: new Error("The article link is too long to save.") });
+        return supabase.from("saved_articles").upsert(row, {
+          onConflict: "user_id,article_link",
+        });
+      },
     });
 
     if (result.status === "failed") {

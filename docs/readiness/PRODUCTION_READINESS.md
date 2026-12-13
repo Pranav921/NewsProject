@@ -22,3 +22,25 @@ In the production Supabase project:
     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/update-password`
 
 The app also needs `APP_BASE_URL=https://www.kicker.news`: the emailed links are built from it.
+
+## Security headers
+
+`next.config.ts` sends these with every page and API response:
+
+- `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`
+- `X-Content-Type-Options: nosniff`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()`
+- `X-Frame-Options: DENY`
+
+The app does not set HSTS itself. In Vercel:
+
+- [ ] **HSTS** is confirmed on the production domain: `curl -sI https://www.kicker.news` shows a
+      `Strict-Transport-Security` header.
+
+## Database migrations
+
+In the production Supabase project:
+
+- [ ] `supabase/migrations/20261213_add_saved_article_length_limits.sql` is applied. The browser
+      writes saved stories directly, so until then their length limits hold only in the app.

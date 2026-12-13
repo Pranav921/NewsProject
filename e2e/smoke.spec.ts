@@ -72,6 +72,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
   });
 }
 
+test("pages and API responses carry the security headers", async ({ request }) => {
+  for (const path of ["/", "/api/news"]) {
+    const response = await request.get(path);
+
+    expect(response.status(), path).toBe(200);
+    expect(response.headers(), path).toMatchObject({
+      "content-security-policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+      "x-frame-options": "DENY",
+    });
+  }
+});
+
 test("share buttons are named after their headline", async ({ page }) => {
   await openHome(page);
   const cards = page.locator("article").filter({ visible: true });

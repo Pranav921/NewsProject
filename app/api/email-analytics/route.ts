@@ -106,15 +106,7 @@ export async function GET(request: Request) {
   ].filter(Boolean);
 
   if (subscriptionErrors.length > 0) {
-    console.error(
-      "[email-analytics][subscriptions]",
-      subscriptionErrors.map((error) => ({
-        code: error?.code ?? null,
-        details: error?.details ?? null,
-        hint: error?.hint ?? null,
-        message: error?.message ?? "Unknown Supabase error.",
-      })),
-    );
+    subscriptionErrors.forEach((error) => logSupabaseQueryError("subscriptions", error!));
 
     return NextResponse.json(
       {
@@ -186,15 +178,7 @@ export async function GET(request: Request) {
   ].filter(Boolean);
 
   if (dataErrors.length > 0) {
-    console.error(
-      "[email-analytics][scoped-data]",
-      dataErrors.map((error) => ({
-        code: error?.code ?? null,
-        details: error?.details ?? null,
-        hint: error?.hint ?? null,
-        message: error?.message ?? "Unknown Supabase error.",
-      })),
-    );
+    dataErrors.forEach((error) => logSupabaseQueryError("scoped-data", error!));
 
     return NextResponse.json(
       {

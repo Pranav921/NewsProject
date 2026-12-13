@@ -19,6 +19,7 @@ function authRoute(path, { auth = {}, blocked = null } = {}) {
     "@/lib/auth-messages": messages,
     "@/lib/auth-redirect": redirects,
     "@/lib/ratelimit": { async enforceRateLimit(_request, scope) { scopes.push(scope); return blocked; } },
+    "@/lib/request-guard": loadAiModule("../../lib/request-guard.ts"),
     "@/lib/supabase/recovery-session": recovery,
     "@/lib/supabase/server": { async createSupabaseServerClient() { clients += 1; return { auth }; } },
     "next/server": { NextResponse: Response },
@@ -27,7 +28,7 @@ function authRoute(path, { auth = {}, blocked = null } = {}) {
 }
 
 const post = (route, body) => route.POST(new Request(`${BASE_URL}/api/auth`, {
-  method: "POST", body: typeof body === "string" ? body : JSON.stringify(body),
+  method: "POST", headers: { "Content-Type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body),
 }));
 const credentials = { email: "Reader@Example.com", password: "fixture-password" };
 

@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as subscriptionSettings from "../lib/newsletter-subscription-settings.ts";
 import * as deliveryMode from "../lib/newsletter-delivery-mode.ts";
+import * as requestGuard from "../lib/request-guard.ts";
 
 // Compile the real route with boundary mocks so no database or emails are touched.
 function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "USER@example.com" }, writeError = null } = {}) {
@@ -23,6 +24,7 @@ function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "
     "@/lib/newsletter-subscription-settings": subscriptionSettings,
     "@/lib/api-logging": { logApiError() {}, logApiInfo() {} },
     "@/lib/ratelimit": { async enforceRateLimit() { return null; } },
+    "@/lib/request-guard": requestGuard,
     "@/lib/supabase/server": { async createSupabaseServerClient() { return supabase; } },
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
   };

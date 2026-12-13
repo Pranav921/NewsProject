@@ -235,12 +235,13 @@ test("login route preserves successful and invalid-credential behavior and stops
   let calls = 0;
   const { POST } = loadAiModule("../../app/api/auth/login/route.ts", {
     "@/lib/ratelimit": { enforceRateLimit: async () => blocked ? Response.json({ error: "Unavailable" }, { status: 503 }) : null },
+    "@/lib/request-guard": loadAiModule("../../lib/request-guard.ts"),
     "@/lib/supabase/server": { createSupabaseServerClient: async () => ({ auth: { signInWithPassword: async () => { calls++; return { data: { user: { id: "fixture" } }, error: invalid ? { message: "Invalid login credentials" } : null }; } } }) },
     "@/lib/api-logging": { logApiInfo() {}, logApiError() {} },
     "@/lib/auth-messages": loadAiModule("../../lib/auth-messages.ts"),
     "next/server": { NextResponse: Response },
   });
-  const request = () => new Request("https://app.example/api/auth/login", { method: "POST", body: JSON.stringify({ email: "fixture@example.test", password: "fake" }) });
+  const request = () => new Request("https://app.example/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "fixture@example.test", password: "fake" }) });
   assert.equal((await POST(request())).status, 200);
   invalid = true;
   assert.equal((await POST(request())).status, 400);

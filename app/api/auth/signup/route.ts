@@ -2,6 +2,7 @@ import { logApiError, logApiInfo } from "@/lib/api-logging";
 import { authErrorResponse, CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE } from "@/lib/auth-messages";
 import { authConfirmUrl } from "@/lib/auth-redirect";
 import { enforceRateLimit } from "@/lib/ratelimit";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -11,6 +12,12 @@ type SignupRequestBody = {
 };
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   const rateLimitResponse = await enforceRateLimit(request, "auth-signup");
 
   if (rateLimitResponse) {

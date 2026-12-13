@@ -1,4 +1,5 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
+import { getOwnOrigin } from "@/lib/request-guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { NextResponse } from "next/server";
 
@@ -71,7 +72,9 @@ async function handleUnsubscribeRequest(
 ) {
   const requestUrl = new URL(request.url);
   const token = requestUrl.searchParams.get("token")?.trim() ?? "";
-  const redirectUrl = new URL("/unsubscribe/success", requestUrl.origin);
+  // The page's `form-action 'self'` also covers this redirect, so it must stay
+  // on the origin the form was posted to.
+  const redirectUrl = new URL("/unsubscribe/success", getOwnOrigin(request));
 
   if (!token) {
     if (mode === "one-click") {

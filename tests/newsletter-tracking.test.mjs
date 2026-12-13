@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as newsletter from "../lib/newsletter.ts";
+import * as requestGuard from "../lib/request-guard.ts";
 
 const HOME = "https://kicker.example/";
 const ARTICLE = "https://news.example.com/story?id=1&ref=a";
@@ -171,6 +172,7 @@ function loadUnsubscribe({ fail } = {}) {
   const db = database({ newsletter_subscriptions: [{ id: 7, unsubscribe_token: "good-token" }] }, fail);
   const route = compile("../app/api/unsubscribe/route.ts", {
     "@/lib/api-logging": { logApiError() {}, logApiInfo() {} },
+    "@/lib/request-guard": requestGuard,
     "@/lib/supabase/admin": { createSupabaseAdminClient: () => db },
     "next/server": { NextResponse },
   });
@@ -278,6 +280,7 @@ for (const [outage, createSupabaseAdminClient] of Object.entries(OUTAGES)) {
   test(`unsubscribe during ${outage} says to try again later`, async () => {
     const { POST } = compile("../app/api/unsubscribe/route.ts", {
       "@/lib/api-logging": { logApiError() {}, logApiInfo() {} },
+      "@/lib/request-guard": requestGuard,
       "@/lib/supabase/admin": { createSupabaseAdminClient },
       "next/server": { NextResponse },
     });
@@ -300,10 +303,11 @@ for (const [name, routePath] of [["login", "../app/api/auth/login/route.ts"], ["
       "@/lib/auth-messages": compile("../lib/auth-messages.ts", {}),
       "@/lib/auth-redirect": { authConfirmUrl: () => undefined },
       "@/lib/ratelimit": { async enforceRateLimit() { return null; } },
+      "@/lib/request-guard": requestGuard,
       "@/lib/supabase/server": { async createSupabaseServerClient() { return { auth: { signInWithPassword: auth, signUp: auth } }; } },
       "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
     });
-    const post = body => POST(new Request("https://kicker.example/api/auth", { method: "POST", body }));
+    const post = body => POST(new Request("https://kicker.example/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body }));
     const credentials = JSON.stringify({ email: "reader@example.com", password: "fixture-password" });
 
     assert.equal((await post(credentials)).status, 200);

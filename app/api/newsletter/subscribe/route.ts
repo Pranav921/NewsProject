@@ -5,10 +5,17 @@ import {
 } from "@/lib/newsletter-subscription-settings";
 import { logApiError, logApiInfo } from "@/lib/api-logging";
 import { enforceRateLimit } from "@/lib/ratelimit";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   const rateLimitResponse = await enforceRateLimit(request, "newsletter-subscribe");
 
   if (rateLimitResponse) {
@@ -51,7 +58,7 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json(
-        { error: lookupError.message || "Unable to load newsletter settings right now." },
+        { error: "Unable to load newsletter settings right now." },
         { status: 500 },
       );
     }
@@ -83,7 +90,7 @@ export async function POST(request: Request) {
         });
 
         return NextResponse.json(
-          { error: reactivateError.message || "Unable to restore your newsletter subscription right now." },
+          { error: "Unable to restore your newsletter subscription right now." },
           { status: 500 },
         );
       }
@@ -117,7 +124,7 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json(
-        { error: insertError.message || "Unable to save your newsletter sign-up right now." },
+        { error: "Unable to save your newsletter sign-up right now." },
         { status: 500 },
       );
     }

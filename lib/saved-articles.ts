@@ -12,6 +12,32 @@ export function toSavedArticle(article: NewsItem): SavedArticle {
   };
 }
 
+/** Longest values written, in characters. The database has the same limits. */
+export const SAVED_ARTICLE_LIMITS = { title: 500, link: 2048, source: 200, summary: 2000 } as const;
+
+// By code point, as Postgres counts, so an emoji is never cut in half.
+function capped(value: string, limit: number) {
+  return value.length <= limit ? value : Array.from(value).slice(0, limit).join("");
+}
+
+/**
+ * The `saved_articles` row for a story. Long text is cut; a link over the limit
+ * gives null, because a cut link would point somewhere else.
+ */
+export function toSavedArticleRow(article: NewsItem, userId: string) {
+  if (article.link.length > SAVED_ARTICLE_LIMITS.link) return null;
+
+  return {
+    article_link: article.link,
+    category: getArticleCategory(article),
+    published_at: article.publishedAt,
+    source: capped(article.source, SAVED_ARTICLE_LIMITS.source),
+    summary: article.summary === null ? null : capped(article.summary, SAVED_ARTICLE_LIMITS.summary),
+    title: capped(article.title, SAVED_ARTICLE_LIMITS.title),
+    user_id: userId,
+  };
+}
+
 type SavedToggle = {
   article: SavedArticle;
   wasSaved: boolean;

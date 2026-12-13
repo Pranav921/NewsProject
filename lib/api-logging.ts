@@ -8,7 +8,24 @@ type MaybeStructuredError = {
   stack?: string | null;
 };
 
+// Database and provider errors can quote a row or a filter value. `/` is left out
+// so that package paths in stack traces survive.
+const EMAIL_ADDRESS = /[^\s@/\\"'<>()[\]{}=:,;]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
+
+function withoutAddresses(details: LogDetails): LogDetails {
+  return Object.fromEntries(
+    Object.entries(details).map(([key, value]) => [
+      key,
+      typeof value === "string" ? value.replace(EMAIL_ADDRESS, "[address]") : value,
+    ]),
+  );
+}
+
 export function getErrorLogDetails(error: unknown): LogDetails {
+  return withoutAddresses(readErrorDetails(error));
+}
+
+function readErrorDetails(error: unknown): LogDetails {
   if (error instanceof Error) {
     return {
       message: error.message,

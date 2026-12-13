@@ -178,7 +178,7 @@ async function runNewsletter(request: Request) {
 
     return NextResponse.json(
       {
-        message: subscriptionsError.message || "Unable to load subscriptions.",
+        message: "Unable to load subscriptions.",
       },
       { status: 500 },
     );

@@ -5,8 +5,21 @@ import type { NextConfig } from "next";
 // The backend browser tests run a second dev server, which needs its own build folder.
 const e2eDistDir = process.env.NODE_ENV === "test" ? process.env.KICKER_NEWS_E2E_DIST_DIR : undefined;
 
+// Sent with every response. There is no script-src: inline Next scripts would need
+// nonces. HSTS is set on the domain in Vercel; see docs/readiness/PRODUCTION_READINESS.md.
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+  { key: "X-Frame-Options", value: "DENY" },
+];
+
 const nextConfig: NextConfig = {
   ...(e2eDistDir ? { distDir: e2eDistDir } : {}),
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   turbopack: {
     // Point Turbopack at this app folder so it does not walk up to unrelated
     // lockfiles outside the project and fail the build on Windows permissions.

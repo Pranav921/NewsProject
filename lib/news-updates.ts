@@ -60,22 +60,22 @@ export function getAnnouncedArticles(
   return detected.filter((article) => shownSources.has(article.source) && !unavailableSources.has(article.source));
 }
 
+/** The canonical form of an absolute http(s) link; "" for anything else. */
 export function normalizeArticleLink(link: string): string {
-  const trimmedLink = link.trim();
-
-  if (!trimmedLink) {
-    return "";
-  }
-
   try {
-    const parsedUrl = new URL(trimmedLink);
+    const parsedUrl = new URL(link.trim());
+
+    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+      return "";
+    }
 
     parsedUrl.hash = "";
     parsedUrl.pathname = parsedUrl.pathname.replace(/\/+$/, "") || "/";
 
     return parsedUrl.toString();
   } catch {
-    return trimmedLink.replace(/\/+$/, "");
+    // Relative and protocol-relative links have no scheme to trust.
+    return "";
   }
 }
 

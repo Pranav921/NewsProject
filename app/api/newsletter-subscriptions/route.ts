@@ -4,6 +4,7 @@ import {
   type NewsletterSubscriptionRequest,
 } from "@/lib/newsletter-subscription-settings";
 import { logApiError, logApiInfo } from "@/lib/api-logging";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   NewsletterArticleMode,
@@ -14,6 +15,12 @@ import type {
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -60,6 +67,12 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -105,7 +118,13 @@ export async function PUT(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -135,7 +154,7 @@ export async function DELETE() {
 
       return NextResponse.json(
         {
-          message: error.message || "Unable to unsubscribe right now.",
+          message: "Unable to unsubscribe right now.",
         },
         { status: 500 },
       );
@@ -197,11 +216,7 @@ async function upsertNewsletterSubscription({
     );
 
     return NextResponse.json(
-      {
-        message:
-          lookupError.message ||
-          "Unable to load your newsletter subscription right now.",
-      },
+      { message: "Unable to load your newsletter subscription right now." },
       { status: 500 },
     );
   }
@@ -230,11 +245,7 @@ async function upsertNewsletterSubscription({
         );
 
         return NextResponse.json(
-          {
-            message:
-              updateError.message ||
-              "Unable to update newsletter settings right now.",
-          },
+          { message: "Unable to update newsletter settings right now." },
           { status: 500 },
         );
       }
@@ -280,11 +291,7 @@ async function upsertNewsletterSubscription({
       );
 
       return NextResponse.json(
-        {
-          message:
-            reactivateError.message ||
-            "Unable to restore your newsletter subscription right now.",
-        },
+        { message: "Unable to restore your newsletter subscription right now." },
         { status: 500 },
       );
     }
@@ -321,11 +328,7 @@ async function upsertNewsletterSubscription({
     );
 
     return NextResponse.json(
-      {
-        message:
-          insertError.message ||
-          "Unable to save your newsletter sign-up right now.",
-      },
+      { message: "Unable to save your newsletter sign-up right now." },
       { status: 500 },
     );
   }

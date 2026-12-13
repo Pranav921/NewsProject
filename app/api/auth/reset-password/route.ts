@@ -2,10 +2,17 @@ import { logApiError, logApiInfo } from "@/lib/api-logging";
 import { RESET_REQUESTED_MESSAGE } from "@/lib/auth-messages";
 import { authConfirmUrl, UPDATE_PASSWORD_PATH } from "@/lib/auth-redirect";
 import { enforceRateLimit } from "@/lib/ratelimit";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   const rateLimitResponse = await enforceRateLimit(request, "auth-reset-password");
 
   if (rateLimitResponse) {

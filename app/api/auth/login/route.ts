@@ -1,6 +1,7 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
 import { authErrorResponse, GENERIC_AUTH_MESSAGE } from "@/lib/auth-messages";
 import { enforceRateLimit } from "@/lib/ratelimit";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -10,6 +11,12 @@ type LoginRequestBody = {
 };
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   const rateLimitResponse = await enforceRateLimit(request, "auth-login");
 
   if (rateLimitResponse) {
