@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import type { Locator } from "@playwright/test";
 import { axeViolations, expect, openHome, test, undersizedTargets } from "./support/test";
 
 // Violations that already exist, each tracked in docs/readiness/AUDIT_LEDGER.md.
@@ -84,7 +85,53 @@ test("phone controls have 44px hit areas", async ({ page }) => {
   expect(undersized).toEqual([]);
 });
 
-test("reduced motion stops animation, transitions and smooth scrolling", async ({ page }) => {
+// axe's colour-contrast rule does not look at placeholders.
+function placeholderContrast(field: Locator) {
+  return field.evaluate((element) => {
+    const style = getComputedStyle(element);
+    let color = getComputedStyle(element, "::placeholder").color;
+    // A browser without pseudo-element support answers with nothing or the field's own colour.
+    if (!color || color === style.color) {
+      const rule = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .findLast((entry): entry is CSSStyleRule => entry instanceof CSSStyleRule && entry.selectorText === "::placeholder");
+      const probe = document.body.appendChild(document.createElement("span"));
+      probe.style.color = rule?.style.color ?? "transparent";
+      color = getComputedStyle(probe).color;
+      probe.remove();
+    }
+
+    // Painted on a canvas so that any CSS colour syntax (rgb, oklch) ends up as sRGB.
+    const context = document.createElement("canvas").getContext("2d")!;
+    const luminance = (...layers: string[]) => {
+      for (const layer of layers) {
+        context.fillStyle = layer;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const background = luminance(style.backgroundColor);
+    const text = luminance(style.backgroundColor, color);
+    return (Math.max(background, text) + 0.05) / (Math.min(background, text) + 0.05);
+  });
+}
+
+test("phone placeholders reach 4.5:1 against their field", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+  expect(await placeholderContrast(page.locator("#article-search"))).toBeGreaterThanOrEqual(4.5);
+
+  await page.goto("/#public-auth-panel-login");
+  const email = page.locator("#public-auth-panel").getByLabel("Email address");
+  await expect(email).toBeVisible();
+  expect(await placeholderContrast(email)).toBeGreaterThanOrEqual(4.5);
+});
+
+test("reduced motion stops animation, transitions and smooth scrolling",async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openHome(page);
 

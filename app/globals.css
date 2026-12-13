@@ -69,6 +69,12 @@ a {
   background: color-mix(in srgb, var(--accent) 18%, white);
 }
 
+/* Unlayered, so it replaces preflight's half-transparent default, which is below
+   4.5:1. Every field has a light background; a dark one would need its own value. */
+::placeholder {
+  color: var(--text-muted);
+}
+
 /* No form-control font reset here: Tailwind's preflight already applies
    `font: inherit` to button/input/select/textarea inside @layer base. An unlayered
    copy beats every layered utility, silently ignoring text-*, font-* and
