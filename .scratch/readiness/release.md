@@ -1,7 +1,7 @@
 # Release gate: Kicker News product readiness
 
 **What to build:** Nothing new. This is the feature-level review of the whole branch
-`readiness/product-hardening` against `main`, after tickets 01–24. It checks the owner's brief as a
+`readiness/product-hardening` against `main`, after tickets 01–25. It checks the owner's brief as a
 whole: safety, newsletter correctness, browser journeys, performance work, documentation, and
 that nothing touched production.
 
@@ -30,7 +30,7 @@ that nothing touched production.
 
 ## Must not change
 
-- Everything already verified by tickets 01–24.
+- Everything already verified by tickets 01–25.
 
 ## Decisions
 
