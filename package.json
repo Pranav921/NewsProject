@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:all": "playwright test --config playwright.all.config.ts",
     "ui-evidence": "playwright test ui-evidence.spec.ts"
   },
   "dependencies": {

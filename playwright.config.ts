@@ -4,6 +4,8 @@ import { BASE_URL, webServerEnv } from "./e2e/support/env";
 // See docs/readiness/E2E_COVERAGE.md.
 export default defineConfig({
   testDir: "./e2e",
+  // Needs the local Supabase stack: run through playwright.all.config.ts.
+  testIgnore: "**/backend/**",
   timeout: 60_000,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),

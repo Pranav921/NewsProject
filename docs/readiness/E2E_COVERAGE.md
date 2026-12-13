@@ -5,7 +5,7 @@ Playwright runs the real app with fixture news and no production credentials.
 ## How to run
 
 ```sh
-npm run test:e2e      # every spec
+npm run test:e2e      # every public spec
 npm run ui-evidence   # screenshots and manifest only
 ```
 
@@ -47,7 +47,67 @@ counts in the evidence manifest for that. Remove an id when its ledger item is f
 - One limit: `next/font/google` may download fonts when the dev server compiles. That request
   comes from Next, not from a test, and carries no app data.
 
+## Backend specs (local Supabase)
+
+Specs in `e2e/backend/` use a real Supabase in Docker on this machine, never a hosted one.
+`npm run test:e2e` ignores them and needs none of this.
+
+### How to run
+
+```sh
+npx supabase@3.6.0 start --workdir e2e   # Docker must be running; applies e2e/supabase/migrations
+npm run test:e2e:all                     # public projects plus the `backend` project
+npm run test:e2e:all -- backend-smoke    # one spec; the stack is still required
+npx supabase@3.6.0 stop --workdir e2e
+```
+
+Ports 3300 (public app), 3301 (backend app) and 3302 (capture server) must be free.
+
+| Spec | Covers |
+|---|---|
+| `e2e/backend/backend-smoke.spec.ts` | A confirmed user made through the local admin API signs in through the UI and is cleaned up |
+
+The schema is reconstructed from the application code (`e2e/supabase/BASELINE_NOTES.md`), so these
+specs do not prove anything about the production schema.
+
+### Isolation
+
+- `e2e/backend/global-setup.ts` reads the keys from `supabase status`, never from `.env*`.
+- Before any write it refuses to start unless the Supabase URL is `http://127.0.0.1:55421`, the
+  service-role key is the local stack's, delivery mode is `capture` and `RESEND_API_BASE_URL` is
+  the capture server. `tests/e2e-backend.test.mjs` proves this.
+- It then starts its own `next dev` on 3301 with `NODE_ENV=test`, building into `.next/e2e-backend`.
+- The browser blocks every host but the backend app and the local Supabase.
+- Test identities are `kicker-e2e+<run-id>@example.test`. Teardown removes the run's identities,
+  even after a failure; setup removes test identities older than one hour.
+
+### Captures and Mailpit
+
+- Newsletter emails: one JSON file per `POST /emails` (headers and body) in `.next/e2e-captures/`,
+  emptied at the start of each run. Specs read them with `capturedEmails()` in
+  `e2e/backend/helpers.ts`.
+- Supabase Auth emails: open Mailpit at `http://127.0.0.1:55424`. Specs use
+  `mailpitMessages(address)`.
+
+### Test identity tool
+
+```sh
+node scripts/e2e-identity.mjs inventory --email kicker-e2e+abc@example.test
+node scripts/e2e-identity.mjs inventory --all-test-identities
+node scripts/e2e-identity.mjs cleanup --email kicker-e2e+abc@example.test           # dry run
+node scripts/e2e-identity.mjs cleanup --email kicker-e2e+abc@example.test --apply
+```
+
+- Only addresses matching `^kicker-e2e\+[a-z0-9-]+@` are accepted.
+- `--apply` writes the listed ids to a manifest (`--manifest <file>`, by default under
+  `.e2e-manifests/`) and then deletes only those. If it is interrupted, rerun with the same
+  `--manifest`. It refuses if the identity has gained records that the manifest does not list.
+- With neither `NEXT_PUBLIC_SUPABASE_URL` nor `SUPABASE_SERVICE_ROLE_KEY` set, it uses the local
+  stack. It reads no env files.
+- A non-loopback URL needs `--allow-remote` and an `--email` equal to `TEST_NEWSLETTER_EMAIL`,
+  so `--all-test-identities` is local only.
+
 ## Not covered yet
 
-Signed-in journeys and the newsletter journey need a local Supabase built from the owner's schema
-dump. CI wiring is ticket 21.
+Sign-up with email confirmation (ticket 14) and the newsletter journey (ticket 16). CI wiring is
+ticket 21.
