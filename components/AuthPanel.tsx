@@ -27,10 +27,19 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
       return;
     }
 
+    // The panel mounts after the browser's own anchor scroll, so bring it into view here.
+    function showAndFocusEmail() {
+      const input = emailRef.current;
+      if (!input) return;
+      input.closest("#public-auth-panel")?.scrollIntoView({ block: "start", behavior: "instant" });
+      input.scrollIntoView({ block: "nearest", behavior: "instant" });
+      input.focus({ preventScroll: true });
+    }
+
     function setMode(nextMode: AuthMode) {
       setAuthMode(nextMode);
       setMessage(null);
-      emailRef.current?.focus();
+      showAndFocusEmail();
     }
 
     function modeFromHash(): AuthMode | null {
@@ -56,7 +65,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
     // this effect runs twice in development.
     function openPanel() {
       setAuthMode(modeFromHash() ?? "login");
-      emailRef.current?.focus();
+      showAndFocusEmail();
 
       const url = new URL(window.location.href);
       if (url.searchParams.get("auth") !== "link-expired") return;

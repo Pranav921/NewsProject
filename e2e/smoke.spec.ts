@@ -54,6 +54,70 @@ test("the lead headline is clickable below the desktop layout",async ({ page, is
   }
 });
 
+test("the share menu works from the keyboard and reports a failed copy", async ({ page }) => {
+  await openHome(page);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
+  });
+  const lead = page.locator("article").filter({ visible: true }).first();
+  const trigger = lead.getByRole("button", { name: `Share: ${LEAD_TITLE}`, exact: true });
+  const menu = page.getByRole("menu", { name: "Share options" });
+  const items = menu.getByRole("menuitem");
+
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: "Copy article link" }).click();
+  await expect(page.getByText("Couldn't copy link")).toBeVisible();
+  await expect(trigger).toBeFocused();
+});
+
+test("the lead share tray is not clipped on tablets", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Sets its own widths, so the desktop project covers it.");
+  await openHome(page);
+
+  for (const width of [768, 820, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+    const trigger = page.getByRole("button", { name: `Share: ${LEAD_TITLE}`, exact: true }).filter({ visible: true });
+    await trigger.click();
+    for (const item of await page.getByRole("menuitem").all()) {
+      await item.scrollIntoViewIfNeeded();
+      const hit = await item.evaluate((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      });
+      expect(hit, `share item reachable at ${width}px`).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("a signed-out Save tap brings the sign-in prompt to the reader", async ({ page }) => {
+  await openHome(page);
+  const fifth = page.locator("article").filter({ visible: true }).nth(4);
+
+  await fifth.getByRole("button", { name: /^Sign in to save/ }).click();
+
+  await expect(page.getByText("Sign in to save articles.")).toBeInViewport();
+});
+
+test("the story and source count shows at every width", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Sets its own widths, so the desktop project covers it.");
+  await openHome(page);
+
+  for (const width of [320, 390, 768, 1024, 1279, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(storyCount(page), `count at ${width}px`).toHaveCount(1);
+  }
+});
+
 test("filters narrow the list and Clear filters restores it", async ({ page }) => {
   await openHome(page);
   const search = page.getByLabel("Search articles");

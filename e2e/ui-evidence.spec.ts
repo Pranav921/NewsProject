@@ -31,7 +31,7 @@ const CAPTURES: Capture[] = [
     width: 820,
     height: 1180,
     journey: "browse",
-    action: "Open / and check what a tap on the lead headline would hit",
+    action: "Open /, check what a tap on the lead headline would hit, then Tab to it",
     fullPage: false,
     open: async (page) => {
       await openHome(page);
@@ -41,7 +41,82 @@ const CAPTURES: Capture[] = [
         const { left, top, width, height } = element.getBoundingClientRect();
         return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
       });
+      const focused = () => headline.evaluate((element) => element === document.activeElement);
+      for (let tab = 0; tab < 60 && !(await focused()); tab++) await page.keyboard.press("Tab");
+      await expect(headline).toBeFocused();
       return { leadHeadlineHitsLink };
+    },
+  },
+  {
+    state: "saved-open-mobile",
+    label: "Saved stories open with two saved stories, phone",
+    width: 390,
+    height: 844,
+    journey: "saving",
+    action: "Save two stories, then tap Saved",
+    signedIn: true,
+    open: async (page) => {
+      const cards = page.locator("article").filter({ visible: true });
+      for (const index of [1, 2]) {
+        await cards.nth(index).getByRole("button", { name: /^Save article:/ }).click();
+      }
+      await savedControl(page).click();
+      await expect(cards).toHaveCount(2);
+    },
+  },
+  {
+    state: "saved-control-tablet",
+    label: "Feed header with the Saved control, tablet",
+    width: 768,
+    height: 1024,
+    journey: "saving",
+    action: "Open the signed-in feed",
+    fullPage: false,
+    signedIn: true,
+    open: async (page) => {
+      await expect(savedControl(page)).toBeInViewport();
+    },
+  },
+  {
+    state: "share-menu-open-mobile",
+    label: "Share menu on a card, phone",
+    width: 390,
+    height: 844,
+    journey: "sharing",
+    action: "Tap Share on the second story",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      await page.locator("article").filter({ visible: true }).nth(1).getByRole("button", { name: /^Share:/ }).click();
+      await expect(page.getByRole("menu", { name: "Share options" })).toBeInViewport();
+    },
+  },
+  {
+    state: "lead-share-tray-tablet",
+    label: "Lead share tray, tablet",
+    width: 820,
+    height: 1180,
+    journey: "sharing",
+    action: "Tap Share on the lead story",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      await page.locator("article").filter({ visible: true }).first().getByRole("button", { name: /^Share:/ }).click();
+      await expect(page.getByRole("menu", { name: "Share options" })).toBeInViewport({ ratio: 1 });
+    },
+  },
+  {
+    state: "signin-to-save-mobile",
+    label: "Sign-in prompt after a signed-out Save tap, phone",
+    width: 390,
+    height: 844,
+    journey: "saving",
+    action: "Tap Sign in to save on the fifth story",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      await page.locator("article").filter({ visible: true }).nth(4).getByRole("button", { name: /^Sign in to save/ }).click();
+      await expect(page.getByText("Sign in to save articles.")).toBeInViewport();
     },
   },
   {
@@ -186,6 +261,10 @@ const CAPTURES: Capture[] = [
   },
 ];
 
+function savedControl(page: Page) {
+  return page.getByRole("group", { name: "Article list scope" }).getByRole("button", { name: "Saved", exact: true });
+}
+
 async function openSignedOutNewsletter(page: Page) {
   await page.goto("/newsletter");
   await expect(page.getByRole("link", { name: "Create a free account" })).toBeVisible();
@@ -209,8 +288,8 @@ async function authPanelViolations(page: Page) {
 
 test("saves screenshots and a manifest for UI review", async ({ browser, contextOptions, baseURL }) => {
   // One test drives every capture, which outgrows the per-test default. A slow
-  // dev server can take 45 s per capture, so allow that for all fifteen.
-  test.setTimeout(675_000);
+  // dev server can take 45 s per capture, so allow that for all twenty.
+  test.setTimeout(900_000);
   await mkdir("ui-evidence", { recursive: true });
   const captures = [];
 

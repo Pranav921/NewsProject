@@ -24,10 +24,10 @@ export function UserMenu({
     setIsPending(true);
     setMessage(null);
 
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut().catch((error: unknown) => ({ error }));
 
     if (error) {
-      setMessage(error.message);
+      setMessage("Couldn't log out. Please try again.");
       setIsPending(false);
       return;
     }
@@ -38,14 +38,21 @@ export function UserMenu({
 
   if (variant === "button") {
     return (
-      <button
-        className={`inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white px-4 py-2 tracking-normal text-[var(--text-sub)] transition-colors hover:bg-[var(--background)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 ${className ?? ""}`}
-        type="button"
-        onClick={handleSignOut}
-        disabled={isPending}
-      >
-        {isPending ? "Logging out..." : "Log out"}
-      </button>
+      <>
+        <button
+          className={`inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white px-4 py-2 tracking-normal text-[var(--text-sub)] transition-colors hover:bg-[var(--background)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 ${className ?? ""}`}
+          type="button"
+          onClick={handleSignOut}
+          disabled={isPending}
+        >
+          {isPending ? "Logging out..." : "Log out"}
+        </button>
+        {message ? (
+          <p className="col-span-full text-sm text-rose-700" role="alert">
+            {message}
+          </p>
+        ) : null}
+      </>
     );
   }
 

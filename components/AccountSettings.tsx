@@ -11,6 +11,7 @@ import {
 } from "@/lib/newsletter-subscription-settings";
 import { PERSONALIZATION_MIN_UNIQUE_CLICKS } from "@/lib/personalization";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { sourcePreferenceOptions } from "@/lib/user-preferences";
 import type {
   EmailSendLog,
   NewsletterArticleMode,
@@ -50,13 +51,7 @@ const TIME_FILTER_OPTIONS: Array<{ label: string; value: TimeFilter }> = [
   { label: "Last Week", value: "1w" },
 ];
 
-const DEFAULT_SOURCE_OPTIONS = [
-  { label: "All Sources", value: "" },
-  ...Array.from(new Set(RSS_FEEDS.map((feed) => feed.name))).map((name) => ({
-    label: name,
-    value: name,
-  })),
-];
+const DEFAULT_SOURCE_OPTIONS = sourcePreferenceOptions(RSS_FEEDS.map((feed) => feed.name));
 
 const NEWSLETTER_FIELD_CLASSES =
   "mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-700 outline-none transition-colors focus:border-sky-700 focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";

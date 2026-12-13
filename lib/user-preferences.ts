@@ -12,14 +12,45 @@ export function getDefaultUserPreferences(): UserPreferences {
   };
 }
 
+/** "All Sources" has one representation; older spellings of it are folded in. */
+export function normalizeSourceFilter(source: string | null | undefined): string {
+  const value = source?.trim() ?? "";
+  return ["", "all", "all sources"].includes(value.toLowerCase()) ? DEFAULT_SOURCE_FILTER : value;
+}
+
+/** What the source filter shows. A preferred source missing from the feed stays preferred. */
+export function resolveDisplayedSource(preferred: string, options: string[]): string {
+  return options.includes(preferred) ? preferred : DEFAULT_SOURCE_FILTER;
+}
+
+/** The source choices offered in account settings, with the value each one stores. */
+export function sourcePreferenceOptions(sources: string[]) {
+  return [DEFAULT_SOURCE_FILTER, ...new Set(sources)].map((source) => ({ label: source, value: source }));
+}
+
+/** Writes preferences only when they differ from what is already stored. */
+export function createPreferenceWriter<Row>(
+  stored: Row,
+  write: (row: Row) => PromiseLike<unknown> | undefined,
+) {
+  let last = JSON.stringify(stored);
+
+  return function save(row: Row) {
+    const next = JSON.stringify(row);
+    if (next === last) return;
+    last = next;
+    // Supabase builders are lazy: the request is only sent once `then` is called.
+    void write(row)?.then();
+  };
+}
+
 export function normalizeUserPreferences(
   preferences: Partial<UserPreferences> | null | undefined,
 ): UserPreferences {
   const defaults = getDefaultUserPreferences();
 
   return {
-    defaultSourceFilter:
-      preferences?.defaultSourceFilter ?? defaults.defaultSourceFilter,
+    defaultSourceFilter: normalizeSourceFilter(preferences?.defaultSourceFilter),
     defaultTimeFilter: preferences?.defaultTimeFilter ?? defaults.defaultTimeFilter,
     defaultViewMode: preferences?.defaultViewMode ?? defaults.defaultViewMode,
   };

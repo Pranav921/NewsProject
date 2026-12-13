@@ -18,7 +18,7 @@ import {
   PENDING_PREVIOUS_LINKS_KEY,
   resolveCurrentLinks,
 } from "@/lib/news-updates";
-import { toSavedArticle } from "@/lib/saved-articles";
+import { createSavedToggler, toSavedArticle } from "@/lib/saved-articles";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   getSmartAlertMatch,
@@ -37,7 +37,9 @@ import {
   DEFAULT_SOURCE_FILTER,
   DEFAULT_TIME_FILTER,
   DEFAULT_VIEW_MODE,
+  createPreferenceWriter,
   normalizeUserPreferences,
+  resolveDisplayedSource,
 } from "@/lib/user-preferences";
 import type { FormEvent, ReactNode } from "react";
 import {
@@ -150,9 +152,21 @@ export function NewsFeed({
   const [alertsEnabledOverride, setAlertsEnabledOverride] = useState<boolean | null>(null);
   const [alertKeywords, setAlertKeywords] = useState<string[]>(initialAlertKeywords);
   const [savedArticles, setSavedArticles] = useState<SavedArticle[]>(initialSavedArticles);
-  const [isSavingArticle, setIsSavingArticle] = useState(false);
+  const [toggleSaved] = useState(createSavedToggler);
+  const [saveFailure, setSaveFailure] = useState<{ link: string; message: string } | null>(null);
+  const [savePreferences] = useState(() =>
+    createPreferenceWriter(
+      {
+        default_source_filter: normalizedInitialPreferences.defaultSourceFilter,
+        default_time_filter: normalizedInitialPreferences.defaultTimeFilter,
+        default_view_mode: normalizedInitialPreferences.defaultViewMode as string,
+        user_id: userId,
+      },
+      (row) => supabase?.from("user_preferences").upsert(row),
+    ),
+  );
+  const protectedActionRef = useRef<HTMLDivElement>(null);
   const [hasLoadedAlertKeywords, setHasLoadedAlertKeywords] = useState(false);
-  const [hasMountedPreferences, setHasMountedPreferences] = useState(false);
   const [protectedActionMessage, setProtectedActionMessage] = useState<{
     description: string;
     title: string;
@@ -202,12 +216,8 @@ export function NewsFeed({
     ],
     [coverageFilteredArticles],
   );
-  const activeSource = sourceOptions.includes(selectedSource)
-    ? selectedSource
-    : "All Sources";
-  const listSource = sourceOptions.includes(listSelectedSource)
-    ? listSelectedSource
-    : "All Sources";
+  const activeSource = resolveDisplayedSource(selectedSource, sourceOptions);
+  const listSource = resolveDisplayedSource(listSelectedSource, sourceOptions);
   const normalizedSearchQuery = listSearchQuery.trim().toLowerCase();
   const searchedAndSourceFilteredArticles = useMemo(() => {
     return coverageFilteredArticles.filter((article) => {
@@ -403,7 +413,8 @@ export function NewsFeed({
     setSearchQuery("");
     setCoverageFilter("all");
     setCategoryFilter("all");
-    setSelectedSource(DEFAULT_SOURCE_FILTER);
+    // A preferred source that is missing right now is not an active filter: keep it.
+    if (activeSource === selectedSource) setSelectedSource(DEFAULT_SOURCE_FILTER);
     setTimeFilter(DEFAULT_TIME_FILTER as TimeFilter);
     setShowOnlyNew(false);
     setAlertMatchView("off");
@@ -549,7 +560,10 @@ export function NewsFeed({
           <button
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4.5 py-2.5 text-slate-700 transition-colors hover:bg-slate-50"
             type="button"
-            onClick={() => setFeedMode("all")}
+            onClick={() => {
+              setFeedMode("all");
+              onShellTabChange?.("feed");
+            }}
           >
             Browse all articles
           </button>
@@ -671,9 +685,13 @@ export function NewsFeed({
     onSavedArticlesCountChange?.(savedArticles.length);
   }, [onSavedArticlesCountChange, savedArticles.length]);
 
+  // Take the reader to the sign-in prompt, wherever in the list they tapped.
   useEffect(() => {
-    setHasMountedPreferences(true);
-  }, []);
+    const prompt = protectedActionRef.current;
+    if (!prompt) return;
+    prompt.focus({ preventScroll: true });
+    prompt.scrollIntoView({ block: "center" });
+  }, [protectedActionMessage]);
 
   useEffect(() => {
     if (isPublicViewer || !hasLoadedAlertKeywords || userId) {
@@ -687,26 +705,17 @@ export function NewsFeed({
   }, [alertKeywords, hasLoadedAlertKeywords, isPublicViewer, userId]);
 
   useEffect(() => {
-    if (!supabase || !userId || !hasMountedPreferences) {
+    if (!supabase || !userId) {
       return;
     }
 
-    const currentPreferences = {
+    savePreferences({
       default_source_filter: selectedSource || DEFAULT_SOURCE_FILTER,
       default_time_filter: timeFilter || DEFAULT_TIME_FILTER,
       default_view_mode: viewMode || DEFAULT_VIEW_MODE,
       user_id: userId,
-    };
-
-    void supabase.from("user_preferences").upsert(currentPreferences);
-  }, [
-    hasMountedPreferences,
-    selectedSource,
-    supabase,
-    timeFilter,
-    userId,
-    viewMode,
-  ]);
+    });
+  }, [savePreferences, selectedSource, supabase, timeFilter, userId, viewMode]);
 
   useEffect(() => {
     const savedPreviousLinks = sessionStorage.getItem(PENDING_PREVIOUS_LINKS_KEY);
@@ -831,19 +840,13 @@ export function NewsFeed({
     }
   }, [activeShellTab, onShellTabChange]);
 
-  useEffect(() => {
-    if (!sourceOptions.includes(selectedSource)) {
-      setSelectedSource(DEFAULT_SOURCE_FILTER);
-    }
-  }, [selectedSource, sourceOptions]);
-
   async function handleToggleSavedArticle(article: NewsItem) {
     if (isPublicViewer) {
       promptProtectedAction("save articles");
       return;
     }
 
-    if (!supabase || !userId || isSavingArticle) {
+    if (!supabase || !userId) {
       return;
     }
 
@@ -857,57 +860,38 @@ export function NewsFeed({
       article_title: article.title,
     });
 
-    setIsSavingArticle(true);
+    setSaveFailure((failure) => (failure?.link === article.link ? null : failure));
 
-    if (isAlreadySaved) {
-      const previousSavedArticles = savedArticles;
+    const result = await toggleSaved({
+      article: toSavedArticle(article),
+      wasSaved: isAlreadySaved,
+      update: setSavedArticles,
+      write: () =>
+        isAlreadySaved
+          ? supabase
+              .from("saved_articles")
+              .delete()
+              .eq("user_id", userId)
+              .eq("article_link", article.link)
+          : supabase.from("saved_articles").upsert(
+              {
+                article_link: article.link,
+                category: getArticleCategory(article),
+                published_at: article.publishedAt,
+                source: article.source,
+                summary: article.summary,
+                title: article.title,
+                user_id: userId,
+              },
+              {
+                onConflict: "user_id,article_link",
+              },
+            ),
+    });
 
-      setSavedArticles((currentSavedArticles) =>
-        currentSavedArticles.filter((savedArticle) => savedArticle.link !== article.link),
-      );
-
-      const { error } = await supabase
-        .from("saved_articles")
-        .delete()
-        .eq("user_id", userId)
-        .eq("article_link", article.link);
-
-      if (error) {
-        setSavedArticles(previousSavedArticles);
-      }
-
-      setIsSavingArticle(false);
-      return;
+    if (result.status === "failed") {
+      setSaveFailure({ link: article.link, message: result.message });
     }
-
-    const nextSavedArticle = toSavedArticle(article);
-    const previousSavedArticles = savedArticles;
-
-    setSavedArticles((currentSavedArticles) => [
-      nextSavedArticle,
-      ...currentSavedArticles,
-    ]);
-
-    const { error } = await supabase.from("saved_articles").upsert(
-      {
-        article_link: article.link,
-        category: getArticleCategory(article),
-        published_at: article.publishedAt,
-        source: article.source,
-        summary: article.summary,
-        title: article.title,
-        user_id: userId,
-      },
-      {
-        onConflict: "user_id,article_link",
-      },
-    );
-
-    if (error) {
-      setSavedArticles(previousSavedArticles);
-    }
-
-    setIsSavingArticle(false);
   }
 
   // Stable callbacks keep the memoized list and cards from re-rendering.
@@ -1101,14 +1085,14 @@ export function NewsFeed({
             <div aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--border)] xl:block" />
 
             <div
-              className={`col-span-2 hidden rounded-full border border-[var(--border)] bg-[var(--background)] p-1 xl:col-auto xl:flex xl:mr-1 ${
+              className={`col-span-2 flex rounded-full border border-[var(--border)] bg-[var(--background)] p-1 md:col-span-1 xl:col-auto xl:mr-1 ${
                 useTightDesktopControls ? "xl:gap-0" : ""
               }`}
               role="group"
               aria-label="Article list scope"
             >
               <button
-                className={`min-h-9 shrink-0 rounded-full py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
+                className={`min-h-11 flex-1 rounded-full py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 xl:min-h-9 xl:flex-none xl:shrink-0 ${
                   useTightestDesktopControls
                     ? "px-3.5"
                     : useTightDesktopControls
@@ -1128,7 +1112,7 @@ export function NewsFeed({
                 All articles
               </button>
               <button
-                className={`min-h-9 shrink-0 rounded-full py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
+                className={`min-h-11 flex-1 rounded-full py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 xl:min-h-9 xl:flex-none xl:shrink-0 ${
                   useTightestDesktopControls
                     ? "px-3.5"
                     : useTightDesktopControls
@@ -1226,7 +1210,11 @@ export function NewsFeed({
 
         <div className="mt-2 flex flex-col gap-2">
           {protectedActionMessage && activeShellTab === "feed" ? (
-            <div className="rounded-[1.1rem] border border-sky-200 bg-sky-50 px-4 py-3">
+            <div
+              className="rounded-[1.1rem] border border-sky-200 bg-sky-50 px-4 py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              ref={protectedActionRef}
+              tabIndex={-1}
+            >
               <p className="text-sm font-semibold text-slate-900">
                 {protectedActionMessage.title}
               </p>
@@ -1251,14 +1239,14 @@ export function NewsFeed({
             </div>
           ) : null}
 
-          <div className="flex items-center justify-between gap-2 md:hidden">
+          <div className="flex items-center justify-between gap-2 xl:hidden">
             <div className="mono-meta text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
               {filteredStoryCount} stories · {filteredSourceCount} sources
             </div>
 
             {newArticleLinks.length > 0 ? (
               <button
-                className={`inline-flex min-h-8 rounded-full border px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 ${
+                className={`inline-flex min-h-8 rounded-full border px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 md:hidden ${
                   showOnlyNew
                     ? "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -1329,6 +1317,22 @@ export function NewsFeed({
           }
         />
       )}
+
+      {saveFailure ? (
+        <div
+          className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-md items-start gap-3 rounded-[12px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 shadow-[0_14px_32px_rgba(26,24,20,0.16)]"
+          role="alert"
+        >
+          <p className="min-w-0 flex-1 break-words">{saveFailure.message}</p>
+          <button
+            className="min-h-8 shrink-0 rounded-[6px] px-2 font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            type="button"
+            onClick={() => setSaveFailure(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {SHOW_ALERTS_UI && alertDialogArticle ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(26,24,20,0.5)] px-4 backdrop-blur-[8px]">
