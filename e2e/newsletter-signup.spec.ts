@@ -94,7 +94,7 @@ backendTest.describe("signed in", () => {
     await expect(frequency.locator("option")).toHaveText(["Daily", "Weekly"]);
     await expect(settings.getByLabel("Email", { exact: true })).toHaveValue(email);
     await expect(settings.getByLabel("Email", { exact: true })).not.toBeEditable();
-    await expect(settings.getByText(/up to 40 stories.*see all/)).toBeVisible();
+    await expect(settings.getByText(/up to 40 stories.*latest headlines/)).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
 
     await frequency.selectOption("weekly");

@@ -1,6 +1,7 @@
 import { AccountUnavailableNotice } from "@/components/AccountUnavailable";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { PublicPageShell } from "@/components/PublicPageShell";
+import { NEWSLETTER_CADENCE_DESCRIPTION } from "@/lib/newsletter-subscription-settings";
 import { buildPageMetadata } from "@/lib/seo";
 import { getPageAuth } from "@/lib/supabase/server";
 import type { NewsletterSortOrder } from "@/lib/types";
@@ -39,8 +40,8 @@ export default async function NewsletterPage() {
       <p>
         The Kicker News newsletter starts with the latest stories from trusted
         feeds and avoids resending duplicate articles you already received.
-        Choose a Daily or Weekly email. Each one has up to 40 stories, with a
-        &quot;see all&quot; link when there are more.
+        {NEWSLETTER_CADENCE_DESCRIPTION} Each email has up to 40 stories, with a
+        link to the latest headlines on Kicker News when there are more.
       </p>
       <p>
         As you click stories over time, the product can learn from real

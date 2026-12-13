@@ -18,6 +18,7 @@ import {
 import { resolveNewsletterDeliveryMode } from "@/lib/newsletter-delivery-mode";
 import { deduplicateNewsletterArticles } from "@/lib/newsletter-deduplication";
 import {
+  excludeAutomatedClicks,
   selectNewsletterArticlesForUser,
   type PersonalizationProfile,
 } from "@/lib/personalization";
@@ -363,6 +364,7 @@ async function runNewsletter(request: Request) {
       now,
       sentArticleLinks,
       subscription.article_mode,
+      cadence,
     );
 
     if (rankedArticles.length === 0) {
@@ -391,7 +393,7 @@ async function runNewsletter(request: Request) {
     const moreCount =
       recentArticles.filter((article) => !sentArticleLinks.has(article.link))
         .length - rankedArticles.length;
-    const renderOptions = { cadence, moreCount };
+    const renderOptions = { cadence, moreCount, now };
 
     if (isDryRun) {
       // A same-length placeholder keeps the size accurate without saving a token.
@@ -927,17 +929,25 @@ async function getPersonalizationProfile(
     value: number | string,
   ) =>
     readAllPages<
-      { article_link: string | null; article_source: string | null },
+      {
+        article_link: string | null;
+        article_source: string | null;
+        clicked_at: string | null;
+        send_log_id: string | null;
+      },
       { message: string }
     >((from, to) =>
       supabase
         .from("email_click_events")
-        .select("article_link, article_source", { count: "exact" })
+        .select("article_link, article_source, clicked_at, send_log_id", {
+          count: "exact",
+        })
         .eq(column, value)
         .order("clicked_at", { ascending: false })
         // Ties need a fixed order, or a page boundary could skip a row.
         .order("article_link", { ascending: true })
         .order("article_source", { ascending: true })
+        .order("send_log_id", { ascending: true })
         .range(from, to),
     );
 
@@ -980,11 +990,11 @@ async function getPersonalizationProfile(
     }
   }
 
-  const clicks = [
+  const clicks = excludeAutomatedClicks([
     ...(clicksBySubscriptionResult.data ?? []),
     ...(clicksByUserIdResult.data ?? []),
     ...(clicksByEmailResult.data ?? []),
-  ];
+  ]);
 
   // Ranking stays additive: we blend preferences, alerts, and click history,
   // then fall back to recency if the user has little or no personal history.

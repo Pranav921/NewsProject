@@ -37,6 +37,9 @@ export const NEWSLETTER_CADENCE_OPTIONS: Array<{
   { label: "Weekly", value: "weekly" },
 ];
 
+export const NEWSLETTER_CADENCE_DESCRIPTION =
+  "Daily is a once-a-day email of recent stories from your sources. Weekly is a once-a-week email of top stories from your sources, not a complete record of the week.";
+
 // The cadence shown for a stored value: legacy `hourly` and `custom` are Daily.
 export function toNewsletterCadence(
   frequency: string | null | undefined,

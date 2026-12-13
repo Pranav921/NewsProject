@@ -202,7 +202,7 @@ test("a reader subscribes, reads, leaves, returns and is removed", async ({ page
       expect(storyLinks.length).toBeGreaterThan(0);
       expect(storyLinks.length).toBeLessThanOrEqual(40);
       expect(body.subject).toBe(
-        `Kicker News: this week's ${storyLinks.length} ${storyLinks.length === 1 ? "story" : "stories"}`,
+        `Kicker News Weekly: ${storyLinks.length} ${storyLinks.length === 1 ? "story" : "stories"}`,
       );
       // Only the grid format has these buttons.
       expect(html).not.toContain(">Read more<");

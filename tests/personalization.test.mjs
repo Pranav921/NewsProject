@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   computeArticleScore,
+  excludeAutomatedClicks,
   PERSONALIZATION_MIN_UNIQUE_CLICKS,
   rankArticlesForUser,
   resolveNewsletterArticleSelection,
@@ -39,6 +40,82 @@ function createProfile(overrides = {}) {
     ...overrides,
   };
 }
+
+const clickAt = (link, seconds, sendLogId = "log-1") => ({
+  send_log_id: sendLogId,
+  article_link: `https://example.com/${link}`,
+  clicked_at: new Date(NOW.getTime() + seconds * 1000).toISOString(),
+});
+const keptLinks = (clicks) =>
+  excludeAutomatedClicks(clicks).map((click) => click.article_link.split("/").pop());
+
+test("a 40-link burst in 3 seconds does not count", () => {
+  const burst = Array.from({ length: 40 }, (_, index) => clickAt(`n${index}`, (index * 3) / 40));
+
+  assert.deepEqual(keptLinks(burst), []);
+  // Newest first, as the database returns them.
+  assert.deepEqual(keptLinks([...burst].reverse()), []);
+});
+
+test("a person's 2 clicks a minute apart count", () => {
+  assert.deepEqual(keptLinks([clickAt("a", 0), clickAt("b", 60)]), ["a", "b"]);
+});
+
+test("of a burst and a later genuine click, only the genuine click counts", () => {
+  const clicks = [clickAt("a", 0), clickAt("b", 1), clickAt("c", 2), clickAt("a", 3600)];
+
+  assert.deepEqual(excludeAutomatedClicks(clicks), [clicks[3]]);
+});
+
+test("a burst needs 3 distinct links from one email within 10 seconds", () => {
+  assert.equal(keptLinks([clickAt("a", 0), clickAt("b", 5), clickAt("c", 10)]).length, 0);
+  assert.equal(keptLinks([clickAt("a", 0), clickAt("b", 5), clickAt("c", 11)]).length, 3);
+  assert.equal(keptLinks([clickAt("a", 0), clickAt("a", 1), clickAt("b", 2)]).length, 3);
+  assert.equal(keptLinks([clickAt("a", 0), clickAt("b", 1, "log-2"), clickAt("c", 2, "log-3")]).length, 3);
+});
+
+// Noon in New York on each of three days, `perDay` stories each, newest first.
+const weekStories = (perDay, source) =>
+  [13, 12, 11].flatMap((day) =>
+    Array.from({ length: perDay }, (_, index) =>
+      createArticle({
+        link: `https://example.com/${day}-${index}`,
+        publishedAt: new Date(Date.UTC(2026, 3, day, 11, 0) - index * 60_000).toISOString(),
+        source: source?.(day, index) ?? `Source ${index % 15}`,
+        title: `Story ${day} ${index}`,
+      }),
+    ),
+  );
+const selectFor = (articles, cadence, mode = "all_missed") =>
+  selectNewsletterArticlesForUser(articles, createProfile(), NOW, new Set(), mode, cadence);
+const dayOf = (article) => article.link.split("/").pop().split("-")[0];
+
+test("a weekly email takes stories from every day in the snapshot", () => {
+  const articles = weekStories(50);
+
+  for (const mode of ["all_missed", "personalized"]) {
+    const selected = selectFor(articles, "weekly", mode);
+
+    assert.equal(selected.length, NEWSLETTER_ARTICLE_LIMIT);
+    assert.deepEqual(
+      ["13", "12", "11"].map((day) => selected.filter((article) => dayOf(article) === day).length),
+      [14, 13, 13],
+    );
+    // Newest first within each day, in the order they arrived.
+    assert.deepEqual(selected, articles.filter((article) => selected.includes(article)));
+    assert.ok(selected.includes(articles[0]));
+  }
+
+  assert.deepEqual(selectFor(articles, "daily"), articles.slice(0, NEWSLETTER_ARTICLE_LIMIT));
+});
+
+test("a weekly email takes at most 5 stories from one source", () => {
+  const articles = weekStories(20, (day, index) => (index < 10 ? "Busy" : `Quiet ${day} ${index}`));
+  const selected = selectFor(articles, "weekly");
+
+  assert.equal(selected.filter((article) => article.source === "Busy").length, 5);
+  assert.equal(selected.length, 35);
+});
 
 test("computeArticleScore boosts preferred sources", () => {
   const preferredArticle = createArticle({

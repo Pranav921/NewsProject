@@ -18,7 +18,7 @@ const NEWSLETTER_TIME_ZONE = "America/New_York";
 export const NEWSLETTER_ARTICLE_LIMIT = 40;
 export const NEWSLETTER_PREHEADER_TEXT =
   "Top headlines from trusted sources in under 5 minutes.";
-export const SEE_ALL_LINK_TITLE = "See all stories";
+export const SEE_ALL_LINK_TITLE = "See the latest headlines on Kicker News";
 
 export type NewsletterSubscriptionRow = {
   article_mode?: NewsletterArticleMode | null;
@@ -56,6 +56,11 @@ type NewsletterTracking = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Reaches back before the previous send for stories that run did not have, such
+// as a late item or a failed feed. The sent history prevents repeats.
+const LATE_STORY_OVERLAP_MS = 6 * 60 * 60 * 1000;
+// Weekly stories must span this long before the email calls them a week's.
+const WEEK_SPAN_MS = 6 * DAY_MS;
 // `sendEveryDays` counts New York calendar days. The window lengths are how far
 // back stories go, without and with a previous send.
 const CADENCES = {
@@ -93,9 +98,9 @@ export function canUserReceiveAutomaticNewsletterNow(
   };
 }
 
-// The stories for one subscriber: published after their previous send and no
-// further back than their cadence allows. `last_sent_at` must be the value read
-// before any claim.
+// The stories for one subscriber: published since shortly before their previous
+// send and no further back than their cadence allows. `last_sent_at` must be the
+// value read before any claim.
 export function getRecentNewsletterArticles(
   articles: NewsItem[],
   now: Date,
@@ -114,7 +119,7 @@ export function getRecentNewsletterArticles(
     return (
       published <= now.getTime() &&
       published >= earliest &&
-      (!hasPreviousSend || published > lastSentTimestamp)
+      (!hasPreviousSend || published > lastSentTimestamp - LATE_STORY_OVERLAP_MS)
     );
   });
 }
@@ -123,25 +128,86 @@ export function buildNewsletterEmailSubject(
   articleCount: number,
   cadence: NewsletterCadence = "daily",
 ): string {
-  const period = cadence === "weekly" ? "this week's" : "today's";
+  // Names the cadence only: the stories may span less than a day or a week.
+  const name = cadence === "weekly" ? "Weekly" : "Daily";
 
-  return `Kicker News: ${period} ${countStories(articleCount)}`;
+  return `Kicker News ${name}: ${countStories(articleCount)}`;
 }
 
 function countStories(count: number): string {
   return count === 1 ? "1 story" : `${count} stories`;
 }
 
-function newsletterHeading(cadence: NewsletterCadence): string {
-  return cadence === "weekly" ? "This week's headlines" : "Today's headlines";
+// The oldest and newest publish times among the listed stories.
+function getPublishedRange(articles: NewsItem[]) {
+  const times = articles
+    .map((article) => Date.parse(article.publishedAt ?? ""))
+    .filter((time) => !Number.isNaN(time));
+
+  return times.length
+    ? { oldest: Math.min(...times), newest: Math.max(...times) }
+    : null;
+}
+
+function newsletterHeading(
+  cadence: NewsletterCadence,
+  articles: NewsItem[],
+  now: Date,
+): string {
+  const range = getPublishedRange(articles);
+
+  if (cadence === "weekly") {
+    return range && range.newest - range.oldest >= WEEK_SPAN_MS
+      ? "This week's headlines"
+      : "Latest headlines";
+  }
+
+  return range && getNewYorkDate(new Date(range.oldest)) === getNewYorkDate(now)
+    ? "Today's headlines"
+    : "Latest headlines";
+}
+
+// For example "published since Tuesday", by New York calendar days.
+function describePublished(articles: NewsItem[], now: Date): string {
+  const range = getPublishedRange(articles);
+
+  if (!range) {
+    return "";
+  }
+
+  const daysAgo = (time: number) =>
+    getNewYorkDayNumber(now) - getNewYorkDayNumber(new Date(time));
+  const label = (time: number) => {
+    const age = daysAgo(time);
+
+    if (age <= 0) return "today";
+    if (age === 1) return "yesterday";
+
+    // A weekday a week or more back would be ambiguous, so give the date.
+    return new Date(time).toLocaleDateString("en-US", {
+      ...(age < 7 ? { weekday: "long" } : { month: "long", day: "numeric" }),
+      timeZone: NEWSLETTER_TIME_ZONE,
+    });
+  };
+  const oldestAge = daysAgo(range.oldest);
+  const newestAge = daysAgo(range.newest);
+
+  if (oldestAge === newestAge) {
+    return ` published ${oldestAge > 1 ? "on " : ""}${label(range.oldest)}`;
+  }
+
+  return newestAge <= 1
+    ? ` published since ${label(range.oldest)}`
+    : ` published between ${label(range.oldest)} and ${label(range.newest)}`;
 }
 
 function describeRoundup(
   cadence: NewsletterCadence,
-  articleCount: number,
-  now?: Date,
+  articles: NewsItem[],
+  now: Date,
+  { includeDate = false } = {},
 ): string {
-  const dateLabel = now
+  const dateLabel = includeDate
     ? ` for ${now.toLocaleDateString("en-US", {
         month: "long",
         day: "numeric",
@@ -149,9 +215,8 @@ function describeRoundup(
         timeZone: NEWSLETTER_TIME_ZONE,
       })}`
     : "";
-  const period = cadence === "weekly" ? "from the past week" : "since yesterday";
 
-  return `Your ${cadence} roundup${dateLabel}: ${countStories(articleCount)} ${period}.`;
+  return `Your ${cadence} roundup${dateLabel}: ${countStories(articles.length)}${describePublished(articles, now)}.`;
 }
 
 function describeMoreStories(moreCount: number): string {
@@ -172,7 +237,7 @@ function buildSeeAllHtml(
   tracking: NewsletterTracking | null,
 ): string {
   return moreCount > 0
-    ? `<p style="margin:20px 0 0;color:#475569;font-size:14px;line-height:1.7;">${escapeHtml(describeMoreStories(moreCount))} <a href="${escapeAttribute(buildSeeAllUrl(tracking))}" style="color:#0369a1;font-weight:600;">See all stories</a></p>`
+    ? `<p style="margin:20px 0 0;color:#475569;font-size:14px;line-height:1.7;">${escapeHtml(describeMoreStories(moreCount))} <a href="${escapeAttribute(buildSeeAllUrl(tracking))}" style="color:#0369a1;font-weight:600;">${SEE_ALL_LINK_TITLE}</a></p>`
     : "";
 }
 
@@ -181,7 +246,7 @@ function buildSeeAllText(
   tracking: NewsletterTracking | null,
 ): string[] {
   return moreCount > 0
-    ? [describeMoreStories(moreCount), `See all stories: ${buildSeeAllUrl(tracking)}`, ""]
+    ? [describeMoreStories(moreCount), `${SEE_ALL_LINK_TITLE}: ${buildSeeAllUrl(tracking)}`, ""]
     : [];
 }
 
@@ -279,9 +344,9 @@ export function buildNewsletterEmailHtml(
           <a href="${escapeAttribute(unsubscribeUrl)}" style="display:inline-block;border-radius:9999px;border:1px solid #cbd5e1;color:#475569;padding:8px 14px;font-size:13px;font-weight:600;text-decoration:none;">Unsubscribe</a>
         </p>
         ${topSponsor ? buildSponsorBlockHtml(topSponsor) : ""}
-        <h1 style="margin:14px 0 0;color:#0f172a;font-size:34px;line-height:1.1;">${escapeHtml(newsletterHeading(cadence))}</h1>
+        <h1 style="margin:14px 0 0;color:#0f172a;font-size:34px;line-height:1.1;">${escapeHtml(newsletterHeading(cadence, articles, now))}</h1>
         <p style="margin:14px 0 0;color:#475569;font-size:15px;line-height:1.7;">
-          ${escapeHtml(describeRoundup(cadence, articles.length, now))}
+          ${escapeHtml(describeRoundup(cadence, articles, now, { includeDate: true }))}
         </p>
         <section style="margin-top:28px;">
           ${articleMarkup}
@@ -307,14 +372,18 @@ export function buildNewsletterEmailText(
     cadence = "daily",
     moreCount = 0,
     tracking = null,
-  }: NewsletterRenderOptions & { tracking?: NewsletterTracking | null } = {},
+    now = new Date(),
+  }: NewsletterRenderOptions & {
+    tracking?: NewsletterTracking | null;
+    now?: Date;
+  } = {},
 ): string {
   articles = orderNewsletterArticles(articles, sortOrder);
   const topSponsor = getNewsletterTopSponsor();
   const midSponsor = getNewsletterMidSponsor();
   const introLines = [
-    newsletterHeading(cadence),
-    describeRoundup(cadence, articles.length),
+    newsletterHeading(cadence, articles, now),
+    describeRoundup(cadence, articles, now),
   ];
   const seeAllLines = buildSeeAllText(moreCount, tracking);
 
@@ -428,9 +497,9 @@ function buildCompactNewsletterEmailHtml(
           <a href="${escapeAttribute(unsubscribeUrl)}" style="display:inline-block;border-radius:9999px;border:1px solid #cbd5e1;color:#475569;padding:6px 12px;font-size:12px;font-weight:600;text-decoration:none;">Unsubscribe</a>
         </div>
         ${topSponsor ? buildSponsorBlockHtml(topSponsor) : ""}
-        <h1 style="margin:14px 0 0;color:#0f172a;font-size:24px;line-height:1.2;">${escapeHtml(newsletterHeading(cadence))}</h1>
+        <h1 style="margin:14px 0 0;color:#0f172a;font-size:24px;line-height:1.2;">${escapeHtml(newsletterHeading(cadence, articles, now))}</h1>
         <p style="margin:8px 0 0;color:#64748b;font-size:13px;line-height:1.6;">
-          ${escapeHtml(describeRoundup(cadence, articles.length, now))}
+          ${escapeHtml(describeRoundup(cadence, articles, now, { includeDate: true }))}
         </p>
         <section style="margin-top:18px;">
           ${articleMarkup}

@@ -1,6 +1,9 @@
 import { AccountSettings } from "@/components/AccountSettings";
 import { AccountUnavailablePage } from "@/components/AccountUnavailable";
-import { PERSONALIZATION_MIN_UNIQUE_CLICKS } from "@/lib/personalization";
+import {
+  excludeAutomatedClicks,
+  PERSONALIZATION_MIN_UNIQUE_CLICKS,
+} from "@/lib/personalization";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getPageAuth } from "@/lib/supabase/server";
 import type { EmailSendLog } from "@/lib/types";
@@ -61,18 +64,18 @@ export default async function AccountPage() {
       newsletterRow?.id
         ? adminSupabase
             .from("email_click_events")
-            .select("article_link")
+            .select("article_link, clicked_at, send_log_id")
             .eq("subscription_id", newsletterRow.id)
         : Promise.resolve({ data: [], error: null }),
       user.email
         ? adminSupabase
             .from("email_click_events")
-            .select("article_link")
+            .select("article_link, clicked_at, send_log_id")
             .eq("email", user.email.toLowerCase())
         : Promise.resolve({ data: [], error: null }),
       adminSupabase
         .from("email_click_events")
-        .select("article_link")
+        .select("article_link, clicked_at, send_log_id")
         .eq("user_id", user.id),
     ]);
 
@@ -94,11 +97,14 @@ export default async function AccountPage() {
       status: row.status,
     }),
   );
-  const newsletterClickedArticleCount = countUniqueArticleLinks([
-    ...((clickEventsBySubscriptionResult.data ?? []).map((row) => row.article_link)),
-    ...((clickEventsByUserIdResult.data ?? []).map((row) => row.article_link)),
-    ...((clickEventsByEmailResult.data ?? []).map((row) => row.article_link)),
-  ]);
+  // The same automated clicks the sender ignores do not count here either.
+  const newsletterClickedArticleCount = countUniqueArticleLinks(
+    excludeAutomatedClicks([
+      ...(clickEventsBySubscriptionResult.data ?? []),
+      ...(clickEventsByUserIdResult.data ?? []),
+      ...(clickEventsByEmailResult.data ?? []),
+    ]).map((row) => row.article_link),
+  );
   const newsletterPersonalizationReady =
     newsletterClickedArticleCount >= PERSONALIZATION_MIN_UNIQUE_CLICKS;
 

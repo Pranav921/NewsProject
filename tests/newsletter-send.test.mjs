@@ -9,7 +9,7 @@ import * as newsletter from "../lib/newsletter.ts";
 import * as deliveryMode from "../lib/newsletter-delivery-mode.ts";
 import { loadAiModule } from "./helpers/load-ai-module.mjs";
 import { deduplicateNewsletterArticles } from "../lib/newsletter-deduplication.ts";
-import { selectNewsletterArticlesForUser } from "../lib/personalization.ts";
+import { excludeAutomatedClicks, selectNewsletterArticlesForUser } from "../lib/personalization.ts";
 
 const { webcrypto } = nodeCrypto;
 const productionEnv = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production", CRON_SECRET: "fixture-secret", RESEND_API_KEY: "fixture-key", APP_BASE_URL: "https://kicker.example" };
@@ -100,7 +100,7 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
     },
     // Generated fixture stories are near-identical, so grouping would merge them.
     "@/lib/newsletter-deduplication": { deduplicateNewsletterArticles: articles.length > 1 ? items => items : deduplicateNewsletterArticles },
-    "@/lib/personalization": { selectNewsletterArticlesForUser(...args) { profiles.push(args[1]); return selectNewsletterArticlesForUser(...args); } },
+    "@/lib/personalization": { excludeAutomatedClicks, selectNewsletterArticlesForUser(...args) { profiles.push(args[1]); return selectNewsletterArticlesForUser(...args); } },
     "@/lib/supabase/admin": { createSupabaseAdminClient: () => { if (adminError) throw adminError; return supabase; } },
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
   };
@@ -208,7 +208,7 @@ test("production defaults to live with the provider request and response unchang
     from: "Kicker News <latest@kicker.news>",
     headers: { "List-Unsubscribe": "<https://example.com/unsubscribe>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     html: "<p>Newsletter</p>",
-    subject: "Kicker News: today's 1 story",
+    subject: "Kicker News Daily: 1 story",
     text: "Newsletter",
     to: ["reader@example.com"],
   });
@@ -232,7 +232,7 @@ for (const [name, env] of [
     assert.equal(body.sent, 0);
     assert.deepEqual(body.subscribers, [1, 2].map(subscriptionId => ({
       subscriptionId, eligible: true, reason: "eligible", articleCount: 1,
-      subject: "Kicker News: today's 1 story", htmlBytes: 17,
+      subject: "Kicker News Daily: 1 story", htmlBytes: 17,
     })));
     assert.deepEqual([deliveries.length, writes.length], [0, 0]);
   });
@@ -634,7 +634,8 @@ const hoursAgo = hours => new Date(Date.now() - hours * 60 * 60 * 1000).toISOStr
 const storyAged = (name, hours) => ({ ...fixtureArticle, link: `https://example.com/${name}`, publishedAt: hoursAgo(hours) });
 
 test("each subscriber's window starts at their own previous send", async () => {
-  const articles = [storyAged("new", 1), storyAged("older", 29), storyAged("before-send", 31)];
+  // "before-send" is older than the 6 hours before the daily reader's send.
+  const articles = [storyAged("new", 1), storyAged("older", 29), storyAged("before-send", 37)];
   const { handler, rendered, subscriptions } = loadSender({ articles });
   subscriptions[0].last_sent_at = hoursAgo(30);
   subscriptions[1].frequency = "weekly";
@@ -647,15 +648,15 @@ test("only the listed stories are recorded as sent when more than 40 qualify", a
   const articles = Array.from({ length: 45 }, (_, index) => storyAged(`story-${index}`, 1));
   const { handler, deliveries, tables } = loadSender({ articles });
   assert.equal((await (await handler(request(reader))).json()).sent, 1);
-  assert.equal(deliveries[0].subject, "Kicker News: today's 40 stories");
+  assert.equal(deliveries[0].subject, "Kicker News Daily: 40 stories");
   assert.equal(tables.newsletter_sent_articles.length, 40);
 });
 
-test("stories left out by the limit are not carried into the next day's email", async t => {
+test("stories left out by the limit and older than the overlap are not carried into the next day's email", async t => {
   const previousBaseUrl = process.env.APP_BASE_URL;
   process.env.APP_BASE_URL = "https://example.com";
   t.after(() => { if (previousBaseUrl === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previousBaseUrl; });
-  const articles = Array.from({ length: 45 }, (_, index) => storyAged(`first-${index}`, 1));
+  const articles = Array.from({ length: 45 }, (_, index) => storyAged(`first-${index}`, 7));
   const { handler, deliveries, rendered, tables, subscriptions } = loadSender({ articles, realHtml: true });
   await handler(request(reader));
   const unlisted = articles.map(article => article.link).filter(link => !rendered[0].includes(link));
@@ -671,7 +672,7 @@ test("stories left out by the limit are not carried into the next day's email", 
   assert.equal((await (await handler(request(reader))).json()).sent, 1);
   assert.equal(rendered[1].length, 40);
   assert.ok(rendered[1].every(link => link.includes("/second-")));
-  assert.match(deliveries[1].html, /3 more stories on Kicker News\.[^]*>See all stories</);
+  assert.match(deliveries[1].html, /3 more stories on Kicker News\.[^]*>See the latest headlines on Kicker News</);
   const recorded = new Set(tables.newsletter_sent_articles.map(row => row.article_link));
   assert.equal(recorded.size, 80);
   assert.ok(unlisted.every(link => !recorded.has(link)));
@@ -758,6 +759,24 @@ test("a subscriber's clicks are all read, however many newer clicks others have"
   assert.equal(profiles[0].clickedArticleLinks.length, 1100);
   assert.ok(profiles[0].clickedArticleLinks.every(link => link.includes("/mine-")));
   assert.deepEqual([...profiles[0].clickedSources], ["nasa"]);
+});
+
+test("a link scanner's burst of clicks stays out of the profile", async t => {
+  const previousBaseUrl = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = "https://kicker.example";
+  t.after(() => { if (previousBaseUrl === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = previousBaseUrl; });
+  const click = (link, seconds) => ({ subscription_id: 1, user_id: null, email: "reader@example.com", send_log_id: "log-1", article_link: `https://example.com/${link}`, article_source: "NASA", clicked_at: new Date(Date.parse(daysAgo(1).slice(0, 10)) + seconds * 1000).toISOString() });
+  const { handler, profiles } = loadSender({ env: localEnv, clicks: [click("a", 0), click("b", 1), click("c", 2), click("genuine", 600)] });
+  await handler(request(reader));
+  assert.deepEqual([...profiles[0].clickedArticleLinks], ["https://example.com/genuine"]);
+});
+
+test("a story already sent stays out although it falls in the overlap", async () => {
+  const articles = [storyAged("sent", 26), storyAged("late", 26)];
+  const history = [{ subscription_id: 1, article_link: articles[0].link, sent_at: hoursAgo(24) }];
+  const { handler, rendered } = loadSender({ articles, history, lastSent: hoursAgo(24) });
+  await handler(request(reader));
+  assert.deepEqual(rendered.map(links => [...links]), [[articles[1].link]]);
 });
 
 test("a subscriber's account preferences and keywords shape their profile", async () => {

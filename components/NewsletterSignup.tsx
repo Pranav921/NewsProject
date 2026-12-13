@@ -2,6 +2,7 @@
 
 import { trackEvent } from "@/lib/analytics";
 import {
+  NEWSLETTER_CADENCE_DESCRIPTION,
   NEWSLETTER_CADENCE_OPTIONS,
   toNewsletterCadence,
 } from "@/lib/newsletter-subscription-settings";
@@ -214,6 +215,7 @@ export function NewsletterSignup({
           <label className="block text-sm font-medium text-slate-700">
             Frequency
             <select
+              aria-describedby="newsletter-signup-frequency-note"
               className={FIELD_CLASSES}
               value={preferredFrequency}
               onChange={(event) =>
@@ -227,6 +229,9 @@ export function NewsletterSignup({
               ))}
             </select>
           </label>
+          <p id="newsletter-signup-frequency-note" className="!mt-1 text-sm leading-5 text-slate-500">
+            {NEWSLETTER_CADENCE_DESCRIPTION}
+          </p>
 
           <label className="block text-sm font-medium text-slate-700">
             Newsletter order

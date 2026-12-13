@@ -6,6 +6,7 @@ import {
 } from "@/lib/custom-alerts";
 import { RSS_FEEDS } from "@/lib/feeds";
 import {
+  NEWSLETTER_CADENCE_DESCRIPTION,
   NEWSLETTER_CADENCE_OPTIONS,
   toNewsletterCadence,
 } from "@/lib/newsletter-subscription-settings";
@@ -457,11 +458,11 @@ export function AccountSettings({
           Newsletter
         </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-sub)]">
-          Choose a Daily or Weekly email, or unsubscribe at any time.
+          {NEWSLETTER_CADENCE_DESCRIPTION} You can unsubscribe at any time.
         </p>
         <p className="mt-1.5 text-sm leading-6 text-[var(--text-sub)]">
-          Each email has up to 40 stories. When there are more, a &quot;see all&quot;
-          link takes you to Kicker News.
+          Each email has up to 40 stories. When there are more, a link takes you to
+          the latest headlines on Kicker News.
         </p>
 
         <div className="mt-4 max-w-sm">

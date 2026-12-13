@@ -104,39 +104,48 @@ test("a daily window runs from the previous send, capped at 2 days", () => {
   assert.deepEqual(windowLinks("daily", null, stories), ["23h"]);
 });
 
-test("a story published exactly at the previous send is excluded", () => {
+test("the window starts 6 hours before the previous send", () => {
   const stories = [
-    story("at-send", hoursAgo(20)),
-    story("after-send", new Date(now.getTime() - 20 * HOUR_MS + 1).toISOString()),
+    story("at-overlap-start", hoursAgo(26)),
+    story("in-overlap", new Date(now.getTime() - 26 * HOUR_MS + 1).toISOString()),
+    // Published 2 hours before the previous send, which did not have it.
+    story("late", hoursAgo(22)),
   ];
-  assert.deepEqual(windowLinks("daily", hoursAgo(20), stories), ["after-send"]);
+  assert.deepEqual(windowLinks("daily", hoursAgo(20), stories), ["in-overlap", "late"]);
 });
 
-for (const [cadence, period, since, otherPeriod] of [
-  ["daily", "today's", "since yesterday", /this week's|past week|weekly roundup/i],
-  ["weekly", "this week's", "from the past week", /today's|since yesterday|daily roundup/i],
-]) {
-  for (const count of [1, 2]) {
-    const noun = count === 1 ? "1 story" : "2 stories";
+test("the 6-hour overlap does not widen the 2-day and 7-day caps", () => {
+  const stories = [story("49h", hoursAgo(49)), story("169h", hoursAgo(169))];
+  assert.deepEqual(windowLinks("daily", hoursAgo(47), stories), []);
+  assert.deepEqual(windowLinks("weekly", hoursAgo(167), stories), ["49h"]);
+});
 
-    test(`${cadence} subject, heading and text name the period for ${noun}`, () => {
-      const stories = Array.from({ length: count }, (_, index) => story(`n${index}`, hoursAgo(1)));
-      const subject = buildNewsletterEmailSubject(count, cadence);
-      assert.equal(subject, `Kicker News: ${period} ${noun}`);
+// `now` is 09:00 on Friday, March 20 in New York.
+for (const [span, ages, published, dailyHeading, weeklyHeading] of [
+  ["8 hours", [1, 9], "published today", "Today's headlines", "Latest headlines"],
+  ["a day", [1, 25], "published since yesterday", "Latest headlines", "Latest headlines"],
+  ["2 days", [1, 49], "published since Wednesday", "Latest headlines", "Latest headlines"],
+  ["7 days", [1, 167], "published since March 13", "Latest headlines", "This week's headlines"],
+  ["only older days", [49, 73], "published between Tuesday and Wednesday", "Latest headlines", "Latest headlines"],
+]) {
+  for (const [cadence, name, heading] of [["daily", "Daily", dailyHeading], ["weekly", "Weekly", weeklyHeading]]) {
+    test(`a ${cadence} email with stories spanning ${span} describes only that period`, () => {
+      const stories = ages.map((age) => story(`h${age}`, hoursAgo(age)));
+      const subject = buildNewsletterEmailSubject(2, cadence);
+      assert.equal(subject, `Kicker News ${name}: 2 stories`);
 
       for (const format of ["standard", "compact"]) {
         const html = buildNewsletterEmailHtml(stories, now, "https://example.com/u", format, null, "default", { cadence });
-        const text = buildNewsletterEmailText(stories, "https://example.com/u", format, "default", { cadence });
-        const heading = cadence === "daily" ? "Today's headlines" : "This week's headlines";
+        const text = buildNewsletterEmailText(stories, "https://example.com/u", format, "default", { cadence, now });
 
         assert.ok(html.includes(`>${heading.replace("'", "&#39;")}</h1>`));
-        assert.ok(html.includes(`Your ${cadence} roundup for March 20, 2026: ${noun} ${since}.`));
-        assert.ok(text.includes(heading));
-        assert.ok(text.includes(`Your ${cadence} roundup: ${noun} ${since}.`));
+        assert.ok(html.includes(`Your ${cadence} roundup for March 20, 2026: 2 stories ${published}.`));
+        assert.ok(text.split("\n").includes(heading));
+        assert.ok(text.includes(`Your ${cadence} roundup: 2 stories ${published}.`));
 
         for (const content of [subject, html, text]) {
-          assert.doesNotMatch(content, otherPeriod);
-          assert.doesNotMatch(content, /last 24 hours|more stor/);
+          assert.doesNotMatch(content, /past week|last 24 hours|more stor/);
+          if (heading !== "This week's headlines") assert.doesNotMatch(content, /This week/);
         }
       }
     });
@@ -151,8 +160,8 @@ test("an email with more qualifying stories says how many and links to the homep
     for (const [moreCount, sentence] of [[1, "1 more story on Kicker News."], [5, "5 more stories on Kicker News."]]) {
       const html = buildNewsletterEmailHtml([story("a", hoursAgo(1))], now, "https://example.com/u", format, tracking, "default", { moreCount });
       const text = buildNewsletterEmailText([story("a", hoursAgo(1))], "https://example.com/u", format, "default", { moreCount, tracking });
-      const htmlLink = html.match(/href="([^"]+)"[^>]*>See all stories</)[1].replaceAll("&amp;", "&");
-      const textLink = text.match(/See all stories: (\S+)/)[1];
+      const htmlLink = html.match(/href="([^"]+)"[^>]*>See the latest headlines on Kicker News</)[1].replaceAll("&amp;", "&");
+      const textLink = text.match(/See the latest headlines on Kicker News: (\S+)/)[1];
 
       assert.ok(html.includes(sentence));
       assert.ok(text.includes(sentence));

@@ -329,11 +329,15 @@ There are two cadences, counted in New York calendar days: **daily** (one email
 per day) and **weekly** (one every 7 days). Stored `hourly` and `custom`
 subscriptions are delivered daily.
 
-Each email covers the stories published since that subscriber's previous send,
-capped at 2 days (daily) or 7 days (weekly); a first email covers 24 hours or 7
-days. The RSS feeds hold only a few days of stories and none are stored, so a
-weekly email covers only what is still in the feeds. An email lists at most 40
-stories, says how many more there were, and links to the site for them.
+Each email covers the stories published since 6 hours before that subscriber's
+previous send, capped at 2 days (daily) or 7 days (weekly); a first email covers
+24 hours or 7 days. Stories already sent are not repeated. The RSS feeds hold
+only a few days of stories and none are stored, so a weekly email covers only
+what is still in the feeds, and its wording names only the period its stories
+span. A weekly email takes stories from each day in turn, at most 5 per source.
+An email lists at most 40 stories, says how many more there were, and links to
+the latest headlines on the site. Clicks on 3 or more links of one email within
+10 seconds are treated as a link scanner and ignored by personalization.
 
 The sender reads available subscription columns and defaults missing optional
 preferences, so a pending category migration cannot stop scheduled email delivery.
