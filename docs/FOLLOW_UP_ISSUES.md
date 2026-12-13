@@ -60,14 +60,18 @@ see `PERFORMANCE_REVIEW.md`. No deployment was performed.
 The sent-history lookup now fails closed (`sent-history-unavailable`) and pages
 through the last 8 days of rows. Each send first claims the subscription with a
 compare-and-set on `last_sent_at`, so overlapping runs cannot both send. A failed
-send releases the claim; a delivered but partly recorded send keeps it and makes
-the run return HTTP 500. Tests cover database errors and concurrent runs.
+send that was definitely not accepted releases the claim; a delivered but partly
+recorded send keeps it and makes the run return HTTP 500. Tests cover database errors
+and concurrent runs.
 
-Delivery is at most once per subscriber per New York day. Since ticket 25, a timeout
-or network error after the provider accepted the email cannot cause a same-day resend:
-every same-day attempt reuses one idempotency key (`newsletter-<id>-<New York date>`),
-and a 409 idempotency conflict keeps the claim. A run killed between claim and send
-still skips that subscriber's send window. See `PROJECT_OVERVIEW.md` §10.3.
+The guarantee: at most one email per subscriber per New York day, and no repeat within
+the subscriber's cadence after an unclear provider response. A provider outage can delay
+or skip a reader's email but never duplicates it. Every same-day attempt reuses one
+idempotency key (`newsletter-<id>-<New York date>`), and a 409 idempotency conflict
+keeps the claim. Since ticket 30, a timeout, network error or 5xx also keeps the claim,
+records the send as unconfirmed and retries it once with the same key. A run killed
+between claim and send still skips that subscriber's send window. See
+`PROJECT_OVERVIEW.md` §10.3.
 
 Remaining (owner): a unique index on
 `newsletter_sent_articles(subscription_id, article_link)` would add

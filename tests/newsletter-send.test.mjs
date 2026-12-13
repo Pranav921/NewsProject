@@ -7,6 +7,7 @@ import * as nodeCrypto from "node:crypto";
 import ts from "typescript";
 import * as newsletter from "../lib/newsletter.ts";
 import * as deliveryMode from "../lib/newsletter-delivery-mode.ts";
+import { loadAiModule } from "./helpers/load-ai-module.mjs";
 import { deduplicateNewsletterArticles } from "../lib/newsletter-deduplication.ts";
 import { selectNewsletterArticlesForUser } from "../lib/personalization.ts";
 
@@ -172,7 +173,7 @@ test("targeted delivery preserves the normal duplicate-send and active-subscript
   assert.equal((await (await handler(request("?email=paused@example.com"))).json()).sent, 0);
 });
 test("provider failure is recorded without marking the subscription as sent", async () => {
-  const { handler, writes, subscriptions } = loadSender({ providerStatus: 503 });
+  const { handler, writes, subscriptions } = loadSender({ providerStatus: 422 });
   const response = await handler(request("?email=reader@example.com"));
   assert.equal(response.status, 500);
   assert.equal((await response.json()).failed, 1);
@@ -321,20 +322,134 @@ test("the delivery mode helper accepts every loopback host for capture", () => {
   }
 });
 
-test("a provider timeout is recorded as a failure and the next subscriber is still processed", async () => {
-  const { handler, deliveries, writes, timeouts } = loadSender({ hangFor: "reader@example.com" });
+test("a timeout with a failed retry keeps the claim, records the stories and is reported as unconfirmed", async () => {
+  const { handler, deliveries, providerRequests, timeouts, tables, subscriptions } = loadSender({ hangFor: "reader@example.com" });
   const response = await handler(request());
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.deepEqual([body.failed, body.sent], [1, 1]);
-  assert.deepEqual(timeouts, [15_000, 15_000]);
-  assert.deepEqual(deliveries.map(delivery => delivery.to[0]), ["reader@example.com", "other@example.com"]);
-  const log = writes.find(row => row.table === "email_send_logs" && row.payload.status === "failed");
-  assert.equal(log.payload.email, "reader@example.com");
-  assert.match(log.payload.error, /timeout/);
-  const update = writes.find(row => row.table === "newsletter_subscriptions" && row.payload.last_status === "failed");
-  assert.match(update.payload.last_error, /timeout/);
-  assert.equal(update.payload.last_sent_at, undefined);
+  assert.deepEqual([body.sent, body.failed, body.partial, body.unconfirmed], [1, 0, 0, 1]);
+  assert.deepEqual(body.unconfirmedSubscriptionIds, [1]);
+  assert.deepEqual(timeouts, [15_000, 15_000, 15_000]);
+  assert.deepEqual(deliveries.map(delivery => delivery.to[0]), ["reader@example.com", "other@example.com", "reader@example.com"]);
+  assert.equal(providerRequests[2].body, providerRequests[0].body);
+  assert.equal(providerRequests[2].headers["Idempotency-Key"], providerRequests[0].headers["Idempotency-Key"]);
+  const log = tables.email_send_logs.find(row => row.email === "reader@example.com");
+  assert.equal(log.status, "sent");
+  assert.match(log.error, /^provider-response-unknown: .*timeout/);
+  assert.equal(subscriptions[0].last_status, "sent");
+  assert.match(subscriptions[0].last_error, /^provider-response-unknown/);
+  assert.ok(subscriptions[0].last_sent_at);
+  // "send-log" is the id the fake database returns for every insert.
+  assert.deepEqual(tables.newsletter_sent_articles.filter(row => row.subscription_id === 1).map(row => [row.article_link, row.send_log_id]), [[fixtureArticle.link, "send-log"]]);
+});
+
+for (const [name, answer] of [
+  ["a replayed 2xx", () => Response.json({ id: "provider-id" })],
+  ["a 409", () => Response.json({ name: "concurrent_idempotent_requests" }, { status: 409 })],
+]) {
+  test(`a timeout, then the end-of-run retry receiving ${name}, is confirmed`, async () => {
+    let calls = 0;
+    const { handler, providerRequests, tables, subscriptions } = loadSender({ provider: () => ++calls === 1 ? timedOut() : answer() });
+    const response = await handler(request(reader));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { attempted: 1, eligible_users: 1, failed: 0, partial: 0, remaining: 0, sent: 1, skipped: 0 });
+    assert.equal(providerRequests.length, 2);
+    assert.equal(providerRequests[1].body, providerRequests[0].body);
+    assert.equal(providerRequests[1].headers["Idempotency-Key"], providerRequests[0].headers["Idempotency-Key"]);
+    assert.deepEqual(tables.email_send_logs.map(row => [row.status, row.error]), [["sent", null]]);
+    assert.deepEqual([subscriptions[0].last_status, subscriptions[0].last_error], ["sent", null]);
+  });
+}
+
+for (const [name, provider] of [
+  ["a 5xx", () => Response.json({ message: "Unavailable" }, { status: 503 })],
+  ["a network error", () => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } }))],
+  ["a definite rejection on the retry only", null],
+]) {
+  test(`${name} is unclear: the claim is kept`, async () => {
+    let calls = 0;
+    const lastSent = twoDaysAgo();
+    const { handler, providerRequests, subscriptions } = loadSender({ lastSent, provider: provider ?? (() => ++calls === 1 ? timedOut() : Response.json({ message: "Invalid" }, { status: 422 })) });
+    const response = await handler(request(reader));
+    assert.equal(response.status, 500);
+    assert.equal((await response.json()).unconfirmed, 1);
+    assert.equal(providerRequests.length, 2);
+    assert.notEqual(subscriptions[0].last_sent_at, lastSent);
+    assert.equal(subscriptions[0].last_status, "sent");
+    assert.equal((await handler(request(reader))).status, 200);
+    assert.equal(providerRequests.length, 2);
+  });
+}
+
+test("the next day's run does not send to a weekly subscriber after an unclear outcome", async () => {
+  const { runAt, providerRequests, subscriptions } = loadClockedSender("2026-01-11T13:00:00.000Z", unavailable);
+  subscriptions[0].frequency = "weekly";
+  await runAt("2026-01-11T13:00:00.000Z");
+  assert.equal(providerRequests.length, 2);
+  assert.equal((await (await runAt("2026-01-12T13:00:00.000Z")).json()).skipped, 1);
+  assert.equal(providerRequests.length, 2);
+});
+
+const addSubscribers = (subscriptions, count) => {
+  const [first] = subscriptions;
+  subscriptions.length = 0;
+  subscriptions.push(...Array.from({ length: count }, (_, index) => ({ ...first, id: index + 1, email: `reader-${index + 1}@example.com` })));
+};
+
+test("three unclear outcomes in a row stop the run with later subscribers unclaimed", async () => {
+  const { handler, providerRequests, subscriptions } = loadSender({ providerStatus: 503 });
+  addSubscribers(subscriptions, 5);
+  const response = await handler(request());
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.deepEqual([body.stoppedReason, body.attempted, body.remaining, body.unconfirmed], ["provider-unavailable", 3, 2, 3]);
+  assert.equal(providerRequests.length, 6);
+  assert.deepEqual(subscriptions.slice(3).map(row => row.last_sent_at), [null, null]);
+});
+
+test("a clear response between unclear outcomes restarts the count", async () => {
+  let calls = 0;
+  const { handler, subscriptions } = loadSender({ provider: () => ++calls === 3 ? Response.json({ id: "provider-id" }) : unavailable() });
+  addSubscribers(subscriptions, 5);
+  const body = await (await handler(request())).json();
+  assert.deepEqual([body.stoppedReason, body.attempted, body.remaining], [undefined, 5, 0]);
+});
+
+test("a subscriber is not claimed with under 60 seconds of the budget left", async () => {
+  const clock = { now: Date.now() };
+  const { handler, deliveries, writes } = loadSender({ clock, beforeQuery({ table }) {
+    if (table === "newsletter_sent_articles") clock.now += 180_001;
+  } });
+  const response = await handler(request());
+  assert.equal(response.status, 500);
+  assert.equal((await response.json()).remaining, 2);
+  assert.deepEqual([deliveries.length, writes.length], [0, 0]);
+});
+
+test("no retry is made once the budget is nearly used", async () => {
+  const clock = { now: Date.now() };
+  const { handler, providerRequests } = loadSender({ clock, provider: () => {
+    clock.now += 200_000;
+    return unavailable();
+  } });
+  const body = await (await handler(request(reader))).json();
+  assert.equal(body.unconfirmed, 1);
+  assert.equal(providerRequests.length, 1);
+});
+
+test("the admin client's fetch is bounded", async () => {
+  const signals = [];
+  const { createSupabaseFetch } = loadAiModule("../../lib/supabase/fetch.ts", {}, { AbortSignal: { any: AbortSignal.any.bind(AbortSignal), timeout(ms) { signals.push(ms); return AbortSignal.timeout(ms); } } });
+  let options, sent;
+  const { createSupabaseAdminClient } = loadAiModule("../../lib/supabase/admin.ts", {
+    "@supabase/supabase-js": { createClient(_url, _key, value) { options = value; } },
+    "@/lib/supabase/env": { getSupabaseServiceRoleEnv: () => ({ supabaseUrl: "https://fixture.supabase.co", supabaseServiceRoleKey: "fixture-key" }) },
+    "./fetch": { createSupabaseFetch: () => createSupabaseFetch(async (_input, init) => { sent = init; return new Response(); }) },
+  });
+  createSupabaseAdminClient();
+  await options.global.fetch("https://fixture.supabase.co/rest/v1/newsletter_subscriptions");
+  assert.deepEqual(signals, [10_000]);
+  assert.ok(sent.signal);
 });
 
 const reader = "?email=reader@example.com";
@@ -365,10 +480,9 @@ test("a failed claim write sends nothing and is reported as a failure", async ()
 });
 
 for (const [name, provider] of [
-  ["an error response", () => Response.json({ message: "Unavailable" }, { status: 503 })],
+  ["a definite 400", () => Response.json({ message: "Invalid" }, { status: 400 })],
   ["a definite rejection", () => Response.json({ message: "Invalid" }, { status: 422 })],
-  ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
-  ["a timeout", () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"))],
+  ["a refused connection", () => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))],
 ]) {
   test(`${name} releases the claim so a later run can deliver`, async () => {
     const lastSent = twoDaysAgo();
@@ -396,20 +510,21 @@ function loadClockedSender(start, provider) {
   return { ...sender, runAt, keys };
 }
 const unavailable = () => Response.json({ message: "Unavailable" }, { status: 503 });
+const rejected = () => Response.json({ message: "Invalid" }, { status: 422 });
 const timedOut = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
 
 test("the idempotency key changes with the New York day, not the claim time", async () => {
   // 23:30 on 10 January, then 00:30 and 22:00 on 11 January, New York time.
   const instants = ["2026-01-11T04:30:00.000Z", "2026-01-11T05:30:00.000Z", "2026-01-12T03:00:00.000Z"];
-  const { runAt, keys, writes } = loadClockedSender(instants[0], unavailable);
+  const { runAt, keys, writes } = loadClockedSender(instants[0], rejected);
   for (const instant of instants) await runAt(instant);
   assert.deepEqual(writes.filter(row => row.table === "newsletter_subscriptions" && row.filters.some(([key]) => key === "last_sent_at") && row.payload.last_sent_at).map(row => row.payload.last_sent_at), instants);
   assert.deepEqual(keys(), ["newsletter-1-2026-01-10", "newsletter-1-2026-01-11", "newsletter-1-2026-01-11"]);
 });
 
-test("after a timeout, a later run on the same day sends with the same key", async () => {
+test("after a rejection, a later run on the same day sends with the same key", async () => {
   let calls = 0;
-  const { runAt, keys } = loadClockedSender("2026-01-11T13:00:00.000Z", () => ++calls === 1 ? timedOut() : Response.json({ id: "provider-id" }));
+  const { runAt, keys } = loadClockedSender("2026-01-11T13:00:00.000Z", () => ++calls === 1 ? rejected() : Response.json({ id: "provider-id" }));
   assert.equal((await runAt("2026-01-11T13:00:00.000Z")).status, 500);
   assert.equal((await (await runAt("2026-01-11T18:00:00.000Z")).json()).sent, 1);
   assert.deepEqual(keys(), ["newsletter-1-2026-01-11", "newsletter-1-2026-01-11"]);
@@ -418,7 +533,7 @@ test("after a timeout, a later run on the same day sends with the same key", asy
 for (const name of ["invalid_idempotent_request", "concurrent_idempotent_requests"]) {
   test(`a 409 ${name} keeps the claim and sends nothing more`, async () => {
     let calls = 0;
-    const { runAt, providerRequests, writes, subscriptions } = loadClockedSender("2026-01-11T13:00:00.000Z", () => ++calls === 1 ? timedOut() : Response.json({ name }, { status: 409 }));
+    const { runAt, providerRequests, writes, subscriptions } = loadClockedSender("2026-01-11T13:00:00.000Z", () => ++calls === 1 ? rejected() : Response.json({ name }, { status: 409 }));
     await runAt("2026-01-11T13:00:00.000Z");
     const response = await runAt("2026-01-11T18:00:00.000Z");
     assert.equal(response.status, 200);
@@ -434,7 +549,7 @@ test("releasing a claim leaves a newer value written by someone else", async () 
   const newer = "2099-01-01T00:00:00.000Z";
   const { handler, subscriptions } = loadSender({ provider(tables) {
     tables.newsletter_subscriptions[0].last_sent_at = newer;
-    return Response.json({ message: "Unavailable" }, { status: 503 });
+    return Response.json({ message: "Invalid" }, { status: 422 });
   } });
   await handler(request(reader));
   assert.equal(subscriptions[0].last_sent_at, newer);

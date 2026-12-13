@@ -9,7 +9,7 @@ approval when it runs. Overnight decisions taken without the owner are listed in
 
 | Area | Change | Readers notice? |
 |---|---|---|
-| Newsletter delivery | Cron secret on every path; `dry-run` unless `VERCEL=1` and `VERCEL_ENV=production`; at most one email per subscriber per New York day (same-day retries reuse one idempotency key; a run killed between claim and send skips that day); 240 s budget that reports `remaining`; reads past 1,000 rows; one 429 retry with the same idempotency key; Sentry Crons check-in | Indirectly: no duplicates, no silent partial runs |
+| Newsletter delivery | Cron secret on every path; `dry-run` unless `VERCEL=1` and `VERCEL_ENV=production`; at most one email per subscriber per New York day, and no repeat within the subscriber's cadence after an unclear provider response. A provider outage can delay or skip a reader's email but never duplicates it (same-key retry; a run killed between claim and send skips that day); 240 s budget, with 60 s required to claim and bounded database requests, that reports `remaining`; reads past 1,000 rows; one 429 retry with the same idempotency key; Sentry Crons check-in | Indirectly: no duplicates, no silent partial runs |
 | Newsletter content | Daily and Weekly only (legacy Hourly and Custom are treated as Daily); window since the last send, capped at 2 days (daily) or 7 days (weekly); at most 40 stories plus a "see all" link | Yes |
 | Tracking and unsubscribe | Links trust only the send-log id; click destinations must match what was sent; unsubscribing needs a confirming POST | Yes: one extra click to unsubscribe |
 | Accounts | `/auth/confirm` (code and token hash), password reset and update, a real sign-in form, plain error messages | Yes |

@@ -590,10 +590,14 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
 4. **Fetch articles once** — `getAllNewsItems({ fresh: true })`. Each eligible
    subscriber's window filter (§10.2) and cross-source story deduplication
    (§10.5) run once per distinct window.
-5. **Time budget** — the route has `maxDuration = 300` and starts no new
-   subscriber once 240 s have elapsed. Subscribers not started are counted in
-   `remaining`. They are not re-run the same day (a second cron would be a
-   schedule change); the next scheduled run takes those waiting longest first.
+5. **Time budget** — the route has `maxDuration = 300` and a 240 s run budget.
+   It claims (and retries) no subscriber with less than 60 s of the budget left,
+   checked before each subscriber and again just before the claim. The
+   service-role client bounds each database request to 10 s
+   ([lib/supabase/fetch.ts](lib/supabase/fetch.ts)). Subscribers not started are
+   counted in `remaining`. They are not re-run the same day (a second cron would
+   be a schedule change); the next scheduled run takes those waiting longest
+   first.
 6. **Per subscriber**:
    - Not eligible → log `skipped` with the reason, continue.
    - No recent articles → log `skipped` / `no-recent-articles`.
@@ -626,14 +630,29 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
      per article, and update `last_sent_at` / `last_status` / clear `last_error`.
      If any of these writes fails, the claim stays and the subscriber is counted
      in `partial` (and in `sent`).
-   - On failure (another error response, network error or timeout): release the claim
-     (restore `last_sent_at`, only if it still holds this run's value), log
-     `failed` with the Resend error (truncated to 1000 chars) and record
-     `last_error`, so a later run can deliver.
-7. Returns a summary:
+   - On a definite rejection (a 4xx other than 409, including a second 429) or a
+     failure to connect (DNS failure, refused connection or connect timeout):
+     release the claim (restore `last_sent_at`, only if it still holds this run's
+     value), log `failed` with the Resend error (truncated to 1000 chars) and
+     record `last_error`, so a later run can deliver.
+   - On an unclear outcome (timeout, a network error after the request may have
+     been sent, or a 5xx): keep the claim and record the send as for a success,
+     sent-article rows included, so its links work and its stories are not
+     repeated. The send log and subscription have status `sent` with
+     `provider-response-unknown: <detail>` in `error` / `last_error`.
+   - After 3 unclear outcomes in a row, stop claiming new subscribers
+     (`stoppedReason: "provider-unavailable"`). Any clear provider response
+     restarts the count.
+7. **Retry unconfirmed sends** — before finishing, each unclear send is retried
+   once, if 60 s of the budget remain, with the same `Idempotency-Key` and the
+   identical request body. A 2xx (new or replayed) or a 409 confirms it: it
+   counts in `sent` and the note is cleared. Anything else leaves it unconfirmed.
+8. Returns a summary:
    `{ attempted, eligible_users, failed, partial, remaining, sent, skipped }`,
-   with HTTP 500 if `remaining > 0`, `partial > 0`, or sends failed and none
-   succeeded; otherwise 200. A dry run returns 500 only for `remaining > 0`.
+   plus `unconfirmed` and `unconfirmedSubscriptionIds` when sends stay
+   unconfirmed, and `stoppedReason` when the provider stopped the run. HTTP 500
+   if `remaining > 0`, `partial > 0`, or sends failed or stayed unconfirmed and
+   none succeeded; otherwise 200. A dry run returns 500 only for `remaining > 0`.
 
 **Sentry Crons.** When Sentry is enabled, every authorized run checks in to the
 monitor `newsletter-send` (schedule `0 13 * * *`, UTC): `in_progress` at the
@@ -647,20 +666,21 @@ in Sentry.
 `resendConfigured`, `testGateActive` (`TEST_NEWSLETTER_EMAIL` is set, so only
 that address is sent to), `deliveryMode` (`null` if the delivery settings are
 refused) and `lastSuccessfulSendAt` (newest `sent` row in `email_send_logs`, or
-`null`). It returns 503 with `ok: false` when the database cannot be read.
+`null`; unconfirmed sends are `sent` rows, so they count). It returns 503 with
+`ok: false` when the database cannot be read.
 
 **Owner check: Resend plan limits.** The code does not know the plan's daily,
 monthly or per-second sending limits. Check in the Resend dashboard that they
 cover the subscriber count; past a quota, sends fail with 429.
 
-**Delivery guarantees.** Overlapping runs cannot both send to a subscriber, and a
-delivered email keeps its claim even when recording it fails. This is not an
-absolute exactly-once guarantee:
+**Delivery guarantees.** At most one email per subscriber per New York day, and
+no repeat within the subscriber's cadence after an unclear provider response. A
+provider outage can delay or skip a reader's email but never duplicates it.
+Overlapping runs cannot both send to a subscriber, and a delivered email keeps
+its claim even when recording it fails. This is not an exactly-once guarantee:
 
-- A timeout or network error after Resend accepted the email releases the claim.
-  A later run on the same New York day reuses the idempotency key, which Resend
-  keeps for 24 hours, so it cannot deliver a second email. A run on a later day
-  uses a new key and can send those stories again.
+- An unconfirmed email may never have reached Resend. It is still recorded as
+  sent, so that subscriber misses that email.
 - A run killed between the claim and the send leaves the claim in place, so that
   subscriber misses that send window.
 - After a `partial` send, the send log or sent-article rows may be missing. The

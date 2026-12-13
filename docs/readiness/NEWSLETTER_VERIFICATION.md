@@ -24,6 +24,13 @@ and the local capture server. No hosted service is contacted and no email leaves
 The sender only mails recent stories, so backend global setup writes a copy of
 `e2e/fixtures/news.json` to `.next/e2e-news.json` with every date moved forward to the present.
 
+## Delivery guarantee
+
+At most one email per subscriber per New York day, and no repeat within the subscriber's cadence
+after an unclear provider response. A provider outage can delay or skip a reader's email but never
+duplicates it. The journey does not exercise unclear responses; `tests/newsletter-send.test.mjs`
+covers them with fakes.
+
 ## How to run it
 
 Docker must be running, and ports 3300 to 3302 free. See `E2E_COVERAGE.md`.

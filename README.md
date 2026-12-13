@@ -359,14 +359,19 @@ use `localhost`, `127.0.0.1` or `[::1]`, so it needs a local Supabase. It is
 always refused when `VERCEL_ENV=production`. `NEXT_PUBLIC_SUPABASE_URL` is fixed
 at build time, so build the app against the local Supabase too.
 
-Each provider request times out after 15 seconds. A timeout counts as that
-subscriber's failure and the run continues. A rate limit (429) is retried once
-with the same idempotency key.
+Each provider request times out after 15 seconds. A rate limit (429) is retried
+once with the same idempotency key. After an unclear response (timeout, network
+error or 5xx), the send is recorded as delivered but unconfirmed, and retried
+once with the same key and body before the run ends. Three unclear responses in
+a row stop the run from claiming more subscribers. The guarantee: at most one
+email per subscriber per New York day, and no repeat within the subscriber's
+cadence after an unclear provider response. A provider outage can delay or skip
+a reader's email but never duplicates it.
 
 A run first checks its configuration (`APP_BASE_URL` must be an absolute
 http(s) URL, in every mode), then processes subscribers least recently sent
-first. It has a time budget: no new subscriber is started after 240 seconds
-(`maxDuration` is 300). The summary's `remaining` counts those not started, and
+first. It has a 240-second time budget (`maxDuration` is 300): no subscriber is
+claimed with less than 60 seconds of it left. The summary's `remaining` counts those not started, and
 the run returns 500 when it is above zero. They are not re-run the same day.
 
 **Owner check:** confirm in the Resend dashboard that your plan's daily, monthly

@@ -183,7 +183,7 @@ test("no client component imports the admin client, directly or through another 
 });
 
 test("the admin client refuses to load in a browser", () => {
-  const imports = { "@supabase/supabase-js": { createClient() {} }, "@/lib/supabase/env": {} };
+  const imports = { "@supabase/supabase-js": { createClient() {} }, "@/lib/supabase/env": {}, "./fetch": {} };
   assert.throws(() => loadAiModule("../../lib/supabase/admin.ts", imports, { window: {} }), /server-only/);
   assert.doesNotThrow(() => loadAiModule("../../lib/supabase/admin.ts", imports));
 });

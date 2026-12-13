@@ -30,9 +30,21 @@ const RESEND_EMAILS_URL = "https://api.resend.com/emails";
 const PROVIDER_TIMEOUT_MS = 15_000;
 const RATE_LIMIT_DEFAULT_DELAY_MS = 2_000;
 const RATE_LIMIT_MAX_DELAY_MS = 10_000;
-// No subscriber is started after this, which leaves the last one time to finish
-// inside `maxDuration`.
+// The run's time budget, which leaves a margin inside `maxDuration`.
 const RUN_BUDGET_MS = 240_000;
+// No subscriber is claimed or retried with less than this left: enough for a
+// claim, a send with its 429 retry, and the logs.
+const SUBSCRIBER_RESERVE_MS = 60_000;
+const MAX_CONSECUTIVE_UNCLEAR = 3;
+// Recorded on a send that the provider may or may not have accepted.
+const UNCONFIRMED_NOTE = "provider-response-unknown";
+// Failures to connect: the request never left, so nothing was accepted.
+const NOT_SENT_ERROR_CODES = new Set([
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
 const SENT_HISTORY_WINDOW_MS = 8 * 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 1000;
 const CRON_MONITOR_SLUG = "newsletter-send";
@@ -53,12 +65,18 @@ type SendResultSummary = {
   attempted: number;
   eligible_users: number;
   failed: number;
-  // Delivered, but not fully recorded. These are also counted in `sent`.
+  // Delivered or possibly delivered, but not fully recorded.
   partial: number;
-  // Not started because the time budget ran out.
+  // Not started because the run stopped early.
   remaining: number;
   sent: number;
   skipped: number;
+  // Why new subscribers stopped being claimed, other than the time budget.
+  stoppedReason?: "provider-unavailable";
+  // Possibly delivered: recorded as sent, but the provider never confirmed it.
+  // Not counted in `sent` or `failed`.
+  unconfirmed?: number;
+  unconfirmedSubscriptionIds?: number[];
 };
 
 // What a dry run reports for each subscriber. It must never carry an address.
@@ -239,8 +257,22 @@ async function runNewsletter(request: Request) {
     });
   };
 
+  const hasTimeForSend = () =>
+    RUN_BUDGET_MS - (Date.now() - startedAt) >= SUBSCRIBER_RESERVE_MS;
+  let consecutiveUnclear = 0;
+  // Each keeps its exact message, so a retry has the same key and body.
+  const unconfirmed: Array<{
+    claimedAt: string;
+    message: Parameters<typeof sendNewsletterEmail>[0];
+    sendLogId: string;
+    subscriptionId: number;
+  }> = [];
+
   for (const [index, subscription] of filteredSubscriptions.entries()) {
-    if (Date.now() - startedAt >= RUN_BUDGET_MS) {
+    const providerUnavailable = consecutiveUnclear >= MAX_CONSECUTIVE_UNCLEAR;
+
+    if (providerUnavailable || !hasTimeForSend()) {
+      if (providerUnavailable) summary.stoppedReason = "provider-unavailable";
       summary.remaining = filteredSubscriptions.length - index;
       break;
     }
@@ -437,6 +469,13 @@ async function runNewsletter(request: Request) {
       { ...renderOptions, tracking: trackingContext },
     );
 
+    // Checked again here: the reads above take time, and a claim must not be
+    // made unless the send and its records can finish.
+    if (!hasTimeForSend()) {
+      summary.remaining = filteredSubscriptions.length - index;
+      break;
+    }
+
     const claimedAt = now.toISOString();
     const claim = await claimSubscription(supabase, subscription, claimedAt);
 
@@ -478,26 +517,44 @@ async function runNewsletter(request: Request) {
       continue;
     }
 
-    const sendResult = await sendNewsletterEmail({
+    const message = {
       captureBaseUrl,
       email: subscription.email,
       debug: isDevelopment,
       html,
       // One key per subscriber per New York day, so Resend deduplicates any
-      // same-day retry after a released claim.
+      // same-day retry.
       idempotencyKey: `newsletter-${subscription.id}-${getNewYorkDate(now)}`,
       headers: emailHeaders,
       subject: buildNewsletterEmailSubject(rankedArticles.length, cadence),
       text,
-    });
+    };
+    const sendResult = await sendNewsletterEmail(message);
 
-    if (sendResult.ok) {
-      summary.sent += 1;
+    consecutiveUnclear =
+      !sendResult.ok && sendResult.unclear ? consecutiveUnclear + 1 : 0;
+
+    // An unclear outcome is recorded like a delivery: the email may have gone,
+    // so the claim stays, its links must work and its stories must not repeat.
+    if (sendResult.ok || sendResult.unclear) {
+      let note: string | null = null;
+
+      if (sendResult.ok) {
+        summary.sent += 1;
+      } else {
+        note = `${UNCONFIRMED_NOTE}: ${sendResult.errorMessage}`;
+        unconfirmed.push({
+          claimedAt,
+          message,
+          sendLogId: trackingContext.sendLogId,
+          subscriptionId: subscription.id,
+        });
+      }
 
       const sendLogId = await insertEmailSendLog(supabase, {
         articleCount: rankedArticles.length,
         email: subscription.email,
-        error: null,
+        error: note,
         sentAt: now.toISOString(),
         status: "sent",
         sendLogId: trackingContext.sendLogId,
@@ -519,7 +576,7 @@ async function runNewsletter(request: Request) {
       const { error: updateError } = await supabase
         .from("newsletter_subscriptions")
         .update({
-          last_error: null,
+          last_error: note,
           last_sent_at: now.toISOString(),
           last_status: "sent",
         })
@@ -531,7 +588,7 @@ async function runNewsletter(request: Request) {
         });
       }
 
-      // The claim stays: the email has gone, whatever was or wasn't recorded.
+      // The claim stays, whatever was or wasn't recorded.
       if (!articlesRecorded || updateError) {
         summary.partial += 1;
       }
@@ -587,6 +644,44 @@ async function runNewsletter(request: Request) {
     }
   }
 
+  // One retry each, with the same key and body: Resend either replays the
+  // earlier acceptance or sends now, and a 409 means it already has the email.
+  const stillUnconfirmed: number[] = [];
+
+  for (const pending of unconfirmed) {
+    const retry = hasTimeForSend()
+      ? await sendNewsletterEmail(pending.message)
+      : null;
+
+    if (!retry || (!retry.ok && !retry.conflict)) {
+      stillUnconfirmed.push(pending.subscriptionId);
+      continue;
+    }
+
+    summary.sent += 1;
+
+    const { error: logError } = await supabase
+      .from("email_send_logs")
+      .update({ error: null })
+      .eq("id", pending.sendLogId);
+    const { error: updateError } = await supabase
+      .from("newsletter_subscriptions")
+      .update({ last_error: null })
+      .eq("id", pending.subscriptionId)
+      .eq("last_sent_at", pending.claimedAt);
+
+    if (logError || updateError) {
+      logApiError("[newsletter][send][confirm]", logError ?? updateError, {
+        subscriptionId: pending.subscriptionId,
+      });
+    }
+  }
+
+  if (stillUnconfirmed.length > 0) {
+    summary.unconfirmed = stillUnconfirmed.length;
+    summary.unconfirmedSubscriptionIds = stillUnconfirmed;
+  }
+
   logApiInfo("[newsletter][send]", {
     mode: delivery.mode,
     attempted: summary.attempted,
@@ -602,7 +697,9 @@ async function runNewsletter(request: Request) {
     remaining: summary.remaining,
     sent: summary.sent,
     skipped: summary.skipped,
+    stoppedReason: summary.stoppedReason,
     subscriptionsConsidered: filteredSubscriptions.length,
+    unconfirmed: stillUnconfirmed.length,
   });
 
   if (isDryRun) {
@@ -620,7 +717,7 @@ async function runNewsletter(request: Request) {
     summary.remaining > 0 ||
     summary.partial > 0 ||
     // An idempotency conflict is attempted but not failed.
-    (summary.failed > 0 && summary.sent === 0);
+    (summary.failed + stillUnconfirmed.length > 0 && summary.sent === 0);
 
   return NextResponse.json(summary, { status: runFailed ? 500 : 200 });
 }
@@ -771,6 +868,8 @@ async function sendNewsletterEmail({
       return {
         // 409 is Resend's answer to a reused or in-flight idempotency key.
         conflict: response.status === 409,
+        // Only a 4xx says the email was definitely not accepted.
+        unclear: response.status < 400 || response.status >= 500,
         errorMessage: `Resend error ${response.status}: ${errorBody}`,
         ok: false as const,
       };
@@ -801,8 +900,12 @@ async function sendNewsletterEmail({
       });
     }
 
+    const code = (error as { cause?: { code?: string } } | null)?.cause?.code;
+
     return {
       conflict: false,
+      // A timeout, or a network error after the request may have been sent.
+      unclear: !NOT_SENT_ERROR_CODES.has(code ?? ""),
       errorMessage:
         error instanceof Error ? error.message : "Unknown send error.",
       ok: false as const,
