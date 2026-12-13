@@ -121,6 +121,44 @@ Measured 2026-12-13 on commit be8f1c1: `npm run build`, `next start` on 127.0.0.
   poll URL lets the CDN answer polls. That needs a check after deployment:
   `X-Vercel-Cache: HIT` on `/api/news?checkForUpdates=1` from a browser.
 
+### After ticket 18 (page weight)
+
+Measured 2026-12-13 on commit 71d51ee, with the same scripts and server setup.
+
+| Metric | After 08 (be8f1c1) | After 18 (71d51ee) | Ticket 18 target |
+|---|---:|---:|---:|
+| Decoded homepage HTML, live feeds | 957 KB | **658 KB** | under 500 KB: **not met** |
+| LCP, desktop | 1,284 ms | **868 ms** | no worse than 1,080 ms: met |
+| DOM nodes on the homepage | 2,726 | **1,501** | — |
+| Transfer on load, desktop | 608 KB | 519 KB | — |
+| Search keystroke, desktop (median / p95) | 24 / 48 ms | 24 / 40 ms | — |
+| Category change, desktop (median) | 12 ms | 20 ms | — |
+| Pill click → visible, desktop | 73 ms | 77 ms | — |
+| Warm homepage (server median) | 185 ms | 189 ms | — |
+
+Client article props for 770 articles serialize to under 350 KB (unit test
+`tests/page-weight.test.mjs`). The remaining HTML is the server-rendered cards plus that payload.
+Reaching 500 KB would mean not sending every article in the first response (for example,
+loading older stories when the reader scrolls or searches). That changes how search and filters
+work, so it is left to the owner (see PRODUCTION_READINESS.md).
+
+**Throttled phone, A/B on the same machine at the same time.** The phone figures (390 px, 4× CPU)
+swing widely from run to run. To tell a regression from noise, the lead measured the commit
+before ticket 18 (b567a23) twice, right after measuring ticket 18 twice:
+
+| Phone metric | Before 18, run 1 | Before 18, run 2 | After 18, run 1 | After 18, run 2 |
+|---|---:|---:|---:|---:|
+| DOMContentLoaded | 7,248 ms | 2,821 ms | 3,486 ms | 2,883 ms |
+| LCP | 6,452 ms | 6,208 ms | 6,556 ms | 6,648 ms |
+| Long tasks (total / longest) | 4,655 / 1,248 ms | 6,656 / 3,466 ms | 6,790 / 3,007 ms | 6,982 / 3,700 ms |
+| Search keystroke (median / p95) | 72 / 248 ms | 96 / 2,168 ms | 96 / 1,376 ms | 88 / 1,208 ms |
+| Category change (median) | 80 ms | 79 ms | 96 ms | 67 ms |
+
+Ticket 18 shows no measurable phone regression. The same code ran slower overnight than at
+00:20 (phone LCP 4,876 ms then), so compare phone numbers only within one table. On a throttled
+phone the median filter interaction stays under 100 ms. Keystrokes during the first seconds after
+load still wait behind hydration long tasks; that remains the main phone performance gap.
+
 **Caveats:**
 - The mobile run's "first request" (326 ms) followed the desktop run with the feed cache already
   warm, so it is not a cold-start figure.
