@@ -2,6 +2,26 @@
 
 Settings that live outside this repository. The owner confirms each one.
 
+## CI and deploys
+
+CI (`.github/workflows/ci.yml`) runs lint, type check, unit tests, the build and a production
+dependency audit (high and above) in `checks`, and the public browser suite in `e2e`. It does not
+block a merge or a deploy by itself. To make it do so:
+
+- [ ] **First run passes.** Push the branch and open a pull request: `checks` and `e2e` are green.
+- [ ] **`main` is protected** (GitHub → Settings → Rules or Branches): changes need a pull request,
+      the `checks` and `e2e` status checks must pass, direct pushes and force pushes are blocked,
+      and administrators cannot bypass the rule.
+- [ ] **Vercel production deploys only from `main`** (Project → Settings → Git: the Production
+      Branch is `main`). Do not deploy to production from a local checkout (`vercel --prod`).
+- [ ] **The production commit is recorded** after each production deploy (the Vercel deployment
+      page shows it):
+
+      Commit: `________` · Date: `________`
+
+The Node version is set in `.nvmrc` and `package.json` `engines` (change both together). Vercel
+only honors the major version, so production runs the latest release of that major.
+
 ## Supabase Auth
 
 In the production Supabase project:

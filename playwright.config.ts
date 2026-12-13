@@ -9,7 +9,9 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
-  reporter: "list",
+  retries: process.env.CI ? 1 : 0,
+  // CI uploads the HTML report when the run fails.
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   globalSetup: "./e2e/support/global-setup.ts",
   use: {
     baseURL: BASE_URL,

@@ -112,6 +112,14 @@ node scripts/e2e-identity.mjs cleanup --email kicker-e2e+abc@example.test --appl
 - A non-loopback URL needs `--allow-remote` and an `--email` equal to `TEST_NEWSLETTER_EMAIL`,
   so `--all-test-identities` is local only.
 
-## Not covered yet
+## In CI
 
-CI wiring is ticket 21.
+The `e2e` job in `.github/workflows/ci.yml` runs `npm run test:e2e` on `ubuntu-latest` with the
+runner's Google Chrome and the Node version in `.nvmrc`. It needs no repository secrets.
+
+- With `CI` set, a failed test is retried once, traces of failed attempts are kept, and an HTML
+  report is written next to the list output.
+- When the job fails, download the `playwright-report` artifact: it holds `playwright-report/`
+  and `test-results/`.
+- CI never runs the backend specs: they need Docker and the owner's schema, so run
+  `npm run test:e2e:all` locally.
