@@ -88,4 +88,40 @@ The rows below are filled in as each ticket lands. They use the same scripts on 
 
 | Ticket | Metric | Before | After |
 |---|---|---:|---:|
-| | | | |
+| 06 | Pill click → new stories visible, desktop | 1,427 ms | **73 ms** |
+| 06 | Pill click → new stories visible, mobile 4× CPU | 3,090 ms | **831 ms** |
+| 06 | Requests after pill click | 1 | **0** |
+| 07 | Search keystroke, desktop (median / p95 / max) | 120 / 248 / 352 ms | **24 / 48 / 48 ms** (0 of 48 over 100 ms) |
+| 07 | Search keystroke, mobile 4× CPU (median / p95 / max) | 1,240 / 3,264 / 6,392 ms | **72** / 1,392 / 1,608 ms (15 of 48 over 100 ms) |
+| 07 | Category change (median), desktop / mobile | 176 / 2,589 ms | **12 / 69 ms** |
+| 07 | Time-window change (median), desktop / mobile | 79 / 741 ms | **12 / 58 ms** |
+| 07 | React #418 hydration errors, America/New_York | 1 (production) | **0** (local build; UTC also 0) |
+| 08 | Homepage, warm (server median), desktop | 271 ms | **185 ms** |
+| 08 | Poll `/api/news?checkForUpdates=1`, warm | 73–83 ms | 67–69 ms; now one stable URL with `public, s-maxage=60, stale-while-revalidate=300` |
+| 08 | Homepage, first request after start (cold feed cache) | 2,636 ms | 2,158 ms |
+| 08 | Forced refresh (median) | 417–444 ms | 70–74 ms; anonymous forced refreshes now reuse the cache for 20 s, and a real refresh took 1,049 ms |
+| — | LCP, desktop | 1,080 ms | 1,284 ms (not improved; the lead image is ticket 18) |
+| — | Long tasks on load, mobile (total / longest) | 4,508 / 2,159 ms | 4,907 / 1,779 ms (unchanged; page weight is ticket 18) |
+| — | JS downloaded | 318 KB | 285 KB |
+| — | CLS | 0 | 0 |
+
+Measured 2026-12-13 on commit be8f1c1: `npm run build`, `next start` on 127.0.0.1:3200, then
+`node scripts/measure-readiness.mjs` (desktop, then `MOBILE=1`) and
+`scripts/probe-hydration-timezone.mjs` for America/New_York and UTC. Raw results:
+`.next/performance/readiness/after-08-desktop.json` and `after-08-mobile.json`.
+
+**Against the targets:**
+- New stories after the pill click: met on desktop (73 ms against 200 ms). On a throttled phone it
+  takes 831 ms, because rendering the new cards is the remaining cost; no network request is
+  involved any more.
+- Filtering under 100 ms: met on desktop at every percentile. On a throttled phone the median is
+  met (72 ms search, 69 ms category), but 15 of 48 keystrokes still exceed 100 ms. They coincide
+  with the long tasks of the 957 KB page, which ticket 18 reduces.
+- Cached updates under 200 ms: the warm poll is 67–69 ms on the server. In production, the stable
+  poll URL lets the CDN answer polls. That needs a check after deployment:
+  `X-Vercel-Cache: HIT` on `/api/news?checkForUpdates=1` from a browser.
+
+**Caveats:**
+- The mobile run's "first request" (326 ms) followed the desktop run with the feed cache already
+  warm, so it is not a cold-start figure.
+- Publisher latency varies from run to run, and these are single runs on one machine.
