@@ -11,6 +11,17 @@ for (const width of [390, 1440]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
 
+    test("the open auth panel has no serious or critical violations", async ({ page }) => {
+      await page.goto("/#public-auth-panel-login");
+      await expect(page.locator("#public-auth-panel").getByLabel("Email address")).toBeFocused();
+
+      const serious = (await axeViolations(page, "#public-auth-panel"))
+        .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+        .map((violation) => ({ id: violation.id, targets: violation.nodes.slice(0, 5).map((node) => node.target.join(" ")) }));
+
+      expect(serious).toEqual([]);
+    });
+
     for (const route of ["/", "/newsletter", "/privacy"]) {
       test(`${route} has no new accessibility violation types`, async ({ page }) => {
         if (route === "/") await openHome(page);

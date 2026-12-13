@@ -237,6 +237,7 @@ test("login route preserves successful and invalid-credential behavior and stops
     "@/lib/ratelimit": { enforceRateLimit: async () => blocked ? Response.json({ error: "Unavailable" }, { status: 503 }) : null },
     "@/lib/supabase/server": { createSupabaseServerClient: async () => ({ auth: { signInWithPassword: async () => { calls++; return { data: { user: { id: "fixture" } }, error: invalid ? { message: "Invalid login credentials" } : null }; } } }) },
     "@/lib/api-logging": { logApiInfo() {}, logApiError() {} },
+    "@/lib/auth-messages": loadAiModule("../../lib/auth-messages.ts"),
     "next/server": { NextResponse: Response },
   });
   const request = () => new Request("https://app.example/api/auth/login", { method: "POST", body: JSON.stringify({ email: "fixture@example.test", password: "fake" }) });

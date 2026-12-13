@@ -43,11 +43,12 @@ export function storyCount(page: Page) {
   return page.getByText(/^\d+ stories( ·|$)/).filter({ visible: true });
 }
 
-export async function axeViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
+export async function axeViolations(page: Page, within?: string) {
+  const builder = new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     // The Next.js development indicator is not part of the app.
-    .exclude("nextjs-portal")
-    .analyze();
+    .exclude("nextjs-portal");
+  if (within) builder.include(within);
+  const { violations } = await builder.analyze();
   return violations;
 }

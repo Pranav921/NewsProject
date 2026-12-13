@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
+import { WRONG_CREDENTIALS_MESSAGE } from "../lib/auth-messages";
 import { openWithPendingStories, showPendingStories, updatePill } from "./support/new-updates";
 import { axeViolations, expect, fixture, isolate, openHome, test } from "./support/test";
 
@@ -118,12 +119,62 @@ const CAPTURES: Capture[] = [
       return { pillHeight: await height() };
     },
   },
+  {
+    state: "auth-panel-signin-mobile",
+    label: "Sign-in panel as opened, phone",
+    width: 390,
+    height: 844,
+    journey: "auth",
+    action: "Open /#public-auth-panel-login",
+    fullPage: false,
+    open: async (page) => {
+      await openSignIn(page);
+      await expect(page.getByRole("button", { name: "Forgot password?" })).toBeInViewport();
+      return { emailFieldFocused: true, ...(await authPanelViolations(page)) };
+    },
+  },
+  {
+    state: "auth-panel-error-desktop",
+    label: "Sign-in panel after wrong credentials, desktop",
+    width: 1440,
+    height: 900,
+    journey: "auth",
+    action: "Submit with Enter; the login response is stubbed as wrong credentials",
+    fullPage: false,
+    open: async (page) => {
+      await page.route("**/api/auth/login", (route) =>
+        route.fulfill({ status: 400, json: { error: WRONG_CREDENTIALS_MESSAGE } }),
+      );
+      await openSignIn(page);
+      const panel = page.locator("#public-auth-panel");
+      await panel.getByLabel("Email address").fill("reader@example.test");
+      await panel.getByLabel("Password").fill("not-the-password");
+      await panel.getByLabel("Password").press("Enter");
+      await expect(page.getByText(WRONG_CREDENTIALS_MESSAGE)).toBeVisible();
+      return authPanelViolations(page);
+    },
+  },
 ];
+
+async function openSignIn(page: Page) {
+  await page.goto("/#public-auth-panel-login");
+  // The panel renders only after hydration, and focuses its first field.
+  await expect(page.locator("#public-auth-panel").getByLabel("Email address")).toBeFocused();
+}
+
+async function authPanelViolations(page: Page) {
+  const violations = await axeViolations(page, "#public-auth-panel");
+  return {
+    authPanelSeriousViolations: violations
+      .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+      .map((violation) => violation.id),
+  };
+}
 
 test("saves screenshots and a manifest for UI review", async ({ browser, contextOptions, baseURL }) => {
   // One test drives every capture, which outgrows the per-test default. A slow
-  // dev server can take 45 s per capture, so allow that for all ten.
-  test.setTimeout(450_000);
+  // dev server can take 45 s per capture, so allow that for all twelve.
+  test.setTimeout(540_000);
   await mkdir("ui-evidence", { recursive: true });
   const captures = [];
 

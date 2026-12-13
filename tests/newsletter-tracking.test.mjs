@@ -297,6 +297,8 @@ for (const [name, routePath] of [["login", "../app/api/auth/login/route.ts"], ["
     const auth = async () => ({ data: { user: { id: "user-1" }, session: {} }, error: failure });
     const { POST } = compile(routePath, {
       "@/lib/api-logging": { logApiError: (...args) => logs.push(args), logApiInfo: (...args) => logs.push(args) },
+      "@/lib/auth-messages": compile("../lib/auth-messages.ts", {}),
+      "@/lib/auth-redirect": { authConfirmUrl: () => undefined },
       "@/lib/ratelimit": { async enforceRateLimit() { return null; } },
       "@/lib/supabase/server": { async createSupabaseServerClient() { return { auth: { signInWithPassword: auth, signUp: auth } }; } },
       "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },

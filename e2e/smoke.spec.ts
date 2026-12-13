@@ -84,6 +84,20 @@ test("filters narrow the list and Clear filters restores it", async ({ page }) =
   await expect(time).toHaveValue("all");
 });
 
+test("a dead email link opens the sign-in form with a plain message", async ({ page }) => {
+  await page.goto("/auth/confirm?next=//evil.example");
+
+  const panel = page.locator("#public-auth-panel");
+  await expect(panel.getByText("This link has expired or was already used. Sign in or request a new link.")).toBeVisible();
+  await expect(panel.getByLabel("Email address")).toBeFocused();
+  await expect(page).toHaveURL(/\/#public-auth-panel-login$/);
+
+  await expect(panel.getByLabel("Email address")).toHaveAttribute("autocomplete", "email");
+  await expect(panel.getByLabel("Password")).toHaveAttribute("autocomplete", "current-password");
+  await panel.getByRole("button", { name: "Sign up", exact: true }).first().click();
+  await expect(panel.getByLabel("Password")).toHaveAttribute("autocomplete", "new-password");
+});
+
 for (const route of ["/about", "/privacy"]) {
   test(`${route} renders`, async ({ page }) => {
     const response = await page.goto(route);

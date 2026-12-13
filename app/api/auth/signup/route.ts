@@ -1,4 +1,6 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
+import { authErrorResponse, CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE } from "@/lib/auth-messages";
+import { authConfirmUrl } from "@/lib/auth-redirect";
 import { enforceRateLimit } from "@/lib/ratelimit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
@@ -31,7 +33,12 @@ export async function POST(request: Request) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
+      options: { emailRedirectTo: authConfirmUrl() },
     });
+
+    // An existing address is answered like a new one, so sign-up cannot be used
+    // to find out who has an account.
+    const alreadyRegistered = error?.code === "user_already_exists" || error?.code === "email_exists";
 
     if (error) {
       // Provider messages can quote the address, so only the code is logged.
@@ -39,24 +46,24 @@ export async function POST(request: Request) {
         code: error.code,
         message: error.name,
       });
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 },
-      );
+      if (!alreadyRegistered) {
+        const { message, status } = authErrorResponse(error);
+        return NextResponse.json({ error: message }, { status });
+      }
     }
 
-    const confirmationRequired = Boolean(data.user && !data.session);
+    const confirmationRequired = alreadyRegistered || Boolean(data.user && !data.session);
 
-    logApiInfo("[auth][signup]", {
-      confirmationRequired,
-      userId: data.user?.id ?? null,
-    });
+    if (!alreadyRegistered) {
+      logApiInfo("[auth][signup]", {
+        confirmationRequired,
+        userId: data.user?.id ?? null,
+      });
+    }
 
     return NextResponse.json({
       confirmationRequired,
-      message: confirmationRequired
-        ? "Sign-up successful. Check your email to confirm your account."
-        : "Sign-up successful.",
+      message: confirmationRequired ? CONFIRMATION_SENT_MESSAGE : "Sign-up successful.",
     });
   } catch (error) {
     // A body parse error quotes the body, so only the error type is logged.
@@ -64,7 +71,7 @@ export async function POST(request: Request) {
       message: error instanceof Error ? error.name : "Unknown error",
     });
     return NextResponse.json(
-      { error: "Unable to sign up right now." },
+      { error: GENERIC_AUTH_MESSAGE },
       { status: 400 },
     );
   }

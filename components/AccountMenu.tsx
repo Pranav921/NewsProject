@@ -2,7 +2,9 @@
 
 import { RefreshButton } from "@/components/RefreshButton";
 import { UserMenu } from "@/components/UserMenu";
+import { focusAccountControl } from "@/lib/auth-focus";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 type AccountMenuProps = {
   className?: string;
@@ -34,6 +36,12 @@ export function AccountMenu({
     : "!min-h-10 !rounded-xl !px-4 !py-2 !text-sm";
   const sharedButtonTone =
     "text-[var(--foreground)] hover:bg-[var(--background)] hover:text-[var(--foreground)]";
+
+  const accountLinkRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    focusAccountControl(accountLinkRef.current);
+  }, [viewerMode]);
 
   function handlePublicAuthOpen(mode: "login" | "signup") {
     if (typeof window === "undefined") {
@@ -102,6 +110,7 @@ export function AccountMenu({
           <Link
             className={`inline-flex items-center justify-center border border-[var(--border)] bg-white font-sans font-medium tracking-normal transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${sharedButtonTone} ${buttonClasses}`}
             href="/account"
+            ref={accountLinkRef}
           >
             Account settings
           </Link>

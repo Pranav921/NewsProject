@@ -1,4 +1,5 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
+import { authErrorResponse, GENERIC_AUTH_MESSAGE } from "@/lib/auth-messages";
 import { enforceRateLimit } from "@/lib/ratelimit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
@@ -39,10 +40,8 @@ export async function POST(request: Request) {
         code: error.code,
         message: error.name,
       });
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 },
-      );
+      const { message, status } = authErrorResponse(error);
+      return NextResponse.json({ error: message }, { status });
     }
 
     logApiInfo("[auth][login]", {
@@ -58,7 +57,7 @@ export async function POST(request: Request) {
       message: error instanceof Error ? error.name : "Unknown error",
     });
     return NextResponse.json(
-      { error: "Unable to log in right now." },
+      { error: GENERIC_AUTH_MESSAGE },
       { status: 400 },
     );
   }

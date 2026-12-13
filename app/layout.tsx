@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Mono, DM_Sans } from "next/font/google";
 import { AnalyticsProvider } from "@/components/AnalyticsProvider";
+import { AuthNotice } from "@/components/AuthNotice";
 import { SITE_NAME } from "@/lib/seo";
 import { Suspense } from "react";
 import "./globals.css";
@@ -81,7 +82,10 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <AnalyticsProvider />
         </Suspense>
-        <div className="flex min-h-full flex-col">{children}</div>
+        <div className="flex min-h-full flex-col">
+          <AuthNotice />
+          {children}
+        </div>
       </body>
     </html>
   );

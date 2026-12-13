@@ -66,6 +66,7 @@ Ports 3300 (public app), 3301 (backend app) and 3302 (capture server) must be fr
 | Spec | Covers |
 |---|---|
 | `e2e/backend/backend-smoke.spec.ts` | A confirmed user made through the local admin API signs in through the UI and is cleaned up |
+| `e2e/backend/auth-journey.spec.ts` | Sign-up, the emailed confirmation link, sign-out, password reset and sign-in with Enter. Restart the stack after a `config.jsonc` change |
 
 The schema is reconstructed from the application code (`e2e/supabase/BASELINE_NOTES.md`), so these
 specs do not prove anything about the production schema.
@@ -109,5 +110,4 @@ node scripts/e2e-identity.mjs cleanup --email kicker-e2e+abc@example.test --appl
 
 ## Not covered yet
 
-Sign-up with email confirmation (ticket 14) and the newsletter journey (ticket 16). CI wiring is
-ticket 21.
+The newsletter journey (ticket 16). CI wiring is ticket 21.

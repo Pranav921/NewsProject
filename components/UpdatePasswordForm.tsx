@@ -1,0 +1,84 @@
+"use client";
+
+import { postAuth } from "@/lib/auth-client";
+import { GENERIC_AUTH_MESSAGE, MIN_PASSWORD_LENGTH } from "@/lib/auth-messages";
+import Link from "next/link";
+import { type FormEvent, useState } from "react";
+
+const INPUT_CLASSES =
+  "mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-700 outline-none focus:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2";
+
+export function UpdatePasswordForm() {
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDone, setIsDone] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setMessage(null);
+
+    try {
+      const result = await postAuth("update-password", { password, confirmation });
+      setIsDone(true);
+      setMessage(result.message ?? GENERIC_AUTH_MESSAGE);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : GENERIC_AUTH_MESSAGE);
+    } finally { setIsSubmitting(false); }
+  }
+
+  return (
+    <div className="max-w-md">
+      {isDone ? null : (
+        // The server validates, so every error reads the same way in the region below.
+        <form className="space-y-3" noValidate onSubmit={handleSubmit}>
+          <label className="block">
+            New password (at least {MIN_PASSWORD_LENGTH} characters)
+            <input
+              className={INPUT_CLASSES}
+              type="password"
+              name="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
+          <label className="block">
+            Confirm new password
+            <input
+              className={INPUT_CLASSES}
+              type="password"
+              name="confirmation"
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+          </label>
+          <button
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+            type="submit"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Working..." : "Set new password"}
+          </button>
+        </form>
+      )}
+
+      <div aria-live="polite">
+        {message ? (
+          <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
+            {message}
+          </p>
+        ) : null}
+      </div>
+
+      {isDone ? (
+        <Link className="mt-3 inline-flex min-h-11 items-center underline underline-offset-2" href="/">
+          Continue to Kicker News
+        </Link>
+      ) : null}
+    </div>
+  );
+}
