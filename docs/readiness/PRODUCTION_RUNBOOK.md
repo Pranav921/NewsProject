@@ -1,0 +1,308 @@
+# Production rollout runbook
+
+A step-by-step guide to putting branch `readiness/product-hardening` into production. Follow the
+steps in order and stop at the first result that does not match what the step says to expect.
+Rollback is at the end.
+
+Each step is marked:
+- **You:** only you can do it (your accounts, passwords or dashboards).
+- **Claude (after you approve):** Claude Code can do it once you say so in the chat, for that
+  exact action.
+
+Never paste a password, API key or connection string into the chat, a commit or a document. Where a
+step needs one, it shows how to type it into your own terminal without saving it.
+
+What ships is described in `PRODUCTION_READINESS.md`. Decisions taken without you are in
+`AUTONOMOUS_DECISIONS.md`.
+
+---
+
+## Before you start
+
+You need:
+- access to GitHub, Vercel, Supabase, Resend and Sentry for Kicker News, plus wherever the
+  `kicker.news` DNS is managed;
+- Docker Desktop (running) and Node 24.12 on your computer;
+- 2–3 hours for steps 1–8. Step 9 waits for the next 13:00 UTC send.
+
+## Step 1 — Review the branch on your computer (You; Claude can run the checks)
+
+1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8 and B1–B10). Each says how to
+   undo it.
+2. Look at the commits:
+   ```powershell
+   git log --oneline origin/main..readiness/product-hardening
+   ```
+3. Run the checks, or ask Claude to run them and report:
+   ```powershell
+   npm ci
+   npm test
+   npm run lint
+   npm run build
+   npm run stack:start        # local Supabase in Docker
+   npm run test:e2e:all
+   npm run dev:check          # sign-up, reset and newsletter against the local stack
+   ```
+4. Click around: `npm run dev` opens the site at http://localhost:3000 against the local stack. Its
+   emails are in Mailpit at http://127.0.0.1:55424. Nothing touches production.
+
+Expect: every command passes.
+
+## Step 2 — Check the real database schema (You, then Claude)
+
+The local test database was rebuilt from the code, because the real schema has never been seen
+here. This step proves that production has everything the code needs. It is read-only: it copies
+table definitions, never data.
+
+**You:**
+1. Supabase → your project → **Connect** (top bar) → **Session pooler** → copy the connection
+   string. It contains `[YOUR-PASSWORD]`.
+   - If you do not know the database password: Project Settings → Database → **Reset database
+     password**. The site does not use this password (it uses API keys), so resetting it does
+     not affect the site.
+2. In PowerShell, in the repository folder, with Docker Desktop running:
+   ```powershell
+   $env:PROD_DB_URL = Read-Host "Paste the connection string with the password filled in"
+   npx supabase@3.6.0 db dump --db-url $env:PROD_DB_URL -f e2e/supabase/production-schema.sql
+   Remove-Item Env:PROD_DB_URL
+   ```
+   `Read-Host` keeps the password out of your command history. `db dump` copies the schema only.
+3. Check that it holds no data. This command must print nothing:
+   ```powershell
+   Select-String -Path e2e/supabase/production-schema.sql -Pattern '^(INSERT|COPY) '
+   ```
+
+**Claude (after you approve "use the schema dump"):** follow `e2e/supabase/BASELINE_NOTES.md`:
+1. replace the reconstructed baseline with the dump;
+2. remove copies of migrations the dump already contains;
+3. reset the local database;
+4. run `npm run schema:check` and `npm run test:e2e:all`;
+5. report every difference.
+
+Expect: `schema:check` and the browser suite pass. If anything fails, stop: the code assumes
+something production does not have, and that is fixed before deploying.
+
+## Step 3 — Send Supabase sign-up emails through Resend (You)
+
+Supabase's built-in email only reaches your own team. Without this step, real readers never get
+confirmation or password-reset emails. Resend already sends the newsletter, so reuse it.
+
+1. Resend → **Domains**: `kicker.news` shows **Verified**. If not, do step 7 first.
+2. Resend → **API Keys** → **Create API key**:
+   - name: `supabase-auth-smtp`;
+   - permission: **Sending access**;
+   - domain: `kicker.news`.
+
+   Copy the key; you will paste it once in the next step.
+3. Supabase → **Authentication** → **Emails** → **SMTP Settings** → **Enable Custom SMTP**:
+
+   | Field | Value |
+   |---|---|
+   | Sender email | `latest@kicker.news` (any address on the verified domain) |
+   | Sender name | `Kicker News` |
+   | Host | `smtp.resend.com` |
+   | Port | `465` |
+   | Username | `resend` |
+   | Password | the API key from step 2 |
+
+   Save.
+4. Supabase → **Authentication** → **Rate Limits** → **Rate limit for sending emails**: raise it
+   from the default (around 30 per hour) to what you expect at launch, for example 100.
+
+Expect: the settings save without an error. Delivery itself is proven in step 9.
+
+## Step 4 — Supabase sign-in settings (You)
+
+In the production Supabase project:
+
+1. **Authentication → Sign In / Providers → Email:**
+   - **Confirm email**: on;
+   - **Minimum password length**: 8.
+2. **Authentication → URL Configuration:**
+   - **Site URL**: `https://www.kicker.news`;
+   - **Redirect URLs**: add `https://www.kicker.news/auth/confirm` and
+     `https://www.kicker.news/auth/confirm?next=/account/update-password`.
+3. **Authentication → Emails → Templates.** Change only the link in each template:
+   - **Confirm signup**:
+     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+   - **Reset password**:
+     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/update-password`
+   - **Change email address** (only if you use it):
+     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change`
+
+   These links work on any device. They open a short page with one button, so mail scanners that
+   open links in advance cannot use them up.
+
+Expect: each setting saves.
+
+## Step 5 — Vercel settings (You)
+
+Vercel → the Kicker News project → **Settings**.
+
+1. **General → Node.js Version**: `24.x`.
+2. **Git → Production Branch**: `main`.
+3. **Environment Variables**, filtered to **Production**. Check names, never paste values into
+   chat:
+
+   | Variable | Production should be |
+   |---|---|
+   | `CRON_SECRET` | Set: long and random |
+   | `APP_BASE_URL`, `NEXT_PUBLIC_APP_BASE_URL` | `https://www.kicker.news` |
+   | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Set |
+   | `RESEND_API_KEY`, `NEWSLETTER_MAILING_ADDRESS` | Set |
+   | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Set (sign-in and newsletter sign-up need them) |
+   | `REDIS_KEYSPACE` | Unset, or `prod-legacy` (any other value stops the app on purpose) |
+   | `NEXT_PUBLIC_SENTRY_DSN` | Set (this is the variable that turns error reporting on) |
+   | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set (used at build time) |
+   | `NEWSLETTER_DELIVERY_MODE` | Unset (production then sends for real) |
+   | `TEST_NEWSLETTER_EMAIL` | Unset, except during step 9 |
+   | `RESEND_API_BASE_URL` | Unset (local tests only) |
+   | `AI_*`, `ANTHROPIC_API_KEY` | Unchanged; AI stays off unless you turn it on |
+
+4. **Preview** environment: `REDIS_KEYSPACE` is `preview` (or unset), and `TEST_NEWSLETTER_EMAIL`
+   is unset.
+
+## Step 6 — Apply the database migration (You; Claude prepares)
+
+One migration ships: `supabase/migrations/20261213_add_saved_article_length_limits.sql`. It adds
+length limits to new saved stories and leaves existing rows alone.
+
+1. Supabase → **SQL Editor** → **New query**.
+2. Check that the two earlier migrations are applied. Paste each check, and expect one row each:
+   ```sql
+   select column_name from information_schema.columns
+   where table_schema = 'public' and table_name = 'newsletter_subscriptions'
+     and column_name in ('article_mode', 'sort_order');   -- expect 2 rows
+   select column_name from information_schema.columns
+   where table_schema = 'public' and table_name = 'saved_articles'
+     and column_name = 'category';                         -- expect 1 row
+   ```
+   If a row is missing, run that earlier migration file first (both are safe to re-run).
+3. Paste the whole migration file and click **Run**. It stops after 5 seconds rather than
+   blocking readers if the table is busy; if that happens, run it again later.
+4. Verify:
+   ```sql
+   select conname, convalidated
+   from pg_constraint
+   where conname = 'saved_articles_length_limits';
+   ```
+   Expect one row with `convalidated = false`, which means existing rows were not checked.
+
+## Step 7 — Check email DNS (You)
+
+1. Resend → **Domains** → `kicker.news`. Every record shows **Verified**: SPF (TXT), DKIM (TXT)
+   and the MX record for the sending subdomain. If one is not verified, copy the exact name and
+   value Resend shows into your DNS provider, wait, then click **Verify**.
+2. DMARC: your DNS has a TXT record at `_dmarc.kicker.news`. Start with
+   `v=DMARC1; p=none; rua=mailto:latest@kicker.news`, and tighten to `p=quarantine` after a few
+   clean weeks.
+3. Check from PowerShell:
+   ```powershell
+   Resolve-DnsName -Type TXT _dmarc.kicker.news
+   Resolve-DnsName -Type TXT resend._domainkey.kicker.news
+   ```
+
+Expect: both return a record. Final proof is the real email in step 9 showing SPF, DKIM and DMARC
+**PASS**.
+
+## Step 8 — Pull request, CI and deploy
+
+1. **Claude (after you approve "push the branch and open a pull request"):**
+   ```powershell
+   git push -u origin readiness/product-hardening
+   gh pr create --base main --head readiness/product-hardening
+   ```
+2. **You:** in the pull request, wait for the `checks` and `e2e` jobs to turn green. Claude can
+   watch them and fix failures after you approve.
+3. **You:** open the Vercel **Preview** link from the pull request and check:
+   - the homepage, filters, the "new stories" pill and `/newsletter`;
+   - `https://<preview-url>/api/health/newsletter` shows `"deliveryMode":"dry-run"`.
+
+   The preview uses the production database, so sign in only with your own test account.
+4. **You:** GitHub → **Settings → Branches** → add a rule for `main`:
+   - require a pull request;
+   - require the `checks` and `e2e` status checks;
+   - block force pushes.
+5. **You (or Claude after you approve "merge"):** merge the pull request with **Create a merge
+   commit**. Vercel deploys `main` to production.
+6. **You or Claude (read-only checks):**
+   - `https://www.kicker.news` loads;
+   - `https://www.kicker.news/api/health/newsletter` shows `"deliveryMode":"live"` and
+     `"testGateActive":false`;
+   - `curl.exe -sI https://www.kicker.news` shows the security headers and
+     `Strict-Transport-Security`;
+   - Sentry shows no new error groups in 30 minutes.
+   - After the site has been idle for 30 minutes or more, Vercel → **Logs**, search
+     `[rss][snapshot]`: `failedFeeds` should stay near 0.
+
+## Step 9 — One real newsletter to your own inbox (You)
+
+1. Pick an address you read, for example `you+kicker@gmail.com` (Gmail delivers `+` addresses to
+   you).
+2. On https://www.kicker.news, create an account with it. The confirmation email arrives:
+   - click the link;
+   - press the button on the page that opens;
+   - you land signed in.
+
+   This proves step 3 and step 4.
+3. Account → Newsletter: subscribe (Daily).
+4. Vercel → Environment Variables → Production: set `TEST_NEWSLETTER_EMAIL` to that address, then
+   redeploy (**Deployments → … → Redeploy**). Every send now goes only to that address.
+5. Dry run first. In Vercel, also set `NEWSLETTER_DELIVERY_MODE` to `dry-run` (Production) and
+   redeploy. Then, in PowerShell:
+   ```powershell
+   $env:CRON = Read-Host "CRON_SECRET"
+   curl.exe -H "Authorization: Bearer $env:CRON" "https://www.kicker.news/api/send-newsletter?email=you%2Bkicker%40gmail.com"
+   ```
+   Expect a summary naming one recipient and `dry-run`, and no email.
+6. Live send to yourself:
+   - remove `NEWSLETTER_DELIVERY_MODE` and redeploy (`TEST_NEWSLETTER_EMAIL` stays set);
+   - run the same `curl.exe` command again.
+
+   Then check the inbox:
+   - the email arrived, and not in spam;
+   - **Show original** shows SPF, DKIM and DMARC **PASS**;
+   - a story link opens the right article;
+   - **Unsubscribe** shows a confirmation page, and pressing its button unsubscribes you;
+   - Account → Newsletter: subscribe again.
+7. Remove `TEST_NEWSLETTER_EMAIL` and redeploy. Run `Remove-Item Env:CRON`.
+8. The next day after 13:00 UTC (8 a.m. Eastern in winter, 9 a.m. in summer):
+   - Sentry → **Crons** → `newsletter-send` is OK;
+   - `/api/health/newsletter` shows a recent `lastSuccessfulSendAt`;
+   - your inbox has the email.
+
+## Step 10 — Test account afterwards (You)
+
+Easiest: keep it. You receive every newsletter, which is a free daily check that sending works.
+
+To delete it:
+1. Supabase → **Authentication → Users** → find the address → copy its user id.
+2. SQL Editor. Replace both placeholders, run the `select`s first, then the whole block:
+   ```sql
+   select id, email from auth.users where email = 'TEST_ADDRESS';  -- expect exactly one row
+   begin;
+   delete from public.email_open_events        where email = 'TEST_ADDRESS';
+   delete from public.email_click_events       where email = 'TEST_ADDRESS' or user_id = 'USER_ID';
+   delete from public.newsletter_sent_articles where email = 'TEST_ADDRESS' or user_id = 'USER_ID';
+   delete from public.email_send_logs          where email = 'TEST_ADDRESS' or user_id = 'USER_ID';
+   delete from public.newsletter_subscriptions where email = 'TEST_ADDRESS' or user_id = 'USER_ID';
+   delete from public.saved_articles           where user_id = 'USER_ID';
+   delete from public.user_preferences         where user_id = 'USER_ID';
+   delete from public.user_alert_keywords      where user_id = 'USER_ID';
+   commit;
+   ```
+3. Authentication → Users → the account → **Delete user**.
+
+Only run this after step 2 confirmed the schema. It touches no other account.
+
+## Rollback
+
+| Problem | What to do | Who | Time |
+|---|---|---|---|
+| Anything wrong after deploy | Vercel → **Deployments** → previous production deployment → **Promote** | You | 1 minute |
+| Newsletter misbehaving | Vercel → set `NEWSLETTER_DELIVERY_MODE` = `dry-run` (Production) → Redeploy. Nothing is sent until you remove it | You | 2 minutes |
+| Bad code on `main` | `git revert -m 1 <merge commit>` and push; Vercel deploys the revert | Claude (after you approve) | 5 minutes |
+| Migration problem | SQL Editor: `alter table public.saved_articles drop constraint saved_articles_length_limits;` | You | seconds |
+| Sign-up emails failing | Supabase → SMTP Settings → turn custom SMTP off (team-only email again); restore the old templates | You | minutes |
+
+No step deletes or rewrites existing data, so rolling back the code never needs a data restore.

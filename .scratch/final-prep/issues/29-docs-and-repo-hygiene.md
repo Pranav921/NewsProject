@@ -6,7 +6,7 @@ small Sentry inconsistency in code. This ticket fixes them. Every item below nam
 what is true in the code today. Verify each against the code before changing it, and do not
 copy wording that contradicts the code.
 
-**Blocked by:** 26, 28
+**Blocked by:** 26, 28 (and runs after 37, 38 and 39, so the documents describe the final code)
 
 **Status:** ready-for-agent
 
@@ -74,6 +74,17 @@ copy wording that contradicts the code.
   - the "Last reviewed" line;
   - the Ask Kicker status lines in `PROJECT_OVERVIEW.md` and `docs/ASK_KICKER_AI.md`, which
     contradict each other.
+- [ ] The production documents agree with the code and with each other:
+  - `docs/readiness/PRODUCTION_RUNBOOK.md` (step-by-step) and `docs/readiness/PRODUCTION_READINESS.md` (what ships and why) give the same answers for:
+    - Vercel variables, including the Sentry enable rule above;
+    - Supabase Auth settings and templates;
+    - the interstitial button labels;
+    - the staged real-inbox test;
+    - rollback.
+  - `PRODUCTION_READINESS.md` links to the runbook for the steps instead of repeating them differently.
+  - Section 7's page-weight and phone rows match `docs/readiness/PERFORMANCE.md`.
+  - Section 8 records D5 as decided (`docs/readiness/D5_SHARED_CACHE.md`: no shared snapshot for now, with the conditions for revisiting) and D7 as done (ticket 27). Questions still open stay listed as the owner's decisions: D8, privacy wording and retention, the 500 KB target, KN-47 and KN-54.
+  - Every `npm run` command the runbook names exists in `package.json`.
 - [ ] [critical] [checks] `npm test` passes
 - [ ] [checks] `npm run lint` passes
 
@@ -100,6 +111,9 @@ copy wording that contradicts the code.
 - docs/ASK_KICKER_EVAL.md
 - docs/REDIS_KEYSPACES.md
 - docs/readiness/PRODUCTION_READINESS.md
+- docs/readiness/PRODUCTION_RUNBOOK.md
+- docs/readiness/D5_SHARED_CACHE.md
+- docs/readiness/PERFORMANCE.md
 - docs/readiness/AUDIT_LEDGER.md
 - PROJECT_OVERVIEW.md
 - README.md
