@@ -25,7 +25,8 @@ function fixture(env = { REDIS_KEYSPACE: "dev" }) {
 
 test("Ask Redis keys are separate across dev/preview/prod, hash private identifiers, and preserve legacy prefixes", async () => {
   const groups = [];
-  for (const env of [{ REDIS_KEYSPACE: "dev" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: "production" }]) {
+  const production = { VERCEL_ENV: "production", NODE_ENV: "production" };
+  for (const env of [{ REDIS_KEYSPACE: "dev" }, { VERCEL_ENV: "preview" }, production]) {
     const f = fixture(env); const store = f.create(); const prefix = keyspace.getRedisKeyspace(env).askPrefix;
     await store.admit("PRIVATE-user", "192.0.2.1", "owner-a"); await store.getCached("PRIVATE-question");
     await store.reserve("PRIVATE-user", "owner-a", settings.readAskConfig(MODEL)); await store.start("PRIVATE-user", "owner-a");
@@ -42,13 +43,13 @@ test("Ask Redis keys are separate across dev/preview/prod, hash private identifi
     groups.push(new Set(f.calls.flatMap(call => call.keys)));
   }
   for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) for (const key of groups[i]) assert.equal(groups[j].has(key), false);
-  assert.equal(keyspace.getRedisKeyspace({ VERCEL_ENV: "production" }).briefingPrefix, "kicker:{ai-briefing}:v1:");
+  assert.equal(keyspace.getRedisKeyspace(production).briefingPrefix, "kicker:{ai-briefing}:v1:");
 });
 
 test("Ask Redis rejects missing credentials and ambiguous namespace before constructing a client", () => {
   const f = fixture(); assert.throws(() => f.module.createAskStore({}), { code: "redis-unavailable" });
   assert.throws(() => f.create({ REDIS_KEYSPACE: undefined }), { code: "invalid-configuration" });
-  assert.throws(() => f.create({ VERCEL_ENV: "production" }), { code: "invalid-configuration" });
+  assert.throws(() => f.create({ VERCEL_ENV: "production", NODE_ENV: "production" }), { code: "invalid-configuration" });
   assert.equal(f.constructors(), 0);
 });
 

@@ -35,9 +35,10 @@ function loadRoute(routePath, { existing = null, user = { id: "user-1", email: "
 }
 function request(body) { return new Request("https://example.com/api/newsletter-subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
 
-function loadHealth({ env = {}, logs = [], error = null, adminError = null } = {}) {
+function loadHealth({ env = {}, logs = [], error = null, adminError = null, clock = { now: 0 }, queries = [] } = {}) {
   const admin = { from(table) {
     assert.equal(table, "email_send_logs");
+    queries.push(clock.now);
     let rows = logs;
     return {
       select(columns) { assert.equal(columns, "sent_at"); return this; },
@@ -55,11 +56,11 @@ function loadHealth({ env = {}, logs = [], error = null, adminError = null } = {
   };
   const code = ts.transpileModule(readFileSync(new URL("../app/api/health/newsletter/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
-  runInNewContext(code, { exports, require(name) { assert.ok(imports[name], `Unexpected dependency ${name}`); return imports[name]; }, process: { env }, URL, Error });
+  runInNewContext(code, { exports, require(name) { assert.ok(imports[name], `Unexpected dependency ${name}`); return imports[name]; }, process: { env }, URL, Error, Date: { now: () => clock.now } });
   return exports.GET;
 }
 
-const productionHealthEnv = { VERCEL: "1", VERCEL_ENV: "production", APP_BASE_URL: "https://kicker.example", RESEND_API_KEY: "fixture-key" };
+const productionHealthEnv = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production",APP_BASE_URL: "https://kicker.example", RESEND_API_KEY: "fixture-key" };
 const sendLog = (status, sent_at) => ({ id: "private-id", email: "reader@example.com", status, sent_at });
 
 test("newsletter health reports the delivery settings and the last successful send", async () => {
@@ -95,6 +96,34 @@ for (const [name, options] of [
     assert.deepEqual([body.ok, body.lastSuccessfulSendAt], [false, null]);
   });
 }
+
+test("newsletter health queries the database once per 30 seconds and again after expiry", async () => {
+  const clock = { now: 1_000 };
+  const queries = [];
+  const logs = [sendLog("sent", "2026-04-13T13:00:00.000Z")];
+  const get = loadHealth({ env: productionHealthEnv, logs, clock, queries });
+  const lastSend = async () => (await (await get()).json()).lastSuccessfulSendAt;
+
+  // Requests that arrive together share the one query.
+  assert.deepEqual(await Promise.all([lastSend(), lastSend()]), ["2026-04-13T13:00:00.000Z", "2026-04-13T13:00:00.000Z"]);
+  logs.push(sendLog("sent", "2026-04-14T13:00:00.000Z"));
+  clock.now += 29_999;
+  assert.equal(await lastSend(), "2026-04-13T13:00:00.000Z");
+  assert.deepEqual(queries, [1_000]);
+
+  clock.now += 1;
+  assert.equal(await lastSend(), "2026-04-14T13:00:00.000Z");
+  assert.deepEqual(queries, [1_000, 31_000]);
+});
+
+test("newsletter health caches a failed database check with its 503", async () => {
+  const clock = { now: 0 };
+  const queries = [];
+  const get = loadHealth({ env: productionHealthEnv, error: { message: "fixture database failure" }, clock, queries });
+  assert.deepEqual([(await get()).status, (await get()).status, queries.length], [503, 503, 1]);
+  clock.now = 30_000;
+  assert.deepEqual([(await get()).status, queries.length], [503, 2]);
+});
 
 test("analytics counts delivered articles from sent runs only", async () => {
   const log = (status, article_count) => ({ subscription_id: 17, email: "user@example.com", status, error: null, article_count, sent_at: `2026-04-14T13:00:0${article_count % 10}.000Z` });

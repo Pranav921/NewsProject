@@ -579,9 +579,13 @@ daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
 1. **Auth** — every environment requires `Authorization: Bearer ${CRON_SECRET}`;
    otherwise 401. The delivery mode (`live`, `dry-run` or `capture`) is then
    resolved by
-   [lib/newsletter-delivery-mode.ts](lib/newsletter-delivery-mode.ts): only Vercel
-   production is live by default, dry-run sends and writes nothing, and capture
-   is limited to a loopback provider URL and a loopback Supabase.
+   [lib/newsletter-delivery-mode.ts](lib/newsletter-delivery-mode.ts): only a
+   production build on Vercel production (`VERCEL=1`, `VERCEL_ENV=production`
+   and `NODE_ENV=production`) is live by default, dry-run sends and writes
+   nothing, and capture is limited to a loopback provider URL and a loopback
+   Supabase. The two Vercel production values with any other `NODE_ENV` (values
+   pulled into a local env file) are refused with 500. Live delivery elsewhere
+   needs `TEST_NEWSLETTER_EMAIL`.
    **Configuration check** — before any subscriber is loaded, `APP_BASE_URL` must
    be an absolute http(s) URL (in every mode), the Supabase variables must be
    present, and live or capture mode needs `RESEND_API_KEY`. Otherwise the run
@@ -675,7 +679,9 @@ in Sentry.
 that address is sent to), `deliveryMode` (`null` if the delivery settings are
 refused) and `lastSuccessfulSendAt` (newest `sent` row in `email_send_logs`, or
 `null`; unconfirmed sends are `sent` rows, so they count). It returns 503 with
-`ok: false` when the database cannot be read.
+`ok: false` when the database cannot be read. The endpoint is public, so each
+server instance caches the database check, failures included, for 30 seconds;
+`ok` and `lastSuccessfulSendAt` can be that old.
 
 **Owner check: Resend plan limits.** The code does not know the plan's daily,
 monthly or per-second sending limits. Check in the Resend dashboard that they
@@ -898,7 +904,7 @@ of erroring.
 
 ## 13. Database Schema (as used by the code)
 
-Eight tables. Two incremental migrations are checked in; the base schema is
+Eight tables. Three incremental migrations are checked in; the base schema is
 managed in the Supabase project:
 
 - [20260424_add_newsletter_article_mode.sql](supabase/migrations/20260424_add_newsletter_article_mode.sql)
@@ -908,6 +914,12 @@ managed in the Supabase project:
   CHECK allowing `default` or `category`) and nullable `saved_articles.category`
   with a CHECK for the ten category keys. Apply it before deploying category
   settings and saved-story changes. Existing subscribers retain their old order.
+- [20261213_add_saved_article_length_limits.sql](supabase/migrations/20261213_add_saved_article_length_limits.sql)
+  adds a `NOT VALID` CHECK on `saved_articles` text lengths (`title` 500,
+  `article_link` 2048, `source` 200, `summary` 2000): existing rows are left
+  alone and every new write is checked. It sets `lock_timeout = '5s'`, so it
+  fails instead of blocking the table behind a long transaction; if it times
+  out, run the whole file again at a quiet time.
 
 | Table | Columns the code reads/writes |
 |---|---|
@@ -1292,8 +1304,9 @@ failures return a sanitized retryable 503 rather than escaping as a 500.
 
 See [Redis keyspaces](docs/REDIS_KEYSPACES.md) for exact prefixes, tests and the
 unapproved future production rollover. Local use requires `REDIS_KEYSPACE=dev`;
-Vercel's server-provided `VERCEL_ENV` selects dev/preview/production. Missing or
-conflicting selection with configured Redis fails closed. IP limiter keys and all
+Vercel's server-provided `VERCEL_ENV` selects dev/preview/production. The
+production keys also require a production build (`NODE_ENV=production`). Missing
+or conflicting selection with configured Redis fails closed. IP limiter keys and all
 AI cache, RSS snapshot, user limit, daily budget, lease and cooldown keys use this
 policy. Dev and preview have separate prefixes and AI hash tags; production keeps
 `@upstash/ratelimit` and `kicker:{ai-briefing}:v1:` unchanged. Legacy keys must not

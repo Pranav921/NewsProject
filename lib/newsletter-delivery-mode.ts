@@ -7,8 +7,9 @@ type NewsletterDeliveryDecision =
 
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// Local environment files can hold production credentials, so only Vercel
-// production sends by default. NODE_ENV describes a build, not a deployment.
+// Local environment files can hold production credentials, so only a production
+// build on Vercel production sends by default. NODE_ENV describes a build, not a
+// deployment, so it is required as well as the Vercel values, never instead.
 export function resolveNewsletterDeliveryMode(
   env: Record<string, string | undefined>,
 ): NewsletterDeliveryDecision {
@@ -17,6 +18,17 @@ export function resolveNewsletterDeliveryMode(
   // An unidentifiable Vercel run must fail loudly, never silently skip sends.
   if (env.VERCEL === "1" && !deployment) {
     return { ok: false, reason: "VERCEL_ENV is missing on a Vercel deployment." };
+  }
+
+  // `vercel env pull` can copy both Vercel values into a local env file. A
+  // development server then fails loudly instead of sending or dry-running.
+  const isVercelProduction = env.VERCEL === "1" && deployment === "production";
+
+  if (isVercelProduction && env.NODE_ENV !== "production") {
+    return {
+      ok: false,
+      reason: "Vercel production values require a production build (NODE_ENV=production).",
+    };
   }
 
   const requested = env.NEWSLETTER_DELIVERY_MODE?.trim() ?? "";
@@ -32,12 +44,10 @@ export function resolveNewsletterDeliveryMode(
     };
   }
 
-  // `vercel env pull` can copy VERCEL_ENV=production into a local env file, so
-  // that value alone does not identify the production deployment.
-  const isProduction = env.VERCEL === "1" && deployment === "production";
-  const mode = requested || (isProduction ? "live" : "dry-run");
+  // VERCEL_ENV alone does not identify the production deployment either.
+  const mode = requested || (isVercelProduction ? "live" : "dry-run");
 
-  if (mode === "live" && !isProduction && !env.TEST_NEWSLETTER_EMAIL?.trim()) {
+  if (mode === "live" && !isVercelProduction && !env.TEST_NEWSLETTER_EMAIL?.trim()) {
     return {
       ok: false,
       reason: "Live delivery outside production requires TEST_NEWSLETTER_EMAIL.",

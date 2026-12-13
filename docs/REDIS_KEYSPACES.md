@@ -9,8 +9,10 @@ command allowance, availability and billing are also shared.
 ## Selection and prefixes
 
 `lib/redis-keyspace.ts` is server-only. No request header, cookie, query parameter,
-browser setting or NEXT_PUBLIC variable selects a keyspace. NODE_ENV is not used
-to select production: local `next start` also uses production build mode.
+browser setting or NEXT_PUBLIC variable selects a keyspace. NODE_ENV alone does
+not select production: local `next start` also uses production build mode. The
+production keys require it as well: `VERCEL_ENV=production` with any other
+NODE_ENV (values pulled into a local env file) is rejected.
 
 | Server configuration | IP rate-limit SDK prefix | AI store prefix |
 |---|---|---|

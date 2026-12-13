@@ -57,7 +57,7 @@ Names only. Check them in the Vercel dashboard; never paste values into chat or 
 
 | Variable | Production requirement |
 |---|---|
-| `VERCEL`, `VERCEL_ENV` | Set by Vercel. `/api/health/newsletter` must report `deliveryMode: "live"`; otherwise the cron only dry-runs |
+| `VERCEL`, `VERCEL_ENV` | Set by Vercel. `/api/health/newsletter` must report `deliveryMode: "live"`; otherwise the cron only dry-runs, or fails when it is `null`. Live delivery and the production Redis keys also require a production build (`NODE_ENV=production`, set by the build; never set it by hand). The health check's database result (`ok`, `lastSuccessfulSendAt`) is cached per server instance for 30 seconds |
 | `CRON_SECRET` | Set, long and random. Vercel Cron sends it automatically |
 | `NEWSLETTER_DELIVERY_MODE` | Unset (production defaults to `live`) or `live`. Setting `dry-run` stops all sends at once (kill switch) |
 | `TEST_NEWSLETTER_EMAIL` | Unset, except during stage 6. While set, every send, including the daily cron, goes only to that address |
@@ -145,7 +145,8 @@ In the production Supabase project:
 - [ ] `supabase/migrations/20261213_add_saved_article_length_limits.sql` is applied. It is the only
       migration on this branch: a `NOT VALID` check constraint that leaves existing rows alone. The
       browser writes saved stories directly, so until it is applied their length limits hold only
-      in the app.
+      in the app. It sets a 5 s lock timeout, so it fails instead of blocking `saved_articles`
+      behind a long transaction; if it times out, run the whole file again at a quiet time.
 - [ ] `email_send_logs.id` is a `uuid`; tracking links depend on it.
 - [ ] Both earlier repo migrations (`20260424`, `20261030`) are applied (audit KN-46).
 - [ ] The read-only schema dump replaces the local test baseline: run

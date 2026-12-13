@@ -3,7 +3,8 @@ import "server-only";
 type ServerEnvironment = Record<string, string | undefined>;
 
 // Vercel's deployment environment is server-controlled. NODE_ENV describes a
-// build mode, so it cannot distinguish local next start from real production.
+// build mode, so it cannot select production by itself. It is also required for
+// the production keys, so a development server with pulled values never uses them.
 export function getRedisKeyspace(env: ServerEnvironment = process.env) {
   const deployment = env.VERCEL_ENV?.trim();
   const configured = env.REDIS_KEYSPACE?.trim();
@@ -13,6 +14,9 @@ export function getRedisKeyspace(env: ServerEnvironment = process.env) {
     else if (deployment === "preview") environment = "preview";
     else if (deployment === "development") environment = "dev";
     else throw new Error("redis-keyspace-invalid");
+    if (environment === "prod" && env.NODE_ENV !== "production") {
+      throw new Error("redis-keyspace-production-build-required: VERCEL_ENV=production needs NODE_ENV=production");
+    }
     const expected = environment === "prod" ? "prod-legacy" : environment;
     if (configured && configured !== expected) throw new Error("redis-keyspace-conflict");
   } else {

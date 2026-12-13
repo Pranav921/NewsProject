@@ -250,6 +250,7 @@ for (const [name, env] of [
   ["live outside production without a test address", { ...localEnv, NEWSLETTER_DELIVERY_MODE: "live" }],
   ["live outside production with a blank test address", { ...localEnv, NEWSLETTER_DELIVERY_MODE: "live", TEST_NEWSLETTER_EMAIL: "  " }],
   ["live with VERCEL_ENV=production but no VERCEL=1 or test address", { ...localEnv, VERCEL_ENV: "production", NEWSLETTER_DELIVERY_MODE: "live" }],
+  ["pulled production values on a development server", { ...productionEnv, NODE_ENV: "development" }],
   ["VERCEL=1 without VERCEL_ENV",{ ...productionEnv, VERCEL_ENV: undefined }],
   ["VERCEL=1 with an empty VERCEL_ENV", { ...productionEnv, VERCEL_ENV: "", NEWSLETTER_DELIVERY_MODE: "dry-run" }],
   ["an unknown delivery mode", { ...productionEnv, NEWSLETTER_DELIVERY_MODE: "dryrun" }],
@@ -853,8 +854,20 @@ test("nothing is sent to Sentry when it is disabled or the request is unauthoriz
 
 test("the delivery mode helper resolves defaults from the deployment environment", () => {
   const resolve = deliveryMode.resolveNewsletterDeliveryMode;
-  assert.deepEqual(resolve({ VERCEL: "1", VERCEL_ENV: "production" }), { ok: true, mode: "live" });
-  assert.deepEqual(resolve({ VERCEL: "1", VERCEL_ENV: "production", NEWSLETTER_DELIVERY_MODE: "" }), { ok: true, mode: "live" });
+  const production = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production" };
+  assert.deepEqual(resolve(production), { ok: true, mode: "live" });
+  assert.deepEqual(resolve({ ...production, NEWSLETTER_DELIVERY_MODE: "" }), { ok: true, mode: "live" });
+  assert.deepEqual(resolve({ ...production, NEWSLETTER_DELIVERY_MODE: "dry-run" }), { ok: true, mode: "dry-run" });
+  assert.deepEqual(resolve({ ...production, TEST_NEWSLETTER_EMAIL: "reader@example.com" }), { ok: true, mode: "live" });
+  assert.deepEqual(resolve({ NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "preview" }), { ok: true, mode: "dry-run" });
+  // Pulled production values without a production build are refused outright.
+  for (const NODE_ENV of ["development", "test", undefined]) {
+    for (const extra of [{}, { NEWSLETTER_DELIVERY_MODE: "live" }, { NEWSLETTER_DELIVERY_MODE: "dry-run" }, { TEST_NEWSLETTER_EMAIL: "reader@example.com" }]) {
+      const decision = resolve({ ...production, NODE_ENV, ...extra });
+      assert.equal(decision.ok, false, `${NODE_ENV} ${JSON.stringify(extra)}`);
+      assert.match(decision.reason, /production build \(NODE_ENV=production\)/);
+    }
+  }
   assert.deepEqual(resolve({ VERCEL_ENV: "production" }), { ok: true, mode: "dry-run" });
   assert.equal(resolve({ VERCEL_ENV: "production", NEWSLETTER_DELIVERY_MODE: "live" }).ok, false);
   assert.deepEqual(resolve({ VERCEL_ENV: "production", NEWSLETTER_DELIVERY_MODE: "live", TEST_NEWSLETTER_EMAIL: "reader@example.com" }), { ok: true, mode: "live" });
