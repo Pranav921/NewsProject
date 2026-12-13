@@ -58,8 +58,11 @@ test("snapshot names unavailable publishers and logs only the failure category",
   assert.ok(!JSON.stringify(logs).match(/https?:|Homepage|fetch failed/), "no URLs, bodies or raw error text in feed logs");
 });
 
-test("a failed refresh keeps last good stories and reports them as stale with their success time", async () => {
+test("a failed refresh keeps last good stories and reports them as stale with their success time", async (t) => {
   let failTech = false;
+  let elapsed = 0;
+  const realNow = Date.now;
+  t.mock.method(Date, "now", () => realNow() + elapsed); // before loadRss, which creates the cache
   const rss = loadRss(async (url) => {
     if (failTech && url.endsWith("tech")) return new Response("Busy", { status: 503 });
     const id = url.includes("moved") ? "m" : url.includes("gone") ? "g" : url.endsWith("tech") ? "tech" : "main";
@@ -69,6 +72,7 @@ test("a failed refresh keeps last good stories and reports them as stale with th
   assert.deepEqual(plain(healthy.feedStatus), { failedFeeds: 0, staleFeeds: 0, issues: [] });
   failTech = true;
   const before = Date.now();
+  elapsed = 21000; // past the forced-refresh throttle
   const snapshot = await rss.getNewsSnapshot({ fresh: true });
   assert.equal(snapshot.articles.length, 4, "the cached technology story is still served (identity and dedupe unchanged)");
   const [issue] = plain(snapshot.feedStatus.issues);

@@ -6,7 +6,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
+  // API handlers authenticate from cookies themselves, and the Sentry tunnel needs no session.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api/|monitoring$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

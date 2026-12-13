@@ -1,6 +1,7 @@
 import { expect, fixture, openHome, storyCount, test } from "./support/test";
 
-const LEAD_TITLE = fixture.articles.find((article) => article.title.startsWith("Breaking:"))!.title;
+const LEAD = fixture.articles.find((article) => article.title.startsWith("Breaking:"))!;
+const LEAD_TITLE = LEAD.title;
 
 let errors: string[] = [];
 
@@ -24,6 +25,22 @@ test("homepage renders the fixture lead and cards", async ({ page }) => {
   await expect(cards).toHaveCount(30);
   await expect(page.getByText("Showing 30 of 60 stories")).toBeVisible();
   await expect(storyCount(page)).toHaveText(/^60 stories/);
+});
+
+test("the lead headline is clickable below the desktop layout", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Sets its own widths, so the desktop project covers it.");
+  await openHome(page);
+  const headline = page.getByRole("link", { name: `Open article: ${LEAD_TITLE}` }).filter({ visible: true });
+
+  for (const width of [640, 768, 820, 1000]) {
+    await page.setViewportSize({ width, height: 900 });
+    await headline.scrollIntoViewIfNeeded();
+    const hitHref = await headline.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return document.elementFromPoint(left + width / 2, top + height / 2)?.closest("a")?.getAttribute("href");
+    });
+    expect(hitHref, `link under the headline centre at ${width}px`).toBe(LEAD.link);
+  }
 });
 
 test("filters narrow the list and Clear filters restores it", async ({ page }) => {

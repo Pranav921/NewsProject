@@ -10,7 +10,7 @@ function fixture(options = {}) {
   const calls = { auth: 0, store: 0, backend: 0, model: 0, logs: [] };
   const env = { AI_BRIEFING_ENABLED: "true", AI_BRIEFING_MODEL: "claude-haiku-5-5", APP_BASE_URL: "https://kicker.example", ANTHROPIC_API_KEY: "PRIVATE_KEY_FIXTURE", NODE_ENV: "test", ...options.env };
   const loaded = loadAiModule("../../app/api/ai/ask/route.ts", {
-    "next/server": { NextResponse: Response },
+    "next/server": { NextResponse: Response, after: options.after },
     "@/lib/supabase/server": { async createSupabaseServerClient() { return { auth: { async getUser() {
       calls.auth++; if (options.authHang) return new Promise(() => {});
       if (options.authThrow) throw new Error("PRIVATE cookie/token");
@@ -20,11 +20,12 @@ function fixture(options = {}) {
     "@/lib/api-logging": { logApiInfo(scope, details) { calls.logs.push({ scope, details }); } },
     "@/lib/ai/ask-store": { createAskStore() { calls.store++; if (options.redisUnavailable) throw new settings.AskBackendError("redis-unavailable", 503, 10); return {}; } },
     "@/lib/ai/ask-provider": { createAskProvider() { return () => { calls.model++; assert.fail("no external model request"); }; } },
-    "@/lib/ai/ask-snapshot": { loadAskTools() { assert.fail("backend is mocked at this boundary"); } },
+    "@/lib/ai/ask-snapshot": { loadAskTools: options.loadAskTools ?? (() => { assert.fail("backend is mocked at this boundary"); }) },
     "@/lib/ai/ask-backend": { async getAskAnswer(input) {
       calls.backend++; assert.equal(input.userId, "authenticated-user"); assert.equal(input.question, "PRIVATE question about Nvidia?");
       assert.equal(input.ip, "192.0.2.1"); assert.ok(input.workEndsAt <= Date.now() + 28500);
       if (options.failure) throw options.failure;
+      if (options.loadAskTools) await input.load();
       return { answer: { status: "no_results", statements: [], clarification: null }, cacheHit: true,
         generatedAt: "2026-11-14T12:00:00Z", expiresAt: "2026-11-14T12:05:00Z", modelRequests: 0, toolExecutions: 0, usage: null };
     } },
@@ -50,6 +51,15 @@ test("Ask follows the shared AI switch (briefing flags) on every request; no sep
   for (const env of [{}, { AI_ASK_ENABLED: "false" }, { NODE_ENV: "production", AI_BRIEFING_PRODUCTION_VERIFIED: "true" }]) {
     assert.equal((await fixture({ env }).post(request())).status, 200, JSON.stringify(env));
   }
+});
+
+test("Ask hands background feed refreshes to after() so they outlive the response", async () => {
+  const scheduled = [];
+  const refresh = Promise.resolve("feed");
+  const { post } = fixture({ after: (task) => scheduled.push(task), loadAskTools: async (now, defer) => { defer(refresh); } });
+  assert.equal((await post(request())).status, 200);
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0](), refresh);
 });
 
 test("Ask reuses the briefing model only if it supports Ask's forced tool call; otherwise it fails closed after auth", async () => {

@@ -20,6 +20,25 @@ const CAPTURES: Capture[] = [
   { state: "home-tablet", label: "Homepage, tablet", width: 820, height: 1180, journey: "browse", action: "Open /", open: openHome },
   { state: "home-mobile", label: "Homepage, phone", width: 390, height: 844, journey: "browse", action: "Open /", open: openHome },
   {
+    state: "lead-tablet",
+    label: "Lead story, tablet",
+    width: 820,
+    height: 1180,
+    journey: "browse",
+    action: "Open / and check what a tap on the lead headline would hit",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      // A screenshot cannot show what is clickable, so record what a tap on the headline would hit.
+      const headline = page.locator("article").filter({ visible: true }).first().getByRole("link", { name: /^Open article:/ });
+      const leadHeadlineHitsLink = await headline.evaluate((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      });
+      return { leadHeadlineHitsLink };
+    },
+  },
+  {
     state: "filters-active-mobile",
     label: "Category filter applied, phone",
     width: 390,
@@ -102,8 +121,9 @@ const CAPTURES: Capture[] = [
 ];
 
 test("saves screenshots and a manifest for UI review", async ({ browser, contextOptions, baseURL }) => {
-  // One test drives every capture, which outgrows the per-test default.
-  test.setTimeout(180_000);
+  // One test drives every capture, which outgrows the per-test default. A slow
+  // dev server can take 45 s per capture, so allow that for all ten.
+  test.setTimeout(450_000);
   await mkdir("ui-evidence", { recursive: true });
   const captures = [];
 

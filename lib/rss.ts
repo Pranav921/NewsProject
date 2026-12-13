@@ -325,6 +325,8 @@ export function parseRssXml(xml: string, feed: FeedDefinition): NewsItem[] {
 
 type GetAllNewsItemsOptions = {
   fresh?: boolean;
+  // Receives background feed refreshes so request handlers can pass them to `after()`.
+  defer?: (task: Promise<unknown>) => void;
 };
 
 class FeedFetchError extends Error {
@@ -420,7 +422,7 @@ export async function getNewsSnapshot(options: GetAllNewsItemsOptions = {}) {
   if (fixtureSnapshot) return fixtureSnapshot;
 
   const feedResults = await Promise.all(
-    RSS_FEEDS.map((feed) => feedCache.read(feed.url, () => fetchFeed(feed), options.fresh)),
+    RSS_FEEDS.map((feed) => feedCache.read(feed.url, () => fetchFeed(feed), options.fresh, options.defer)),
   );
   const mergedItems = feedResults.flatMap((result) => result.items.map((item) => ({ ...item })));
   // Reader-facing detail for the feed-health notice. Counts keep their existing

@@ -18,6 +18,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { FeedStatus, NewsItem } from "@/lib/types";
 import { normalizeUserPreferences } from "@/lib/user-preferences";
 import type { Metadata } from "next";
+import { after } from "next/server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -40,12 +41,15 @@ export default async function Home() {
   let feedStatus: FeedStatus | null = null;
   let feedErrorMessage: string | null = null;
 
+  // Background refreshes outlive the response (required on Vercel).
+  const defer = (task: Promise<unknown>) => after(() => task);
+
   try {
-    const snapshot = await getNewsSnapshot();
+    const snapshot = await getNewsSnapshot({ defer });
     articles = snapshot.articles;
     feedStatus = snapshot.feedStatus;
     if (!articles.length) throw new Error("no-available-feeds");
-    articles = await enhanceLeadArticleImage(articles);
+    articles = enhanceLeadArticleImage(articles, defer);
   } catch {
     feedErrorMessage =
       "We couldn't load the live feed right now. Please refresh and try again in a moment.";

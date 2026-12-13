@@ -5,6 +5,38 @@ import {
   buildNewsApiPayload,
   shouldBypassNewsCache,
 } from "../lib/news-api.ts";
+import { loadAiModule } from "./helpers/load-ai-module.mjs";
+
+test("/api/news is CDN-cacheable except for forced refreshes and outages, and defers background work", async () => {
+  let snapshot;
+  const tasks = [];
+  const received = [];
+  const { GET } = loadAiModule("../../app/api/news/route.ts", {
+    "@/lib/rss": { getNewsSnapshot: async ({ defer }) => { defer(Promise.resolve("feed")); return snapshot; } },
+    "@/lib/article-images": { enhanceLeadArticleImage: (items, defer) => { defer(Promise.resolve("image")); return items; } },
+    "@/lib/news-api": { buildNewsApiPayload, shouldBypassNewsCache },
+    "@/lib/api-logging": { logApiInfo() {}, logApiError() {} },
+    "next/server": { NextResponse: Response, after: (task) => tasks.push(task) },
+  });
+  const get = async (query, failedFeeds = 0, staleFeeds = 0, articles = [{ link: "https://publisher.example/story" }]) => {
+    snapshot = { articles, feedStatus: { failedFeeds, staleFeeds } };
+    const response = await GET(new Request(`https://app.example/api/news${query}`));
+    received.push(await response.json());
+    return response.headers.get("Cache-Control");
+  };
+
+  const healthy = "public, s-maxage=60, stale-while-revalidate=300";
+  const degraded = "public, s-maxage=15, stale-while-revalidate=300";
+  assert.equal(await get("?checkForUpdates=1"), healthy);
+  assert.equal(await get("?checkForUpdates=1", 1, 0), degraded);
+  assert.equal(await get("?checkForUpdates=1", 1, 1), degraded);
+  assert.equal(await get(""), healthy);
+  assert.match(await get("?t=1&fresh=1&refresh=1"), /no-store/);
+  assert.match(await get("?checkForUpdates=1", 30, 0, []), /no-store/);
+  assert.deepEqual(Object.keys(received[0]), ["articles", "feedStatus"]);
+  // Every scheduled task is a callback for Next's after() that resolves the background work.
+  assert.deepEqual([...new Set(await Promise.all(tasks.map((task) => task())))].sort(), ["feed", "image"]);
+});
 
 test("/api/news payload keeps the same top-level response shape", () => {
   const articles = [

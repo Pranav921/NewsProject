@@ -7,14 +7,16 @@ import { ASK_NOW, askArticles } from "./fixtures/ask-news.mjs";
 
 test("internal Ask loader reads the cached RSS interface once; all tools share the snapshot without further I/O", async () => {
   let reads = 0;
+  const defer = () => {};
   const { loadAskTools } = loadAiModule("../../lib/ai/ask-snapshot.ts", {
     "../rss.ts": { async getNewsSnapshot(...args) {
-      assert.deepEqual(args, [], "never force RSS refresh"); reads++;
+      assert.deepEqual(Object.keys(args[0]), ["defer"], "never force RSS refresh");
+      assert.equal(args[0].defer, defer, "background refreshes go to the caller"); reads++;
       return { articles: askArticles, feedStatus: { failedFeeds: 1, staleFeeds: 0 } };
     } },
     "./ask-retrieval.ts": retrieval, "./ask.ts": contract,
   }, { fetch: () => assert.fail("unexpected external request") });
-  const { snapshot, tools } = await loadAskTools(ASK_NOW);
+  const { snapshot, tools } = await loadAskTools(ASK_NOW, defer);
   tools.search_articles({ query: "Nvidia" });
   tools.recent_news({});
   tools.article_details({ articleId: snapshot.articles[0].id });

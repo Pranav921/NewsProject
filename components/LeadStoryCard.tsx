@@ -133,7 +133,7 @@ export const LeadStoryCard = memo(function LeadStoryCard({
           <a
             aria-label={`Open article: ${article.title}`}
             data-new-story={isNew || undefined}
-            className="mt-4 max-w-[520px] text-balance text-[18px] font-bold leading-[1.3] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] sm:pointer-events-none sm:cursor-default sm:hover:text-[#ffeee8] lg:text-[26px] lg:leading-[1.25]"
+            className="mt-4 max-w-[520px] text-balance text-[18px] font-bold leading-[1.3] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--hero-dark)] lg:text-[26px] lg:leading-[1.25]"
             href={article.link}
             rel="noopener noreferrer"
             style={{ color: "#ffeee8", opacity: 1 }}

@@ -227,10 +227,20 @@ How it works:
 ### 5.3 Fetch, dedupe, sort — `getAllNewsItems({ fresh })`
 
 - All 30 feeds load in parallel with a 12-second timeout per publisher.
-- A process-local, per-feed cache shares pending work and retains successful data
-  for 90 seconds in development and production. Explicit refresh bypasses that TTL.
-- Failed publishers retry after 15 seconds; last-good stories can be used for up
-  to 30 minutes, with unavailable/stale feed counts surfaced to callers.
+- A process-local, per-feed cache shares pending work and keeps successful data
+  fresh for 90 seconds in development and production.
+- Stale-while-revalidate: after 90 seconds, and within 30 minutes of the last
+  success, a normal read returns the last-good copy at once and starts one shared
+  background refresh. The homepage, `/api/news` and `/api/ai/ask` hand that refresh
+  to Next's `after()`, so it finishes after the response. A request still waits for
+  a publisher when there is no usable copy (cold start, never loaded, or older than
+  30 minutes).
+- A forced refresh waits for the publisher, but refetches a feed only when its last
+  successful load is older than 20 seconds; otherwise it gets the cached copy.
+- Failed publishers retry after 15 seconds (forced refreshes included); last-good
+  stories can be used for up to 30 minutes, with unavailable/stale feed counts
+  surfaced to callers. A copy being revalidated is not counted as stale unless a
+  refresh has failed.
 - Cold-start failures have no persistent fallback. An entirely unavailable news API
   returns HTTP 503; clients keep their existing stories on failed/empty refreshes.
 - Custom `User-Agent: breaking-news-site/0.1`.
@@ -252,21 +262,26 @@ The hero story deserves a better image than RSS usually provides, so
 3. Any `<img>`: largest `srcset` candidate, then `data-lazy-src`, `data-src`, `src`.
 
 All candidates are resolved against the article URL, so relative paths work. Any
-failure returns the articles unchanged. Called from both the homepage and
-`/api/news` except update polls. Retrieval has a 1.5-second deadline, shares pending
-requests, caches successful images for six hours and failures for one minute.
+failure leaves the RSS image in place. Called from both the homepage and
+`/api/news` except update polls. Enhancement never delays a response: a cached
+image is used, otherwise the response carries the RSS image and retrieval runs in
+the background (via `after()`) for later requests. Retrieval has a 1.5-second
+deadline, shares pending requests, caches successful images for six hours and
+failures for one minute, with at most 100 entries.
 
 ### 5.5 Effective feed caching
 
 | Layer | Where | TTL | Bypass |
 |---|---|---|---|
-| Shared per-feed process cache | `lib/feed-cache.ts`, `lib/rss.ts` | 90s; last-good fallback up to 30min; failure backoff 15s | `fresh: true`, sharing concurrent work and respecting failure backoff |
-| HTTP response cache | `/api/news` headers | `s-maxage=90, stale-while-revalidate=300` | explicit fresh/refresh or partial feed failure produces `no-store` |
+| Shared per-feed process cache | `lib/feed-cache.ts`, `lib/rss.ts` | fresh 90s; then last-good served while refreshing, up to 30min; failure backoff 15s | `fresh: true` waits for a refetch, at most once per 20s per feed, sharing concurrent work and respecting failure backoff |
+| HTTP (CDN) response cache | `/api/news` headers | `s-maxage=60, stale-while-revalidate=300`; `s-maxage=15` when any feed failed or is stale | explicit fresh/refresh and the 503 no-articles response are `no-store` |
 
 `shouldBypassNewsCache()` accepts `1` or `true` for `fresh` and `refresh`.
 `checkForUpdates` uses the shared feed cache and skips lead-image enhancement.
-Homepage and news API no longer use separate merged-list cache keys. These caches
-are process-local: separate workers/cold starts do not share last-good RSS data.
+Update polls request the stable URL `/api/news?checkForUpdates=1`, so the CDN can
+answer them. Homepage and news API no longer use separate merged-list cache keys.
+The feed and image caches are process-local: separate workers/cold starts do not
+share last-good RSS data.
 
 ---
 
@@ -362,8 +377,8 @@ other path: it saves the current links as the baseline, clears pending/handled, 
 then everything newer than that baseline is flagged New.
 
 Client refreshes go through `fetchLatestNews(reason)` in
-[lib/news-client.ts](lib/news-client.ts), which adds a timestamp and either `fresh=1&refresh=1` for manual refreshes or
-`checkForUpdates=1` for cache-aware polls. Requests have a 25-second deadline.
+[lib/news-client.ts](lib/news-client.ts). Manual refreshes add a timestamp and `fresh=1&refresh=1`; polls send only
+`checkForUpdates=1`, so they are CDN-cacheable. Requests have a 25-second deadline.
 
 ### 6.5 Card anatomy
 
@@ -480,8 +495,8 @@ supporting code and tests are intact.
 - **Session refresh** — [proxy.ts](proxy.ts) → `updateSupabaseSession()` calls
   `supabase.auth.getClaims()` for page requests carrying auth cookies and
   propagates refreshed cookies. API handlers still authenticate independently.
-  Supabase requests have a 10-second per-request deadline. The matcher excludes `_next/static`, `_next/image`,
-  `favicon.ico`, and image extensions.
+  Supabase requests have a 10-second per-request deadline. The matcher excludes `/api/`, `/monitoring`
+  (the Sentry tunnel), `_next/static`, `_next/image`, `favicon.ico`, and image extensions.
 
 **Auth flows:** [AuthPanel](components/AuthPanel.tsx) posts to
 [/api/auth/login](app/api/auth/login/route.ts) (`signInWithPassword`) and
