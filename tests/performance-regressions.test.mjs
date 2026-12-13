@@ -26,7 +26,7 @@ test("publisher cache shares refreshes, preserves last-good data, backs off fail
   assert.equal(fallback.items[0], "story");
   await cache.read("publisher", fail, true);
   assert.equal(calls, 2, "manual refresh respects error backoff");
-  clock += 1800001;
+  clock += 21600001;
   assert.equal((await cache.read("publisher", fail)).items.length, 0);
   assert.equal((await cache.read("other", fail)).stale, false);
   assert.equal((await cache.read("other", fail)).stale, false);
@@ -83,7 +83,7 @@ test("stale feeds are served immediately while one shared background refresh run
   release(["recovered"]);
   await deferred.at(-1);
 
-  clock += 1800001;
+  clock += 21600001;
   assert.equal((await cache.read("publisher", async () => ["after expiry"])).items[0], "after expiry", "an expired copy is not served");
 });
 

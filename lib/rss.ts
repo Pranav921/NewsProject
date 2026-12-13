@@ -3,7 +3,7 @@ import { RSS_FEEDS } from "./feeds.ts";
 import { compareNewestFirst, normalizeArticleLink } from "./news-updates.ts";
 import { cleanSummary, stripCdata, stripHtml } from "./rss-format.ts";
 import type { FeedDefinition, FeedIssue, FeedStatus, NewsItem } from "./types.ts";
-import { createFeedCache } from "./feed-cache.ts";
+import { createFeedCache, FEED_TIMEOUT_MS, isConnectionError, isInterrupted } from "./feed-cache.ts";
 import { readNewsFixtureSnapshot } from "./news-fixture.ts";
 
 const cacheGlobal = globalThis as typeof globalThis & { __kickerFeedCache?: ReturnType<typeof createFeedCache<NewsItem>> };
@@ -344,7 +344,7 @@ export function classifyFeedFailure(error: unknown): string {
   const code = String(failure?.cause?.code ?? failure?.code ?? "");
   if (/^(ENOTFOUND|EAI_AGAIN|ENODATA)$/.test(code)) return "dns";
   if (/CERT|SSL|TLS|SELF_SIGNED|HOSTNAME|UNABLE_TO_VERIFY/i.test(code)) return "tls";
-  if (/^(ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|EPIPE)$|^UND_ERR/.test(code)) return "network";
+  if (isConnectionError(error)) return "network";
   return "unknown";
 }
 
@@ -354,8 +354,22 @@ function emptyFeedReason(contentType: string, body: string) {
   return /html/i.test(contentType) || /^\s*(<!doctype html|<html)/i.test(body.slice(0, 200)) ? "not-a-feed" : "empty-feed";
 }
 
+// Node's fetch reuses pooled keep-alive sockets, which can be dead after the
+// instance was paused. A new agent of the same kind as fetch's shared one has an
+// empty pool. If the runtime does not expose it, the retry uses the shared pool.
+export function freshConnectionOptions(): RequestInit {
+  const shared = (globalThis as unknown as Record<symbol, object | undefined>)[Symbol.for("undici.globalDispatcher.1")];
+  try {
+    const Agent = shared!.constructor as new () => object;
+    return { dispatcher: new Agent() } as RequestInit;
+  } catch {
+    return {};
+  }
+}
+
 async function fetchFeed(
   feed: FeedDefinition,
+  freshConnection = false,
 ): Promise<NewsItem[]> {
   const startedAt = Date.now();
   let redirected = false;
@@ -370,7 +384,8 @@ async function fetchFeed(
 
     const response = await fetch(feed.url, {
       ...fetchOptions,
-      signal: AbortSignal.timeout(12000),
+      ...(freshConnection ? { ...freshConnectionOptions(), headers: { ...fetchOptions.headers, Connection: "close" } } : {}),
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
     });
 
     redirected = response.redirected;
@@ -383,8 +398,11 @@ async function fetchFeed(
     return items;
   } catch (error) {
     // Bounded, sanitized diagnostics: publisher, topic, failure category only.
-    console.warn("[rss][feed][unavailable]", { source: feed.name, category: feed.category ?? "headlines", reason: classifyFeedFailure(error), redirected, durationMs: Date.now() - startedAt });
-    throw new Error("feed-unavailable");
+    const durationMs = Date.now() - startedAt;
+    const reason = isInterrupted(durationMs) ? "interrupted" : classifyFeedFailure(error);
+    console.warn("[rss][feed][unavailable]", { source: feed.name, category: feed.category ?? "headlines", reason, redirected, durationMs });
+    // The cache reads only the error code (to decide on a retry) and never logs it.
+    throw error;
   }
 }
 
@@ -422,7 +440,7 @@ export async function getNewsSnapshot(options: GetAllNewsItemsOptions = {}) {
   if (fixtureSnapshot) return fixtureSnapshot;
 
   const feedResults = await Promise.all(
-    RSS_FEEDS.map((feed) => feedCache.read(feed.url, () => fetchFeed(feed), options.fresh, options.defer)),
+    RSS_FEEDS.map((feed) => feedCache.read(feed.url, (freshConnection) => fetchFeed(feed, freshConnection), options.fresh, options.defer)),
   );
   const mergedItems = feedResults.flatMap((result) => result.items.map((item) => ({ ...item })));
   // Reader-facing detail for the feed-health notice. Counts keep their existing

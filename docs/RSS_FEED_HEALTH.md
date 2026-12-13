@@ -58,7 +58,8 @@ Those are not publisher feeds, so they were deliberately not used.
 
 Per-feed process cache (`lib/feed-cache.ts`): a success is reused for 90 seconds; a
 failure retries after 15 seconds; a failed feed keeps serving its last good stories
-for up to 30 minutes (**stale**); after that its stories drop out (**unavailable**).
+for up to 6 hours (**stale**); after that its stories drop out (**unavailable**).
+Retry, interrupted-attempt and wait-limit rules: `PROJECT_OVERVIEW.md` section 5.3.
 The only addition is reporting metadata: each read now returns `lastSuccessAt`. The
 snapshot's `feedStatus` keeps `failedFeeds` and `staleFeeds` with their old meaning
 (Ask Kicker depends on them) and adds `issues: [{ source, topic, state, lastSuccessAt }]`.

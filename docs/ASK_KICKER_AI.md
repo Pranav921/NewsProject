@@ -17,7 +17,7 @@ preserved. Jump to [Stage D](#stage-d-dashboard-interface-disabled-by-default).
 
 The adapter calls existing `getNewsSnapshot()` once, without forcing refresh. That
 function already shares per-feed cache/pending requests, retries failed feeds after
-15 seconds and can return last-good metadata for 30 minutes. No second Ask cache or
+15 seconds and can return last-good metadata for 6 hours. No second Ask cache or
 Redis wrapper is added. Once loaded, all tools use the same frozen snapshot and
 make no network requests. Different server workers still have independent caches.
 No application route calls this loader yet, and tests inject mocked RSS data.

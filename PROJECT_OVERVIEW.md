@@ -229,18 +229,26 @@ How it works:
 - All 30 feeds load in parallel with a 12-second timeout per publisher.
 - A process-local, per-feed cache shares pending work and keeps successful data
   fresh for 90 seconds in development and production.
-- Stale-while-revalidate: after 90 seconds, and within 30 minutes of the last
+- Stale-while-revalidate: after 90 seconds, and within 6 hours of the last
   success, a normal read returns the last-good copy at once and starts one shared
   background refresh. The homepage, `/api/news` and `/api/ai/ask` hand that refresh
   to Next's `after()`, so it finishes after the response. A request still waits for
   a publisher when there is no usable copy (cold start, never loaded, or older than
-  30 minutes).
+  6 hours).
+- Those three callers wait at most 5 seconds for such feeds. A slower feed is
+  reported as unavailable for that response and keeps loading through `after()`.
+  The newsletter and briefing pass no `defer`, so they wait for the whole load.
 - A forced refresh waits for the publisher, but refetches a feed only when its last
   successful load is older than 20 seconds; otherwise it gets the cached copy.
-- Failed publishers retry after 15 seconds (forced refreshes included); last-good
-  stories can be used for up to 30 minutes, with unavailable/stale feed counts
-  surfaced to callers. A copy being revalidated is not counted as stale unless a
-  refresh has failed.
+- A connection-level failure (socket closed or reset, or another network error;
+  not DNS, TLS or HTTP status) is retried once at once on a fresh connection.
+- Failed publishers retry after 15 seconds (forced refreshes included). An attempt
+  that ran more than 5 seconds past its 12-second timeout (the instance was
+  paused) is logged as `interrupted` and has no retry delay.
+- A failed or interrupted refresh keeps last-good stories for up to 6 hours after
+  the last success, flagged stale, with unavailable/stale feed counts surfaced to
+  callers. A copy being revalidated is not counted as stale unless a refresh has
+  failed.
 - Cold-start failures have no persistent fallback. An entirely unavailable news API
   returns HTTP 503; clients keep their existing stories on failed/empty refreshes.
 - Custom `User-Agent: breaking-news-site/0.1`.
@@ -273,7 +281,7 @@ failures for one minute, with at most 100 entries.
 
 | Layer | Where | TTL | Bypass |
 |---|---|---|---|
-| Shared per-feed process cache | `lib/feed-cache.ts`, `lib/rss.ts` | fresh 90s; then last-good served while refreshing, up to 30min; failure backoff 15s | `fresh: true` waits for a refetch, at most once per 20s per feed, sharing concurrent work and respecting failure backoff |
+| Shared per-feed process cache | `lib/feed-cache.ts`, `lib/rss.ts` | fresh 90s; then last-good served while refreshing, up to 6h; failure backoff 15s (none after an interrupted attempt) | `fresh: true` waits for a refetch, at most once per 20s per feed, sharing concurrent work and respecting failure backoff |
 | HTTP (CDN) response cache | `/api/news` headers | `s-maxage=60, stale-while-revalidate=300`; `s-maxage=15` when any feed failed or is stale | explicit fresh/refresh and the 503 no-articles response are `no-store` |
 
 `shouldBypassNewsCache()` accepts `1` or `true` for `fresh` and `refresh`.

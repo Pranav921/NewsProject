@@ -81,6 +81,45 @@ test("a failed refresh keeps last good stories and reports them as stale with th
   assert.deepEqual([snapshot.feedStatus.failedFeeds, snapshot.feedStatus.staleFeeds], [1, 1], "count semantics unchanged for Ask Kicker coverage");
 });
 
+test("a paused attempt is logged as interrupted and retried by the next read", async (t) => {
+  let elapsed = 0;
+  let pause = true;
+  let calls = 0;
+  const logs = [];
+  const realNow = Date.now;
+  t.mock.method(Date, "now", () => realNow() + elapsed);
+  const rss = loadRss(async (url) => {
+    calls++;
+    if (pause && url.endsWith("tech")) {
+      elapsed += 600000;
+      throw Object.assign(new Error("late"), { name: "TimeoutError" });
+    }
+    return new Response(rssXml(url.endsWith("tech") ? "tech" : "main"));
+  }, logs);
+  await rss.getNewsSnapshot();
+  const [entry] = logs;
+  assert.deepEqual([entry.label, entry.reason], ["[rss][feed][unavailable]", "interrupted"]);
+  assert.ok(entry.durationMs >= 600000);
+  pause = false;
+  const before = calls;
+  assert.equal((await rss.getNewsSnapshot()).feedStatus.failedFeeds, 0);
+  assert.ok(calls > before);
+});
+
+test("a reset connection is fetched again without reusing it", async () => {
+  const headers = [];
+  const rss = loadRss(async (url, options) => {
+    if (url.endsWith("tech")) {
+      headers.push(options.headers.Connection);
+      if (headers.length === 1) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    }
+    return new Response(rssXml(url.endsWith("tech") ? "tech" : "main"));
+  });
+  const snapshot = await rss.getNewsSnapshot();
+  assert.equal(snapshot.feedStatus.failedFeeds, 0);
+  assert.deepEqual(headers, [undefined, "close"]);
+});
+
 test("feed-health copy is calm, accurate and groups topics by publisher", () => {
   assert.equal(summarizeFeedHealth(null), null);
   assert.equal(summarizeFeedHealth({ failedFeeds: 0, staleFeeds: 0, issues: [] }), null);

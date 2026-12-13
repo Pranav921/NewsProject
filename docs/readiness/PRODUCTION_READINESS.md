@@ -13,7 +13,7 @@ approval when it runs. Overnight decisions taken without the owner are listed in
 | Newsletter content | Daily and Weekly only (legacy Hourly and Custom are treated as Daily); window since the last send, capped at 2 days (daily) or 7 days (weekly); at most 40 stories plus a "see all" link | Yes |
 | Tracking and unsubscribe | Links trust only the send-log id; click destinations must match what was sent; unsubscribing needs a confirming POST | Yes: one extra click to unsubscribe |
 | Accounts | `/auth/confirm` (code and token hash), password reset and update, a real sign-in form, plain error messages | Yes |
-| News feed | Stale-while-revalidate cache; CDN-cacheable polls; instant "new stories" pill; non-blocking filters; Eastern Time dates; lighter page | Yes: faster |
+| News feed | Stale-while-revalidate cache that keeps last-good stories for 6 hours and limits a cold request's wait to 5 s; CDN-cacheable polls; instant "new stories" pill; non-blocking filters; Eastern Time dates; lighter page | Yes: faster |
 | Reliability | Grouped Sentry errors; "account temporarily unavailable" after 4 s; graceful unsubscribe failures | During outages |
 | Accessibility | Contrast, 44 px phone targets, error and 404 pages, landmarks, reduced motion, named share buttons, readable placeholders | Yes |
 | Security | Security headers; origin and JSON checks; http(s)-only feed links; generic errors; redacted logs; saved-story length caps | No |
@@ -33,6 +33,23 @@ Stop at the first unexpected result and roll back (section 6).
 | 5 | Merge to `main`; production deploy | Homepage loads; `X-Vercel-Cache: HIT` on `/api/news?checkForUpdates=1` from a browser; health shows `deliveryMode: "live"`; no new Sentry error groups in 30 minutes |
 | 6 | Staged newsletter test with the one approved account (`NEWSLETTER_VERIFICATION.md`, stages 1–9) | Real inbox: arrival, spam folder, SPF/DKIM/DMARC pass, links, unsubscribe and resubscribe |
 | 7 | Remove `TEST_NEWSLETTER_EMAIL`; watch the next 13:00 UTC cron | Sentry Crons check-in OK; summary `remaining: 0`; health shows `lastSuccessfulSendAt` and `testGateActive: false` |
+
+### After deploy: feeds survive idle spells
+
+In Vercel → Logs, look at the first requests after an idle period (for example the first visit of
+the morning), on more than one day:
+
+- [ ] `[rss][snapshot]`: `failedFeeds` stays near its busy-hour level. `staleFeeds` may rise, but
+      `articleCount` stays close to normal instead of falling to a few dozen.
+- [ ] `[rss][feed][unavailable]` with `reason: "interrupted"` (and a long `durationMs`) is a
+      refresh that was paused with the instance. It is expected; the next request retries it.
+- A `reason: "network"` line followed by `[rss][feed]` for the same publisher and category is the
+  one-time retry succeeding.
+- A cold instance can report slow feeds in `failedFeeds` once (the 5-second wait limit); later
+  snapshots on that instance should include them.
+
+A new instance has no saved copies, and copies older than 6 hours are dropped, so this does not
+cover every first visit.
 
 ## 3. Environment variables (Vercel, Production)
 
