@@ -11,7 +11,8 @@ npm run ui-evidence   # screenshots and manifest only; needs the local Supabase 
 
 - Google Chrome must be installed (`channel: "chrome"`). No Playwright browser download is needed.
 - Port 3300 must be free. The suite never reuses a running server.
-- Stop `npm run dev` in this folder first: Next allows one dev server per project.
+- `npm run dev` may keep running: it has its own port (3000) and build folder. Stop
+  `npm run dev:remote` first, because Next allows one dev server per build folder.
 
 ## What each spec covers
 
@@ -38,8 +39,14 @@ with a ledger entry in `AUDIT_LEDGER.md`, and remove it when that entry is fixed
 - Every variable the app reads is set in `webServer.env` (`e2e/support/env.ts`), which also
   overrides the shell and other env files. Supabase points at an unused loopback port, keys are
   dummies, third-party services are blank and AI flags are false.
-- Global setup aborts before any test if the Supabase URL is not loopback or `RESEND_API_KEY`
-  does not start with `re_test_fixture`. `tests/e2e-guard.test.mjs` proves both cases.
+- The isolation guard (`assertIsolatedEnv`, `e2e/support/guard.ts`) runs when the Playwright
+  config loads and again in global setup. It aborts if the Supabase URL or
+  `RESEND_API_BASE_URL` is not loopback, `RESEND_API_KEY` is not a fixture key, delivery mode is
+  `live`, or a Vercel, Upstash, Anthropic or Sentry variable is set.
+  `tests/local-dev-env.test.mjs` proves each case.
+- The backend suite and `npm run dev` build their environment with one function,
+  `localServerEnv` (`e2e/backend/env.ts`), on top of the values above. They differ only in
+  origin, ports, build folder and feed source, and `npm run dev` runs the same guard.
 - News comes from `e2e/fixtures/news.json` through `KICKER_NEWS_FIXTURE_PATH`, which is ignored
   unless `NODE_ENV` is `test` or `development`. No publisher is contacted.
 - The browser blocks every host except `127.0.0.1:3300`, and its clock is fixed at the fixture's

@@ -1,5 +1,9 @@
 import { defineConfig } from "@playwright/test";
 import { BASE_URL, webServerEnv } from "./e2e/support/env";
+import { assertIsolatedEnv } from "./e2e/support/guard";
+
+// Playwright starts the web server before global setup, so the guard runs here too.
+assertIsolatedEnv({ ...process.env, ...webServerEnv });
 
 // See docs/readiness/E2E_COVERAGE.md.
 export default defineConfig({

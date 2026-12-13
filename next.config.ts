@@ -2,7 +2,7 @@ import path from "node:path";
 import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 
-// The backend browser tests run a second dev server, which needs its own build folder.
+// `npm run dev` and the backend browser tests each need their own build folder.
 const e2eDistDir = process.env.NODE_ENV === "test" ? process.env.KICKER_NEWS_E2E_DIST_DIR : undefined;
 
 // Sent with every response. There is no script-src: inline Next scripts would need

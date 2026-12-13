@@ -41,17 +41,52 @@ Core article identity is based on `article.link`, which is treated as the canoni
 npm install
 ```
 
-3. Copy `.env.example` to `.env.local`
-4. Fill in the required environment variables
-5. Start the development server
+3. Start the development server (no env file needed)
 
 ```bash
 npm run dev
 ```
 
+## Local development
+
+`npm run dev` starts the app at `http://localhost:3000` with an isolated environment. It never
+loads `.env.local`: it runs `next dev` with `NODE_ENV=test`, sets or blanks every variable in
+`.env.example`, and builds into `.next/local-dev`, so it can run beside the browser tests. AI,
+analytics, Sentry and Upstash are off, and newsletters are never live. News comes from the real
+public RSS feeds; `npm run dev -- --fixture` uses `e2e/fixtures/news.json` instead.
+
+It starts in one of two modes:
+
+- **Local accounts mode**, when the local Supabase stack is running. Sign-up, sign-in and saved
+  stories work against the stack at `http://127.0.0.1:55421`, with keys read from
+  `supabase status`.
+- **Offline mode**, when it is not (for example, Docker is closed). Public pages work; accounts
+  are unavailable.
+
+```bash
+npm run stack:start    # needs Docker Desktop; then restart npm run dev
+npm run stack:status
+npm run stack:stop
+```
+
+Restart the stack after a change to `e2e/supabase/config.jsonc`.
+
+**Mailpit** is the stack's local inbox at `http://127.0.0.1:55424`. Nothing leaves your machine:
+auth emails arrive there, and newsletters are captured by a loopback server, kept in
+`.next/local-dev/captures` (emptied at each start) and forwarded there too.
+
+**`npm run dev:remote`** is plain `next dev` with `.env.local`. Avoid it: that file points at the
+production database, so sign-ups and edits are real, and it holds real email and Redis
+credentials. Use it only on purpose.
+
+The local schema is a **reconstruction** from the application code
+(`e2e/supabase/BASELINE_NOTES.md`) until the owner's schema dump replaces it, so it can differ
+from production.
+
 ## Environment Variables
 
-Copy `.env.example` to `.env.local` and fill in the values you need.
+For `dev:remote` and local production builds, copy `.env.example` to `.env.local` and fill in the
+values you need. Deployments take theirs from Vercel.
 
 ### Supabase
 

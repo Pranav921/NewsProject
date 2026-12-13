@@ -1,5 +1,5 @@
-// Local Supabase for browser tests ONLY (ticket 13). Never link this project to a hosted
-// Supabase project. Ports 55421-55430 keep it apart from any default local stack.
+// Local Supabase for browser tests (ticket 13) and `npm run dev` (ticket 26) ONLY. Never link
+// this project to a hosted Supabase project. Ports 55421-55430 keep it apart from any default local stack.
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
   // For detailed configuration reference documentation, visit:
@@ -192,7 +192,23 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://127.0.0.1:3301/**", "http://localhost:3301/**"],
+    "additional_redirect_urls": [
+      // Backend browser tests.
+      "http://127.0.0.1:3301/**", "http://localhost:3301/**",
+      // `npm run dev`.
+      "http://127.0.0.1:3000/**", "http://localhost:3000/**",
+      // Reserved for the local self-test (ticket 28): ports 3390 to 3399.
+      "http://127.0.0.1:3390/**", "http://localhost:3390/**",
+      "http://127.0.0.1:3391/**", "http://localhost:3391/**",
+      "http://127.0.0.1:3392/**", "http://localhost:3392/**",
+      "http://127.0.0.1:3393/**", "http://localhost:3393/**",
+      "http://127.0.0.1:3394/**", "http://localhost:3394/**",
+      "http://127.0.0.1:3395/**", "http://localhost:3395/**",
+      "http://127.0.0.1:3396/**", "http://localhost:3396/**",
+      "http://127.0.0.1:3397/**", "http://localhost:3397/**",
+      "http://127.0.0.1:3398/**", "http://localhost:3398/**",
+      "http://127.0.0.1:3399/**", "http://localhost:3399/**"
+    ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.

@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import * as e2eEnv from "../e2e/support/env.ts";
+import * as e2eGuard from "../e2e/support/guard.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const workflow = read(".github/workflows/ci.yml");
@@ -16,7 +17,9 @@ function playwrightConfig(env) {
   const exports = {};
   runInNewContext(outputText, {
     exports, process: { env },
-    require: (name) => name === "@playwright/test" ? { defineConfig: (config) => config } : e2eEnv,
+    require: (name) => name === "@playwright/test"
+      ? { defineConfig: (config) => config }
+      : name.endsWith("/guard") ? e2eGuard : e2eEnv,
   });
   // A copy made in this realm, so deepEqual compares values only.
   return JSON.parse(JSON.stringify(exports.default));

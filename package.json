@@ -6,7 +6,11 @@
     "node": "24.12.x"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-local.mjs",
+    "dev:remote": "node scripts/dev-remote.mjs",
+    "stack:start": "npx supabase@3.6.0 start --workdir e2e",
+    "stack:stop": "npx supabase@3.6.0 stop --workdir e2e",
+    "stack:status": "npx supabase@3.6.0 status --workdir e2e",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

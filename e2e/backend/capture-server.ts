@@ -13,8 +13,41 @@ export type CapturedEmail = {
   body: Record<string, unknown>;
 };
 
+/** Copies a captured email into the local Mailpit inbox, through its send API. */
+export async function forwardToMailpit({ body }: CapturedEmail, mailpitUrl: string) {
+  const address = (value: unknown) => {
+    const text = String(value).trim();
+    const named = /^(.*)<([^>]+)>$/.exec(text);
+    return named ? { Name: named[1].trim(), Email: named[2].trim() } : { Email: text };
+  };
+  const response = await fetch(`${mailpitUrl}/api/v1/send`, {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(5_000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      From: address(body.from),
+      To: [body.to].flat().map(address),
+      Subject: body.subject,
+      HTML: body.html,
+      Text: body.text,
+      Headers: body.headers,
+    }),
+  });
+  if (!response.ok) throw new Error(`Mailpit answered ${response.status}.`);
+}
+
 /** Listens on loopback only. Each run starts with an empty capture folder. */
-export async function startCaptureServer({ dir, port }: { dir: string; port: number }) {
+export async function startCaptureServer({
+  dir,
+  port,
+  forward,
+}: {
+  dir: string;
+  port: number;
+  /** Called once an email is on disk. A failure is reported; the send still succeeds. */
+  forward?: (email: CapturedEmail) => Promise<void>;
+}) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   let count = 0;
@@ -45,7 +78,10 @@ export async function startCaptureServer({ dir, port }: { dir: string; port: num
       // Renamed into place so a spec never reads half a file.
       writeFileSync(`${file}.tmp`, JSON.stringify(record, null, 2));
       renameSync(`${file}.tmp`, file);
-      reply(200, { id });
+      if (!forward) return reply(200, { id });
+      forward(record)
+        .catch(() => console.warn(`An email was kept in ${dir} but could not be forwarded to the local inbox.`))
+        .finally(() => reply(200, { id }));
     });
   });
 

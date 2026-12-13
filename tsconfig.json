@@ -39,7 +39,10 @@
     ".next/dev/dev/types/**/*.ts",
     ".next/e2e-backend/types/**/*.ts",
     ".next/e2e-backend/dev/types/**/*.ts",
-    ".next/e2e-backend/dev/dev/types/**/*.ts"
+    ".next/e2e-backend/dev/dev/types/**/*.ts",
+    ".next/local-dev/types/**/*.ts",
+    ".next/local-dev/dev/types/**/*.ts",
+    ".next/local-dev/dev/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

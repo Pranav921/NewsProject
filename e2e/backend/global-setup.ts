@@ -72,7 +72,7 @@ export default async function backendGlobalSetup() {
   const stack = readLocalStack();
   const env = backendServerEnv(stack);
   // Before any write: the capture server below empties its folder and binds a port.
-  assertBackendEnv(env, stack);
+  assertBackendEnv({ ...process.env, ...env }, stack);
   writeCurrentNewsFixture();
   const capture = await startCaptureServer({ dir: CAPTURE_DIR, port: CAPTURE_PORT });
   let app: ChildProcess | undefined;
