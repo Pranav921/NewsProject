@@ -736,30 +736,34 @@ sponsor is injected at the midpoint, and only when there are more than 3 article
 | URL builder | Produces |
 |---|---|
 | `buildNewsletterUnsubscribeUrl(token)` | `{base}/api/unsubscribe?token=…` |
-| `buildOpenTrackingUrl(tracking)` | `{base}/api/newsletter/open?sendLogId&subscriptionId&email` |
-| `buildTrackedUrl(dest, tracking, title, source)` | `{base}/api/newsletter/click?…&url=dest` |
+| `buildOpenTrackingUrl(tracking)` | `{base}/api/newsletter/open?sendLogId` |
+| `buildTrackedUrl(dest, tracking)` | `{base}/api/newsletter/click?sendLogId&url=dest` |
 
 `getAppBaseUrl()` reads `APP_BASE_URL`, falls back to `http://localhost:3000` in
 development, and **throws in production if unset** — a deliberate fail-fast so
 nobody ships emails with broken links.
 
-- **[/api/newsletter/open](app/api/newsletter/open/route.ts)** — inserts into
-  `email_open_events` (with user-agent and IP from `x-forwarded-for` / `x-real-ip`),
-  retries without those columns if the insert fails, then always returns a 43-byte
-  transparent GIF with `Cache-Control: no-store`.
-- **[/api/newsletter/click](app/api/newsletter/click/route.ts)** — validates the
-  destination is `http`/`https` (retrying with `encodeURI` for unescaped URLs),
-  inserts into `email_click_events` with article link/title/source, then 302s to the
-  destination. An invalid destination returns 400 — the redirect is never blind.
-- **[/api/unsubscribe](app/api/unsubscribe/route.ts)** — `GET` redirects to
-  `/unsubscribe/success?status=success|invalid|error`; `POST` implements RFC 8058
-  one-click and returns bare status codes (200/400/404/500) with no body. Both look
-  the token up with the admin client and set `is_active = false`.
+Tracking routes trust only the send log id
+([lib/newsletter-tracking.ts](lib/newsletter-tracking.ts)): the subscriber comes
+from `email_send_logs`, and other query parameters are ignored.
 
-The older [/api/email-open](app/api/email-open/route.ts) and
-[/api/email-click](app/api/email-click/route.ts) routes use short `sid`/`sub` params
-and remain for backward compatibility with any already-delivered email. Nothing
-currently generates links to them.
+- **[/api/newsletter/open](app/api/newsletter/open/route.ts)** — for a known send
+  log, inserts into `email_open_events` (with user-agent and IP from
+  `x-forwarded-for` / `x-real-ip`), retrying without those columns if the insert
+  fails. Always returns a 43-byte transparent GIF with `Cache-Control: no-store`.
+- **[/api/newsletter/click](app/api/newsletter/click/route.ts)** — records a click
+  and 302s only to an article in `newsletter_sent_articles` for that send log, a
+  newsletter sponsor CTA URL, or the `APP_BASE_URL` homepage. Anything else,
+  including a lookup error, goes to the homepage with nothing recorded.
+- **[/api/unsubscribe](app/api/unsubscribe/route.ts)** — `GET`/`HEAD` change
+  nothing and serve a confirmation form. The confirmed form `POST` sets
+  `is_active = false` and redirects to
+  `/unsubscribe/success?status=success|invalid|error`; an RFC 8058 one-click
+  `POST` does the same and returns bare status codes (200/400/404/500).
+
+The older [/api/email-open](app/api/email-open/route.ts) returns the pixel without
+recording, and [/api/email-click](app/api/email-click/route.ts) (`sid`/`url`)
+follows the click rules above. Nothing currently generates links to them.
 
 ### 10.8 Two subscription endpoints
 

@@ -34,7 +34,11 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      logApiError("[auth][login][error]", error, { email });
+      // Provider messages can quote the address, so only the code is logged.
+      logApiError("[auth][login][error]", {
+        code: error.code,
+        message: error.name,
+      });
       return NextResponse.json(
         { error: error.message },
         { status: 400 },
@@ -42,7 +46,6 @@ export async function POST(request: Request) {
     }
 
     logApiInfo("[auth][login]", {
-      email,
       userId: data.user?.id ?? null,
     });
 
@@ -50,7 +53,10 @@ export async function POST(request: Request) {
       message: "Login successful.",
     });
   } catch (error) {
-    logApiError("[auth][login][unexpected]", error);
+    // A body parse error quotes the body, so only the error type is logged.
+    logApiError("[auth][login][unexpected]", {
+      message: error instanceof Error ? error.name : "Unknown error",
+    });
     return NextResponse.json(
       { error: "Unable to log in right now." },
       { status: 400 },

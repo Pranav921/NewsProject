@@ -18,9 +18,7 @@ const NEWSLETTER_TIME_ZONE = "America/New_York";
 export const NEWSLETTER_ARTICLE_LIMIT = 40;
 export const NEWSLETTER_PREHEADER_TEXT =
   "Top headlines from trusted sources in under 5 minutes.";
-// Long titles in the click URL would push a full email past Gmail's clipping limit.
-const TRACKED_TITLE_LIMIT = 100;
-const SEE_ALL_LINK_TITLE = "See all stories";
+export const SEE_ALL_LINK_TITLE = "See all stories";
 
 export type NewsletterSubscriptionRow = {
   article_mode?: NewsletterArticleMode | null;
@@ -52,10 +50,9 @@ export type NewsletterRenderOptions = {
   moreCount?: number;
 };
 
+// Tracking URLs carry nothing about the reader; the routes derive it from the log.
 type NewsletterTracking = {
   sendLogId: string;
-  subscriptionId: number;
-  email: string;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -162,7 +159,7 @@ function describeMoreStories(moreCount: number): string {
 }
 
 function buildSeeAllUrl(tracking: NewsletterTracking | null): string {
-  return buildTrackedUrl(getAppBaseUrl(), tracking, SEE_ALL_LINK_TITLE);
+  return buildTrackedUrl(getAppBaseUrl(), tracking);
 }
 
 // A "see all" click is not a story click, so personalization ignores it.
@@ -237,12 +234,7 @@ export function buildNewsletterEmailHtml(
       const publishedMarkup = publishedLabel
         ? `<p style="margin:8px 0 0;color:#64748b;font-size:13px;">Published ${escapeHtml(publishedLabel)}</p>`
         : "";
-      const trackedLink = buildTrackedUrl(
-        article.link,
-        tracking,
-        article.title,
-        article.source,
-      );
+      const trackedLink = buildTrackedUrl(article.link, tracking);
       const subscriptionRequiredMarkup = isNewYorkTimesSource(article.source)
         ? `<span style="display:inline-block;margin-left:8px;border:1px solid #cbd5e1;border-radius:9999px;padding:3px 8px;color:#475569;font-size:10px;font-weight:600;letter-spacing:normal;text-transform:none;">Subscription required</span>`
         : "";
@@ -394,12 +386,7 @@ function buildCompactNewsletterEmailHtml(
       : -1;
   const articleMarkup = articles
     .map((article, index) => {
-      const trackedLink = buildTrackedUrl(
-        article.link,
-        tracking,
-        article.title,
-        article.source,
-      );
+      const trackedLink = buildTrackedUrl(article.link, tracking);
       const subscriptionRequiredMarkup = isNewYorkTimesSource(article.source)
         ? `<span style="display:inline-block;margin-left:8px;border:1px solid #cbd5e1;border-radius:9999px;padding:2px 7px;color:#475569;font-size:9px;font-weight:600;letter-spacing:normal;text-transform:none;">Subscription required</span>`
         : "";
@@ -557,27 +544,17 @@ export function buildNewsletterUnsubscribeUrl(token: string): string {
   return `${baseUrl}/api/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
-export function buildOpenTrackingUrl(tracking: {
-  sendLogId: string;
-  subscriptionId: number;
-  email: string;
-}) {
+export function buildOpenTrackingUrl(tracking: NewsletterTracking) {
   const baseUrl = getAppBaseUrl();
 
   return `${baseUrl}/api/newsletter/open?sendLogId=${encodeURIComponent(
     tracking.sendLogId,
-  )}&subscriptionId=${encodeURIComponent(
-    tracking.subscriptionId,
-  )}&email=${encodeURIComponent(tracking.email)}`;
+  )}`;
 }
 
 export function buildTrackedUrl(
   destination: string,
-  tracking:
-    | { sendLogId: string; subscriptionId: number; email: string }
-    | null,
-  title?: string,
-  source?: string,
+  tracking: NewsletterTracking | null,
 ) {
   if (!tracking) {
     return destination;
@@ -586,19 +563,8 @@ export function buildTrackedUrl(
   const baseUrl = getAppBaseUrl();
   const params = new URLSearchParams({
     sendLogId: tracking.sendLogId,
-    subscriptionId: String(tracking.subscriptionId),
-    email: tracking.email,
     url: destination,
   });
-
-  if (title) {
-    // Array.from keeps a surrogate pair from being cut in half.
-    params.set("title", Array.from(title).slice(0, TRACKED_TITLE_LIMIT).join(""));
-  }
-
-  if (source) {
-    params.set("source", source);
-  }
 
   return `${baseUrl}/api/newsletter/click?${params.toString()}`;
 }
@@ -646,7 +612,7 @@ function escapeAttribute(value: string): string {
   return escapeHtml(value);
 }
 
-function getAppBaseUrl(): string {
+export function getAppBaseUrl(): string {
   const configuredBaseUrl = process.env.APP_BASE_URL?.trim();
 
   if (configuredBaseUrl) {

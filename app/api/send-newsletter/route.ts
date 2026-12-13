@@ -290,11 +290,7 @@ export async function GET(request: Request) {
           subscription.unsubscribe_token || "0".repeat(32),
         ),
         subscription.email_format === "compact" ? "compact" : "standard",
-        {
-          sendLogId: crypto.randomUUID(),
-          subscriptionId: subscription.id,
-          email: subscription.email,
-        },
+        { sendLogId: crypto.randomUUID() },
         subscription.sort_order ?? "default",
         renderOptions,
       );
@@ -340,11 +336,7 @@ export async function GET(request: Request) {
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     };
 
-    const trackingContext = {
-      sendLogId: crypto.randomUUID(),
-      subscriptionId: subscription.id,
-      email: subscription.email,
-    };
+    const trackingContext = { sendLogId: crypto.randomUUID() };
 
     // Render before claiming, so nothing but the provider call can fail while
     // the claim is held and unsent.
