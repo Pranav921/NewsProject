@@ -27,7 +27,18 @@ test("homepage renders the fixture lead and cards", async ({ page }) => {
   await expect(storyCount(page)).toHaveText(/^60 stories/);
 });
 
-test("the lead headline is clickable below the desktop layout", async ({ page, isMobile }) => {
+test("share buttons are named after their headline", async ({ page }) => {
+  await openHome(page);
+  const cards = page.locator("article").filter({ visible: true });
+  const cardTitle = fixture.articles[0].title;
+
+  await expect(cards.first().getByRole("button", { name: `Share: ${LEAD_TITLE}`, exact: true })).toBeVisible();
+  await expect(
+    cards.filter({ hasText: cardTitle }).getByRole("button", { name: `Share: ${cardTitle}`, exact: true }),
+  ).toBeVisible();
+});
+
+test("the lead headline is clickable below the desktop layout",async ({ page, isMobile }) => {
   test.skip(isMobile, "Sets its own widths, so the desktop project covers it.");
   await openHome(page);
   const headline = page.getByRole("link", { name: `Open article: ${LEAD_TITLE}` }).filter({ visible: true });

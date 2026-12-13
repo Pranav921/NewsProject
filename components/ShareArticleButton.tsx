@@ -263,6 +263,7 @@ export function ShareArticleButton({
       <button
         aria-expanded={isOpen}
         aria-haspopup="menu"
+        aria-label={`Share: ${article.title}`}
         className={triggerClasses}
         type="button"
         onClick={() => {

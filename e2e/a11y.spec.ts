@@ -3,7 +3,6 @@ import { axeViolations, expect, openHome, test } from "./support/test";
 // Violations that already exist, each tracked in docs/readiness/AUDIT_LEDGER.md.
 // Remove an entry when its ledger item is fixed. Do not add one without a ledger entry.
 const KNOWN_VIOLATIONS = new Set([
-  "button-name", // KN-24: the share button has no accessible name.
   "color-contrast", // KN-27: muted text is 2.84:1 on white.
   "select-name", // KN-28: the newsletter frequency select has no label.
 ]);
