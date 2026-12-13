@@ -19,3 +19,15 @@ sends, paid AI calls, new paid services.
 | A6 | 2026-12-13 | Created tickets 23 and 24 to fix milestone 19's remaining confirmed defects (placeholder contrast, last controls under 44 px). | Both finish ticket 19's approved criteria; no new design choice. | Revert 23a7f59 and 984e6f2. |
 | A7 | 2026-12-13 | Re-ran the branch-wide release review against `origin/main` instead of local `main`. | Local `main` is 6 commits behind `origin/main`, so the first gate also reviewed earlier upstream work. Four of its five findings were in files this branch never changed: the owner's email in `docs/AI_EDITORIAL_REVIEW.md`, stale Sentry statements in three AI docs, and two fake-key test fixtures that trip the secret scan. Those are reported to the owner rather than changed here. | — |
 | A8 | 2026-12-13 | Fixed the remaining duplicate-email path (ticket 25) instead of leaving it as an owner-accepted risk: the idempotency key now depends on the subscriber and the New York day, not the claim time. | After a provider timeout, a later same-day run used a new key and could send a second email. The fix serves ticket 03's approved goal (one email per subscriber per day), and the release review offered it as one of two options. | `git revert` the ticket 25 commit. |
+
+## Series B: final optimization and production preparation (2026-12-13)
+
+The owner's second brief asked for every remaining reasonable local task to be finished without
+their involvement, on the same branch, with the same limits: nothing pushed, merged or deployed,
+no production changes, no live email, no paid services or paid AI calls.
+
+| # | When | Decision | Why | How to undo |
+|---|---|---|---|---|
+| B1 | 2026-12-13 | `npm run dev` becomes the safe local mode (ticket 26): it never loads `.env.local` and runs against the local Supabase stack, or offline without accounts when Docker is closed. The previous behaviour moves to `npm run dev:remote`, which warns first. | The brief asks that production credentials never be used by accident; `.env.local` points at the production project, so the default command must not load it. Offline mode keeps UI work possible without Docker. | In `package.json`, point `dev` back at `next dev`. |
+| B2 | 2026-12-13 | D7: the advertising page offers a `mailto:latest@kicker.news` link with a prefilled subject and body template plus the visible address; the form is deleted (ticket 27). | The owner asked for a simple working contact method with no new backend; a mail link cannot claim an inquiry was sent. | `git revert` the ticket 27 commit. |
+| B3 | 2026-12-13 | Split the safe-local-development work into ticket 26 (default command, shared environment, guard) and ticket 28 (test accounts, local newsletter, self-test). | The workflow's dry run flagged one ticket as too large for a single verified run. | — |
