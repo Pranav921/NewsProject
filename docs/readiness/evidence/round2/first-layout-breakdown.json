@@ -1,0 +1,46 @@
+{
+  "trace": "r2-load-fonts-trace (extra categories: fonts, blink, disabled-by-default-blink.debug.layout; adds overhead)",
+  "firstFullLayout": {
+    "ms": 2044,
+    "objects": 1526
+  },
+  "nestedEvents": {
+    "LocalFrameView::performLayout": {
+      "count": 1,
+      "ms": 2043
+    },
+    "InlineNode::ShapeTextIncludingFirstLine": {
+      "count": 524,
+      "ms": 1194
+    },
+    "FontDataManager::onMakeFromStreamArgs": {
+      "count": 11,
+      "ms": 380
+    },
+    "FontCache::GetFontPlatformData": {
+      "count": 101,
+      "ms": 341
+    },
+    "FontDataManager - using mapped file": {
+      "count": 10,
+      "ms": 334
+    },
+    "FontCache::FallbackFontForCharacter": {
+      "count": 32,
+      "ms": 226
+    },
+    "FontDataManager::onMatchFamilyStyle": {
+      "count": 12,
+      "ms": 28
+    },
+    "BeginRemoteFontLoad": {
+      "count": 1,
+      "ms": 4
+    },
+    "Receive mojo reply": {
+      "count": 13,
+      "ms": 1
+    }
+  },
+  "note": "Nested events overlap (fallback lookups run inside shaping), so they do not sum to the layout time."
+}

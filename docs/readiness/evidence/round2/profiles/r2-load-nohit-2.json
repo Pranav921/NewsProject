@@ -1,0 +1,881 @@
+{
+  "scenario": "load",
+  "label": "r2-load-nohit-2",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-13T16:18:08.736Z",
+  "profile": "390x844 DPR3 mobile, CPU 4x",
+  "extraCss": ".hit-target:after{content:none !important}",
+  "page": {
+    "ttfbMs": 104,
+    "responseEndMs": 171,
+    "dclMs": 2621,
+    "loadMs": 2652,
+    "hydratedAtMs": 11271,
+    "domNodes": 1573,
+    "longTasks": [
+      {
+        "start": 405,
+        "dur": 74
+      },
+      {
+        "start": 530,
+        "dur": 64
+      },
+      {
+        "start": 764,
+        "dur": 57
+      },
+      {
+        "start": 885,
+        "dur": 926
+      },
+      {
+        "start": 1951,
+        "dur": 226
+      },
+      {
+        "start": 2201,
+        "dur": 457
+      },
+      {
+        "start": 2662,
+        "dur": 199
+      },
+      {
+        "start": 2888,
+        "dur": 52
+      },
+      {
+        "start": 2951,
+        "dur": 68
+      },
+      {
+        "start": 6145,
+        "dur": 1966
+      },
+      {
+        "start": 8126,
+        "dur": 519
+      },
+      {
+        "start": 8652,
+        "dur": 183
+      },
+      {
+        "start": 8906,
+        "dur": 87
+      },
+      {
+        "start": 8994,
+        "dur": 70
+      },
+      {
+        "start": 9144,
+        "dur": 65
+      },
+      {
+        "start": 9409,
+        "dur": 57
+      },
+      {
+        "start": 9481,
+        "dur": 1079
+      },
+      {
+        "start": 10836,
+        "dur": 250
+      },
+      {
+        "start": 11109,
+        "dur": 110
+      },
+      {
+        "start": 13494,
+        "dur": 98
+      },
+      {
+        "start": 13626,
+        "dur": 109
+      },
+      {
+        "start": 13762,
+        "dur": 135
+      },
+      {
+        "start": 13938,
+        "dur": 236
+      },
+      {
+        "start": 14219,
+        "dur": 136
+      },
+      {
+        "start": 14889,
+        "dur": 58
+      }
+    ],
+    "searchValue": "",
+    "articles": 60,
+    "visibleArticles": 30,
+    "firstTitle": "NYC mayor says there’s been ‘no evidence’ to suggest subway attack on chef was a"
+  },
+  "eventTiming": [],
+  "analysis": {
+    "window": {
+      "durMs": 14891,
+      "navStartMs": 69
+    },
+    "phasesWholeWindow": {
+      "compile": 77,
+      "scriptEval": 35,
+      "jsExecution": 6021,
+      "gc": 44,
+      "htmlParse": 322,
+      "style": 852,
+      "layout": 2723,
+      "paintComposite": 2312,
+      "hitTest": 41,
+      "other": 1170
+    },
+    "longTasks": {
+      "count": 28,
+      "totalMs": 10992,
+      "longestMs": 3039,
+      "phasesInLongTasks": {
+        "compile": 48,
+        "scriptEval": 3,
+        "jsExecution": 4356,
+        "gc": 33,
+        "htmlParse": 262,
+        "style": 728,
+        "layout": 2666,
+        "paintComposite": 1930,
+        "hitTest": 9,
+        "other": 227
+      },
+      "list": [
+        {
+          "startMs": 191,
+          "durMs": 235,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 1,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 10
+          }
+        },
+        {
+          "startMs": 474,
+          "durMs": 74,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 6,
+            "gc": 0,
+            "htmlParse": 32,
+            "style": 37,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 0
+          }
+        },
+        {
+          "startMs": 598,
+          "durMs": 65,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 2,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 35,
+            "layout": 8,
+            "paintComposite": 14,
+            "hitTest": 0,
+            "other": 6
+          }
+        },
+        {
+          "startMs": 833,
+          "durMs": 58,
+          "phases": {
+            "compile": 1,
+            "scriptEval": 0,
+            "jsExecution": 55,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 0
+          }
+        },
+        {
+          "startMs": 954,
+          "durMs": 928,
+          "phases": {
+            "compile": 8,
+            "scriptEval": 1,
+            "jsExecution": 909,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 3
+          }
+        },
+        {
+          "startMs": 2020,
+          "durMs": 227,
+          "phases": {
+            "compile": 3,
+            "scriptEval": 1,
+            "jsExecution": 8,
+            "gc": 0,
+            "htmlParse": 213,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 2270,
+          "durMs": 458,
+          "phases": {
+            "compile": 36,
+            "scriptEval": 1,
+            "jsExecution": 347,
+            "gc": 0,
+            "htmlParse": 17,
+            "style": 2,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 42
+          }
+        },
+        {
+          "startMs": 2730,
+          "durMs": 200,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 23,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 1,
+            "paintComposite": 163,
+            "hitTest": 0,
+            "other": 13
+          }
+        },
+        {
+          "startMs": 2957,
+          "durMs": 53,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 50,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 3020,
+          "durMs": 69,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 68,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 3090,
+          "durMs": 3039,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 1,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 589,
+            "layout": 2127,
+            "paintComposite": 278,
+            "hitTest": 0,
+            "other": 40
+          }
+        },
+        {
+          "startMs": 6214,
+          "durMs": 1967,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 65,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 31,
+            "layout": 518,
+            "paintComposite": 1322,
+            "hitTest": 0,
+            "other": 22
+          }
+        },
+        {
+          "startMs": 8194,
+          "durMs": 521,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 492,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 8720,
+          "durMs": 184,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 87,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 26,
+            "layout": 5,
+            "paintComposite": 13,
+            "hitTest": 9,
+            "other": 43
+          }
+        },
+        {
+          "startMs": 8975,
+          "durMs": 88,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 79,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 2
+          }
+        },
+        {
+          "startMs": 9063,
+          "durMs": 71,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 3,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 5,
+            "layout": 7,
+            "paintComposite": 45,
+            "hitTest": 0,
+            "other": 11
+          }
+        },
+        {
+          "startMs": 9212,
+          "durMs": 65,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 58,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 9478,
+          "durMs": 57,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 34,
+            "gc": 18,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 3
+          }
+        },
+        {
+          "startMs": 9550,
+          "durMs": 1081,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 1050,
+            "gc": 15,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 3
+          }
+        },
+        {
+          "startMs": 10904,
+          "durMs": 251,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 248,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 2
+          }
+        },
+        {
+          "startMs": 11178,
+          "durMs": 112,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 104,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 3
+          }
+        },
+        {
+          "startMs": 12092,
+          "durMs": 99,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 0,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 1,
+            "layout": 0,
+            "paintComposite": 95,
+            "hitTest": 0,
+            "other": 2
+          }
+        },
+        {
+          "startMs": 13563,
+          "durMs": 99,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 82,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 2
+          }
+        },
+        {
+          "startMs": 13695,
+          "durMs": 110,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 97,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 2,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 2
+          }
+        },
+        {
+          "startMs": 13831,
+          "durMs": 139,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 128,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 5
+          }
+        },
+        {
+          "startMs": 14006,
+          "durMs": 238,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 231,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 3
+          }
+        },
+        {
+          "startMs": 14288,
+          "durMs": 140,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 128,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 3
+          }
+        },
+        {
+          "startMs": 14481,
+          "durMs": 364,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 0,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 2
+          }
+        }
+      ]
+    },
+    "userTiming": [
+      {
+        "name": "kicker-hydrated",
+        "atMs": 11337
+      }
+    ],
+    "cpuProfile": {
+      "totalJsSelfMs": 5640,
+      "chunks": [
+        {
+          "chunk": "2xdbt6nny2www.js",
+          "selfMs": 1997
+        },
+        {
+          "chunk": "turbopack-2lihmh2pdnr2x.js",
+          "selfMs": 1341
+        },
+        {
+          "chunk": "30d035cxnl4b4.js",
+          "selfMs": 649
+        },
+        {
+          "chunk": "3vvfa3zc866jr.js",
+          "selfMs": 604
+        },
+        {
+          "chunk": "0d9jlwm328e2i.js",
+          "selfMs": 560
+        },
+        {
+          "chunk": "(native)",
+          "selfMs": 188
+        },
+        {
+          "chunk": "2m7z1zbibcxn9.js",
+          "selfMs": 89
+        },
+        {
+          "chunk": "(garbage collector)",
+          "selfMs": 68
+        },
+        {
+          "chunk": "1t3qrmusj4aw0.js",
+          "selfMs": 68
+        },
+        {
+          "chunk": "08nr9nfcg5qwe.js",
+          "selfMs": 38
+        },
+        {
+          "chunk": "1xgcoikjk4tbn.js",
+          "selfMs": 16
+        },
+        {
+          "chunk": "0whgl05lbn9ol.js",
+          "selfMs": 12
+        },
+        {
+          "chunk": "",
+          "selfMs": 9
+        },
+        {
+          "chunk": "058wn29tz5hm1.js",
+          "selfMs": 1
+        },
+        {
+          "chunk": "3q7pgp0hj6771.js",
+          "selfMs": 1
+        }
+      ],
+      "topFunctions": [
+        {
+          "fn": "F",
+          "chunk": "turbopack-2lihmh2pdnr2x.js",
+          "line": 0,
+          "col": 6576,
+          "selfMs": 1207,
+          "snippet": "function F(e,t,r){let n=l.get(e);if(\"function\"!=typeof n)throw Error(function(e,t,r){let n;switch(t){case 0:n=`as a runt"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3vvfa3zc866jr.js",
+          "line": 0,
+          "col": 6431,
+          "selfMs": 434,
+          "snippet": "}])},9341,a=>{var b=a.i(28795);let c=/\\b(breaking|urgent|launches|missile|strike|earthquake|evacuation|war|attack|explos"
+        },
+        {
+          "fn": "i",
+          "chunk": "30d035cxnl4b4.js",
+          "line": 0,
+          "col": 653,
+          "selfMs": 388,
+          "snippet": "function i(a){try{let b=new URL(a.trim());if(\"http:\"!==b.protocol&&\"https:\"!==b.protocol)return\"\";return b.hash=\"\",b.pat"
+        },
+        {
+          "fn": "fz",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 63451,
+          "selfMs": 189,
+          "snippet": "unction fz(a,b,c,d,e,f){return fm=f,fn=b,b.memoizedState=null,b.updateQueue=null,b.lanes=0,W.H=null===a||null===a.memoiz"
+        },
+        {
+          "fn": "ho",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 93537,
+          "selfMs": 149,
+          "snippet": "unction ho(a,b,c){if(null!==a)if(a.memoizedProps!==b.pendingProps)gW=!0;else{if(!hn(a,c)&&0==(128&b.flags))return gW=!1,"
+        },
+        {
+          "fn": "d3",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 46984,
+          "selfMs": 102,
+          "snippet": "unction d3(a){var b=a.stateNode,c=a.type,d=a.memoizedProps;switch(b[aX]=a,b[aY]=d,c){case\"dialog\":j9(\"cancel\",b),j9(\"clo"
+        },
+        {
+          "fn": "h",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 215676,
+          "selfMs": 69,
+          "snippet": "h=function(){G.postMessage(null)}}else h=function(){u(E,0)};function H(a,b){A=u(function(){a(c.unstable_now())},b)}c.uns"
+        },
+        {
+          "fn": "(garbage collector)",
+          "chunk": "(garbage collector)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 68,
+          "snippet": null
+        },
+        {
+          "fn": "g",
+          "chunk": "3vvfa3zc866jr.js",
+          "line": 0,
+          "col": 6845,
+          "selfMs": 66,
+          "snippet": "function g(a,b){return`${a.format(new Date(b)).replace(/\\s+/g,\" \")} ET`}a.s([\"D\",0,function(a){let b,c=\"http://relative."
+        },
+        {
+          "fn": "hw",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 102965,
+          "selfMs": 54,
+          "snippet": "unction hw(a,b){try{var c=b.updateQueue,d=null!==c?c.lastEffect:null;if(null!==d){var e=d.next;c=e;do{if((c.tag&a)===a){"
+        },
+        {
+          "fn": "jv",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 140269,
+          "selfMs": 53,
+          "snippet": "unction jv(a){var b=ho(a.alternate,a,iQ);a.memoizedProps=a.pendingProps,null===b?jy(a):iJ=b}function jw(a){var b=a,c=b.a"
+        },
+        {
+          "fn": "io",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 119450,
+          "selfMs": 52,
+          "snippet": "unction io(a,b,c){var d=a.alternate,e=a.flags;switch(a.tag){case 0:case 11:case 14:case 15:if(4&e&&null!==(d=null!==(d=a"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 142719,
+          "selfMs": 52,
+          "snippet": "c=function(a,b,c){var d=b.pendingProps;switch(dW(b),b.tag){case 16:case 15:case 0:case 11:case 7:case 8:case 12:case 9:c"
+        },
+        {
+          "fn": "c.unstable_now",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 214414,
+          "selfMs": 51,
+          "snippet": "w=function(){return i.now()}}else{var j=Date,k=j.now();c.unstable_now=function(){return j.now()-k}}var l=[],m=[],n=1,o=n"
+        },
+        {
+          "fn": "jy",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 142636,
+          "selfMs": 42,
+          "snippet": "unction jy(a){var b=a;do{if(0!=(32768&b.flags))return void jz(b,iN);a=b.return;var c=function(a,b,c){var d=b.pendingProp"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 97159,
+          "selfMs": 37,
+          "snippet": "d=function(a,b,c,d){for(;1===a.nodeType;){if(a.nodeName.toLowerCase()!==b.toLowerCase()){if(!d&&(\"INPUT\"!==a.nodeName||\""
+        },
+        {
+          "fn": "d5",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 48054,
+          "selfMs": 35,
+          "snippet": "unction d5(a){if(a!==dY)return!1;if(!d$)return d4(a),d$=!0,!1;var b,c=a.tag;if((b=3!==c&&27!==c)&&((b=5===c)&&(b=\"form\"="
+        },
+        {
+          "fn": "removeChild",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 34,
+          "snippet": null
+        },
+        {
+          "fn": "h",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 56485,
+          "selfMs": 33,
+          "snippet": "function h(j,k,l,p){if(\"object\"==typeof l&&null!==l&&l.type===D&&null===l.key&&void 0===l.props.ref&&(l=l.props.children"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "0d9jlwm328e2i.js",
+          "line": 1,
+          "col": 48367,
+          "selfMs": 32,
+          "snippet": "e=function(a,b,c){switch(c.status){case h.EntryStatus.Empty:A((0,h.fetchRouteOnCacheMiss)(c,b.key)),c.staleAt=a+6e4,c.st"
+        },
+        {
+          "fn": "useMemo",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 76448,
+          "selfMs": 30,
+          "snippet": "o:function(a,b){var c=fG();b=void 0===b?null:b;var d=a();return c.memoizedState=[d,b],d},useReducer:function(a,b,c){var "
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "0d9jlwm328e2i.js",
+          "line": 1,
+          "col": 93828,
+          "selfMs": 30,
+          "snippet": "):function(a,b,c,d,g,h){switch(d){case 65:ag(a,c,am(g,h).buffer);return;case 79:an(a,c,g,h,Int8Array,1);return;case 111:"
+        },
+        {
+          "fn": "a",
+          "chunk": "0d9jlwm328e2i.js",
+          "line": 1,
+          "col": 91139,
+          "selfMs": 29,
+          "snippet": "function a(b,c,d,f){if(\"string\"==typeof c)return\"$\"===c[0]?function(a,b,c,d){if(\"$\"===d[0]){if(\"$\"===d)return null!==M&&"
+        },
+        {
+          "fn": "j0",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 162068,
+          "selfMs": 28,
+          "snippet": "unction j0(a,b){if(0!==i3&&5!==i3)return a.callbackNode=null,a.callbackPriority=0,null;var c=a.callbackNode;if(jH()&&a.c"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 57455,
+          "selfMs": 28,
+          "snippet": "n function(e,g,h,i){for(var j=null,k=null,l=g,p=g=0,q=null;null!==l&&p<h.length;p++){l.index>p?(q=l,l=null):q=l.sibling;"
+        }
+      ]
+    }
+  }
+}

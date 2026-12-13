@@ -1,0 +1,714 @@
+{
+  "label": "cold-r2",
+  "at": "2026-12-13T16:03:39.925Z",
+  "origin": "http://127.0.0.1:3200",
+  "restarts": [
+    {
+      "readyMs": 3195,
+      "first": {
+        "status": 200,
+        "ttfbMs": 10912,
+        "totalMs": 11950,
+        "bytes": 653664,
+        "articles": 60,
+        "accountUnavailableNotice": false
+      },
+      "warmTotalMs": [
+        194,
+        166,
+        172
+      ],
+      "feeds": [
+        {
+          "ok": true,
+          "source": "Ars Technica",
+          "category": "technology",
+          "count": 20,
+          "durationMs": 1395
+        },
+        {
+          "ok": true,
+          "source": "Sky News",
+          "category": "headlines",
+          "count": 10,
+          "durationMs": 1438
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "headlines",
+          "count": 10,
+          "durationMs": 1446
+        },
+        {
+          "ok": true,
+          "source": "Al Jazeera",
+          "category": "headlines",
+          "count": 25,
+          "durationMs": 1458
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "technology",
+          "count": 21,
+          "durationMs": 1465
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "politics",
+          "count": 10,
+          "durationMs": 1471
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "health",
+          "count": 10,
+          "durationMs": 1473
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "headlines",
+          "count": 26,
+          "durationMs": 1495
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "science",
+          "count": 42,
+          "durationMs": 1494
+        },
+        {
+          "ok": true,
+          "source": "PBS NewsHour",
+          "category": "general",
+          "count": 20,
+          "durationMs": 1499
+        },
+        {
+          "ok": true,
+          "source": "TechCrunch",
+          "category": "technology",
+          "count": 20,
+          "durationMs": 1508
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "business",
+          "count": 55,
+          "durationMs": 1516
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "health",
+          "count": 55,
+          "durationMs": 1522
+        },
+        {
+          "ok": true,
+          "source": "NBC News",
+          "category": "headlines",
+          "count": 25,
+          "durationMs": 1530
+        },
+        {
+          "ok": true,
+          "source": "The New York Times",
+          "category": "headlines",
+          "count": 14,
+          "durationMs": 1544
+        },
+        {
+          "ok": true,
+          "source": "CBS News",
+          "category": "headlines",
+          "count": 30,
+          "durationMs": 1547
+        },
+        {
+          "ok": true,
+          "source": "Deutsche Welle",
+          "category": "general",
+          "count": 142,
+          "durationMs": 1571
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "education",
+          "count": 16,
+          "durationMs": 1585
+        },
+        {
+          "ok": true,
+          "source": "ScienceDaily",
+          "category": "science",
+          "count": 60,
+          "durationMs": 1593
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "business",
+          "count": 20,
+          "durationMs": 1612
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "entertainment",
+          "count": 26,
+          "durationMs": 1626
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "sports",
+          "count": 23,
+          "durationMs": 1638
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "environment",
+          "count": 34,
+          "durationMs": 1651
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "headlines",
+          "count": 45,
+          "durationMs": 1670
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "technology",
+          "count": 36,
+          "durationMs": 1682
+        },
+        {
+          "ok": true,
+          "source": "NASA",
+          "category": "science",
+          "count": 10,
+          "durationMs": 1690
+        }
+      ],
+      "feedOk": 26,
+      "feedFailed": 0,
+      "feedDurations": {
+        "p50": 1522,
+        "p90": 1670,
+        "max": 1690
+      },
+      "snapshotLine": "[rss][snapshot] { articleCount: 756, failedFeeds: 0, staleFeeds: 0 }"
+    },
+    {
+      "readyMs": 2857,
+      "first": {
+        "status": 200,
+        "ttfbMs": 10764,
+        "totalMs": 11809,
+        "bytes": 653664,
+        "articles": 60,
+        "accountUnavailableNotice": false
+      },
+      "warmTotalMs": [
+        214,
+        173,
+        185
+      ],
+      "feeds": [
+        {
+          "ok": true,
+          "source": "Ars Technica",
+          "category": "technology",
+          "count": 20,
+          "durationMs": 1381
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "technology",
+          "count": 21,
+          "durationMs": 1425
+        },
+        {
+          "ok": true,
+          "source": "Sky News",
+          "category": "headlines",
+          "count": 10,
+          "durationMs": 1428
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "headlines",
+          "count": 10,
+          "durationMs": 1438
+        },
+        {
+          "ok": true,
+          "source": "Al Jazeera",
+          "category": "headlines",
+          "count": 25,
+          "durationMs": 1449
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "politics",
+          "count": 10,
+          "durationMs": 1452
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "health",
+          "count": 10,
+          "durationMs": 1454
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "headlines",
+          "count": 26,
+          "durationMs": 1471
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "science",
+          "count": 42,
+          "durationMs": 1472
+        },
+        {
+          "ok": true,
+          "source": "TechCrunch",
+          "category": "technology",
+          "count": 20,
+          "durationMs": 1475
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "business",
+          "count": 55,
+          "durationMs": 1485
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "health",
+          "count": 55,
+          "durationMs": 1492
+        },
+        {
+          "ok": true,
+          "source": "NBC News",
+          "category": "headlines",
+          "count": 25,
+          "durationMs": 1498
+        },
+        {
+          "ok": true,
+          "source": "PBS NewsHour",
+          "category": "general",
+          "count": 20,
+          "durationMs": 1501
+        },
+        {
+          "ok": true,
+          "source": "The New York Times",
+          "category": "headlines",
+          "count": 14,
+          "durationMs": 1517
+        },
+        {
+          "ok": true,
+          "source": "CBS News",
+          "category": "headlines",
+          "count": 30,
+          "durationMs": 1522
+        },
+        {
+          "ok": true,
+          "source": "Deutsche Welle",
+          "category": "general",
+          "count": 142,
+          "durationMs": 1543
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "education",
+          "count": 16,
+          "durationMs": 1561
+        },
+        {
+          "ok": true,
+          "source": "ScienceDaily",
+          "category": "science",
+          "count": 60,
+          "durationMs": 1568
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "business",
+          "count": 20,
+          "durationMs": 1580
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "technology",
+          "count": 36,
+          "durationMs": 1603
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "entertainment",
+          "count": 26,
+          "durationMs": 1613
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "headlines",
+          "count": 45,
+          "durationMs": 1633
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "environment",
+          "count": 34,
+          "durationMs": 1646
+        },
+        {
+          "ok": true,
+          "source": "NASA",
+          "category": "science",
+          "count": 10,
+          "durationMs": 1655
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "sports",
+          "count": 23,
+          "durationMs": 1667
+        }
+      ],
+      "feedOk": 26,
+      "feedFailed": 0,
+      "feedDurations": {
+        "p50": 1498,
+        "p90": 1646,
+        "max": 1667
+      },
+      "snapshotLine": "[rss][snapshot] { articleCount: 756, failedFeeds: 0, staleFeeds: 0 }"
+    },
+    {
+      "readyMs": 2844,
+      "first": {
+        "status": 200,
+        "ttfbMs": 10708,
+        "totalMs": 11905,
+        "bytes": 653664,
+        "articles": 60,
+        "accountUnavailableNotice": false
+      },
+      "warmTotalMs": [
+        185,
+        175,
+        175
+      ],
+      "feeds": [
+        {
+          "ok": true,
+          "source": "Ars Technica",
+          "category": "technology",
+          "count": 20,
+          "durationMs": 1566
+        },
+        {
+          "ok": true,
+          "source": "Sky News",
+          "category": "headlines",
+          "count": 10,
+          "durationMs": 1613
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "headlines",
+          "count": 10,
+          "durationMs": 1624
+        },
+        {
+          "ok": true,
+          "source": "Al Jazeera",
+          "category": "headlines",
+          "count": 25,
+          "durationMs": 1637
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "technology",
+          "count": 21,
+          "durationMs": 1642
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "health",
+          "count": 10,
+          "durationMs": 1643
+        },
+        {
+          "ok": true,
+          "source": "NPR",
+          "category": "politics",
+          "count": 10,
+          "durationMs": 1645
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "headlines",
+          "count": 26,
+          "durationMs": 1659
+        },
+        {
+          "ok": true,
+          "source": "PBS NewsHour",
+          "category": "general",
+          "count": 20,
+          "durationMs": 1657
+        },
+        {
+          "ok": true,
+          "source": "TechCrunch",
+          "category": "technology",
+          "count": 20,
+          "durationMs": 1664
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "health",
+          "count": 55,
+          "durationMs": 1672
+        },
+        {
+          "ok": true,
+          "source": "NBC News",
+          "category": "headlines",
+          "count": 25,
+          "durationMs": 1678
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "business",
+          "count": 55,
+          "durationMs": 1684
+        },
+        {
+          "ok": true,
+          "source": "The New York Times",
+          "category": "headlines",
+          "count": 14,
+          "durationMs": 1702
+        },
+        {
+          "ok": true,
+          "source": "CBS News",
+          "category": "headlines",
+          "count": 30,
+          "durationMs": 1706
+        },
+        {
+          "ok": true,
+          "source": "BBC News",
+          "category": "science",
+          "count": 42,
+          "durationMs": 1712
+        },
+        {
+          "ok": true,
+          "source": "Deutsche Welle",
+          "category": "general",
+          "count": 142,
+          "durationMs": 1729
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "education",
+          "count": 16,
+          "durationMs": 1752
+        },
+        {
+          "ok": true,
+          "source": "ScienceDaily",
+          "category": "science",
+          "count": 60,
+          "durationMs": 1760
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "business",
+          "count": 20,
+          "durationMs": 1770
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "sports",
+          "count": 23,
+          "durationMs": 1779
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "entertainment",
+          "count": 26,
+          "durationMs": 1796
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "headlines",
+          "count": 45,
+          "durationMs": 1817
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "environment",
+          "count": 34,
+          "durationMs": 1835
+        },
+        {
+          "ok": true,
+          "source": "The Guardian",
+          "category": "technology",
+          "count": 36,
+          "durationMs": 1849
+        },
+        {
+          "ok": true,
+          "source": "NASA",
+          "category": "science",
+          "count": 10,
+          "durationMs": 1857
+        }
+      ],
+      "feedOk": 26,
+      "feedFailed": 0,
+      "feedDurations": {
+        "p50": 1684,
+        "p90": 1835,
+        "max": 1857
+      },
+      "snapshotLine": "[rss][snapshot] { articleCount: 756, failedFeeds: 0, staleFeeds: 0 }"
+    }
+  ],
+  "concurrent": {
+    "n": 10,
+    "readyMs": 2999,
+    "wallMs": 12699,
+    "results": [
+      {
+        "status": 200,
+        "ttfbMs": 10857,
+        "totalMs": 12659,
+        "bytes": 653664
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10863,
+        "totalMs": 12671,
+        "bytes": 653664
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10866,
+        "totalMs": 12659,
+        "bytes": 653694
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10866,
+        "totalMs": 12669,
+        "bytes": 653665
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10870,
+        "totalMs": 12679,
+        "bytes": 653664
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10874,
+        "totalMs": 12687,
+        "bytes": 653664
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10879,
+        "totalMs": 12680,
+        "bytes": 653664
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10882,
+        "totalMs": 12675,
+        "bytes": 653664
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10886,
+        "totalMs": 12687,
+        "bytes": 653665
+      },
+      {
+        "status": 200,
+        "ttfbMs": 10889,
+        "totalMs": 12688,
+        "bytes": 653665
+      }
+    ],
+    "ttfb": {
+      "min": 10857,
+      "p50": 10870,
+      "max": 10889
+    },
+    "feedFetchLines": 26,
+    "maxFetchesOfOneFeed": 1,
+    "snapshotLines": 10
+  },
+  "snapshotSize": {
+    "apiStatus": 200,
+    "articles": 756,
+    "jsonBytes": 409703,
+    "gzipBytes": 128607,
+    "articlesOnlyJsonBytes": 409632,
+    "articlesOnlyGzipBytes": 128552
+  }
+}

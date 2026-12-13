@@ -1,0 +1,38 @@
+{
+  "label": "dev-r2-1",
+  "at": "2026-12-13T16:28:27.136Z",
+  "cacheDirs": [
+    {
+      "dir": "0ca967b8",
+      "bytes": 3977843719,
+      "files": 4412
+    },
+    {
+      "dir": "v16.5.1-22ab0798",
+      "bytes": 246734542,
+      "files": 46
+    }
+  ],
+  "readyMs": 4956,
+  "readyLine": "Ready in 4.1s",
+  "first": {
+    "status": 200,
+    "ttfbMs": 25067,
+    "totalMs": 27116,
+    "bytes": 662760,
+    "articles": 60
+  },
+  "second": {
+    "status": 200,
+    "ttfbMs": 735,
+    "totalMs": 884,
+    "bytes": 662659,
+    "articles": 60
+  },
+  "requestLogLines": [
+    "[14013] ✓ Running next.config.ts took 9.1s",
+    "[25939] ○ Compiling / ...",
+    "[32063]  GET / 200 in 9.6s (next.js: 5.0s, proxy.ts: 499ms, application-code: 4.1s)",
+    "[32951]  GET / 200 in 862ms (next.js: 121ms, proxy.ts: 24ms, application-code: 716ms)"
+  ]
+}

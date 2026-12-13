@@ -1,0 +1,411 @@
+{
+  "scenario": "pill",
+  "label": "r2-pill-3",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-13T16:25:57.127Z",
+  "profile": "390x844 DPR3 mobile, CPU 4x",
+  "clickToVisible": {
+    "ms": 1869,
+    "syncClickHandlerMs": 199,
+    "visible": true
+  },
+  "analysis": {
+    "window": {
+      "durMs": 7127,
+      "navStartMs": null
+    },
+    "phasesWholeWindow": {
+      "compile": 0,
+      "scriptEval": 18,
+      "jsExecution": 998,
+      "gc": 17,
+      "htmlParse": 0,
+      "style": 163,
+      "layout": 181,
+      "paintComposite": 583,
+      "hitTest": 24,
+      "other": 179
+    },
+    "longTasks": {
+      "count": 7,
+      "totalMs": 5604,
+      "longestMs": 3487,
+      "phasesInLongTasks": {
+        "compile": 0,
+        "scriptEval": 18,
+        "jsExecution": 962,
+        "gc": 8,
+        "htmlParse": 0,
+        "style": 118,
+        "layout": 156,
+        "paintComposite": 534,
+        "hitTest": 16,
+        "other": 49
+      },
+      "list": [
+        {
+          "startMs": 9,
+          "durMs": 3487,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 0,
+            "gc": 2,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 2
+          }
+        },
+        {
+          "startMs": 3501,
+          "durMs": 870,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 18,
+            "jsExecution": 783,
+            "gc": 6,
+            "htmlParse": 0,
+            "style": 2,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 4371,
+          "durMs": 665,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 18,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 100,
+            "layout": 126,
+            "paintComposite": 379,
+            "hitTest": 16,
+            "other": 26
+          }
+        },
+        {
+          "startMs": 5037,
+          "durMs": 144,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 127,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 0
+          }
+        },
+        {
+          "startMs": 5182,
+          "durMs": 161,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 4,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 12,
+            "layout": 29,
+            "paintComposite": 108,
+            "hitTest": 0,
+            "other": 9
+          }
+        },
+        {
+          "startMs": 5390,
+          "durMs": 92,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 30,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 4,
+            "layout": 1,
+            "paintComposite": 47,
+            "hitTest": 0,
+            "other": 10
+          }
+        },
+        {
+          "startMs": 6926,
+          "durMs": 185,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 0,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        }
+      ]
+    },
+    "userTiming": [
+      {
+        "name": "kicker-click",
+        "atMs": 3505
+      },
+      {
+        "name": "kicker-visible",
+        "atMs": 4607
+      }
+    ],
+    "cpuProfile": {
+      "totalJsSelfMs": 1285,
+      "chunks": [
+        {
+          "chunk": "(native)",
+          "selfMs": 528
+        },
+        {
+          "chunk": "2xdbt6nny2www.js",
+          "selfMs": 378
+        },
+        {
+          "chunk": "30d035cxnl4b4.js",
+          "selfMs": 292
+        },
+        {
+          "chunk": "3vvfa3zc866jr.js",
+          "selfMs": 58
+        },
+        {
+          "chunk": "(garbage collector)",
+          "selfMs": 15
+        },
+        {
+          "chunk": "058wn29tz5hm1.js",
+          "selfMs": 6
+        },
+        {
+          "chunk": "turbopack-2lihmh2pdnr2x.js",
+          "selfMs": 5
+        },
+        {
+          "chunk": "2m7z1zbibcxn9.js",
+          "selfMs": 2
+        }
+      ],
+      "topFunctions": [
+        {
+          "fn": "tick",
+          "chunk": "(native)",
+          "line": 6,
+          "col": 46,
+          "selfMs": 234,
+          "snippet": null
+        },
+        {
+          "fn": "i",
+          "chunk": "30d035cxnl4b4.js",
+          "line": 0,
+          "col": 653,
+          "selfMs": 170,
+          "snippet": "function i(a){try{let b=new URL(a.trim());if(\"http:\"!==b.protocol&&\"https:\"!==b.protocol)return\"\";return b.hash=\"\",b.pat"
+        },
+        {
+          "fn": "URL",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 76,
+          "snippet": null
+        },
+        {
+          "fn": "setAttribute",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 39,
+          "snippet": null
+        },
+        {
+          "fn": "removeChild",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 37,
+          "snippet": null
+        },
+        {
+          "fn": "appendChild",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 33,
+          "snippet": null
+        },
+        {
+          "fn": "g",
+          "chunk": "3vvfa3zc866jr.js",
+          "line": 0,
+          "col": 6845,
+          "selfMs": 30,
+          "snippet": "function g(a,b){return`${a.format(new Date(b)).replace(/\\s+/g,\" \")} ET`}a.s([\"D\",0,function(a){let b,c=\"http://relative."
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 142719,
+          "selfMs": 23,
+          "snippet": "c=function(a,b,c){var d=b.pendingProps;switch(dW(b),b.tag){case 16:case 15:case 0:case 11:case 7:case 8:case 12:case 9:c"
+        },
+        {
+          "fn": "setItem",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 21,
+          "snippet": null
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "(native)",
+          "line": 0,
+          "col": 1,
+          "selfMs": 17,
+          "snippet": null
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3vvfa3zc866jr.js",
+          "line": 0,
+          "col": 7414,
+          "selfMs": 17,
+          "snippet": "0,function(a){let b=null,c=null,e=-1/0,f=-1/0;for(let g of a){let a=g.publishedAt&&Date.parse(g.publishedAt)||0;a>e&&(b="
+        },
+        {
+          "fn": "il",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 118963,
+          "selfMs": 16,
+          "snippet": "unction il(a,b,c){var d=b.deletions;if(null!==d)for(var e=0;e<d.length;e++){var f=d[e],g=a,h=b,j=h;a:for(;null!==j;){swi"
+        },
+        {
+          "fn": "kn",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 171354,
+          "selfMs": 16,
+          "snippet": "unction kn(a,b,c,d,e,f){switch(c){case\"children\":if(\"string\"==typeof d)\"body\"===b||\"textarea\"===b&&\"\"===d||bz(a,d);else{"
+        },
+        {
+          "fn": "(garbage collector)",
+          "chunk": "(garbage collector)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 15,
+          "snippet": null
+        },
+        {
+          "fn": "jy",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 142636,
+          "selfMs": 15,
+          "snippet": "unction jy(a){var b=a;do{if(0!=(32768&b.flags))return void jz(b,iN);a=b.return;var c=function(a,b,c){var d=b.pendingProp"
+        },
+        {
+          "fn": "ih",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 117068,
+          "selfMs": 15,
+          "snippet": "unction ih(a,b,c){if(aB&&\"function\"==typeof aB.onCommitFiberUnmount)try{aB.onCommitFiberUnmount(aA,c)}catch(a){}switch(c"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "30d035cxnl4b4.js",
+          "line": 0,
+          "col": 42713,
+          "selfMs": 15,
+          "snippet": ")(function({alertImportanceByLink:a={},articles:c,emptyStateAction:d,emptyStateMessage:e=\"The RSS parser is ready, but n"
+        },
+        {
+          "fn": "iC",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 131627,
+          "selfMs": 14,
+          "snippet": "unction iC(a){var b=a.deletions;if(0!=(16&a.flags)){if(null!==b)for(var c=0;c<b.length;c++){var d=b[c];h5=d,iE(d,a)}iB(a"
+        },
+        {
+          "fn": "kp",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 176857,
+          "selfMs": 14,
+          "snippet": "unction kp(a,b,c){switch(b){case\"div\":case\"span\":case\"svg\":case\"path\":case\"a\":case\"g\":case\"p\":case\"li\":break;case\"img\":j"
+        },
+        {
+          "fn": "ho",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 93537,
+          "selfMs": 14,
+          "snippet": "unction ho(a,b,c){if(null!==a)if(a.memoizedProps!==b.pendingProps)gW=!0;else{if(!hn(a,c)&&0==(128&b.flags))return gW=!1,"
+        },
+        {
+          "fn": "insertBefore",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 13,
+          "snippet": null
+        },
+        {
+          "fn": "createElement",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 13,
+          "snippet": null
+        },
+        {
+          "fn": "fz",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 63451,
+          "selfMs": 13,
+          "snippet": "unction fz(a,b,c,d,e,f){return fm=f,fn=b,b.memoizedState=null,b.updateQueue=null,b.lanes=0,W.H=null===a||null===a.memoiz"
+        },
+        {
+          "fn": "g",
+          "chunk": "30d035cxnl4b4.js",
+          "line": 0,
+          "col": 411,
+          "selfMs": 12,
+          "snippet": "function g(a,b){let c=a.publishedAt?Date.parse(a.publishedAt):0;return(b.publishedAt?Date.parse(b.publishedAt):0)-c}func"
+        },
+        {
+          "fn": "bz",
+          "chunk": "2xdbt6nny2www.js",
+          "line": 44,
+          "col": 24200,
+          "selfMs": 11,
+          "snippet": "unction bz(a,b){if(b){var c=a.firstChild;if(c&&c===a.lastChild&&3===c.nodeType){c.nodeValue=b;return}}a.textContent=b}va"
+        }
+      ]
+    }
+  },
+  "domNodes": 1595
+}

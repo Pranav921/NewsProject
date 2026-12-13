@@ -40,7 +40,8 @@ local branch `readiness/product-hardening`. It builds on tickets 01–25
 
 ## Milestones
 
-- 27 (UI polish and the advertising contact path): runs the full browser suite and the
+- 27 (UI polish and the advertising contact path) and 37 (one story list): each runs the full
+  browser suite and the
   independent UI review.
 - The feature ends with a release gate:
   `cycle.py --review-only --base origin/main --release --spec .scratch/final-prep/release.md`.
