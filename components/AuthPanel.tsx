@@ -171,7 +171,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
     <div className="w-full max-w-md rounded-[1.4rem] border border-slate-200 bg-white p-4.5 shadow-[0_14px_32px_rgba(15,23,42,0.07)]">
       <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1">
         <button
-          className={`rounded-full px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 ${
+          className={`hit-target rounded-full px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 ${
             authMode === "login"
               ? "bg-slate-900 text-white"
               : "text-slate-600 hover:bg-white"
@@ -186,7 +186,7 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
           Log in
         </button>
         <button
-          className={`rounded-full px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 ${
+          className={`hit-target rounded-full px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 ${
             authMode === "signup"
               ? "bg-slate-900 text-white"
               : "text-slate-600 hover:bg-white"

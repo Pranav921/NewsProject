@@ -48,6 +48,14 @@ test("lead card text reaches 4.5:1 on the dark background", () => {
   }
 });
 
+// The public browser harness has no signed-in reader with alerts and no sponsor.
+test("alert and sponsor controls keep a 44px hit area on phones", () => {
+  const feed = read("components/NewsFeed.tsx");
+  assert.match(feed, /aria-label="Close alert dialog"\s+className="hit-target /);
+  assert.match(feed, /className="hit-target [^"]*"\s+href="\/account#alerts"\s*>\s*Edit \/ manage/);
+  assert.match(read("components/InFeedSponsorCard.tsx"), /className="hit-target [^"]*"\s+href=\{sponsor\.ctaUrl\}/);
+});
+
 test("the account page keeps a single h1", () => {
   assert.equal(read("app/account/page.tsx").match(/<h1\b/g)?.length, 1);
   assert.doesNotMatch(read("components/AccountSettings.tsx"), /<h1\b/);

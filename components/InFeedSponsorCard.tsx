@@ -27,7 +27,7 @@ export function InFeedSponsorCard({ sponsor }: InFeedSponsorCardProps) {
 
       <div className="mt-3">
         <a
-          className="inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 sm:w-auto"
+          className="hit-target inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 sm:w-auto"
           href={sponsor.ctaUrl}
           style={{ color: "#ffffff" }}
           onClick={() =>

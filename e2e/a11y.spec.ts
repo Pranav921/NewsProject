@@ -79,10 +79,21 @@ test("phone controls have 44px hit areas", async ({ page }) => {
     ...[0, 1, 2, 3, 4].map((index) => cards.nth(index)),
     page.getByRole("button", { name: "Show more stories" }).locator(".."),
     page.locator("footer"),
+    // Matches nothing unless a sponsor is configured.
+    page.locator("aside").filter({ hasText: "sponsorships available" }),
   ]);
 
   expect(measured).toBeGreaterThan(25);
   expect(undersized).toEqual([]);
+
+  await page.goto("/#public-auth-panel-login");
+  const panel = page.locator("#public-auth-panel");
+  await expect(panel.getByLabel("Email address")).toBeFocused();
+  // The parent of the two tabs, which are the panel's only toggle buttons.
+  const tabs = await undersizedTargets(page, [panel.locator("button[aria-pressed]").locator("..")]);
+
+  expect(tabs.measured).toBe(2);
+  expect(tabs.undersized).toEqual([]);
 });
 
 // axe's colour-contrast rule does not look at placeholders.
