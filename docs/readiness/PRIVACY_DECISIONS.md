@@ -46,3 +46,21 @@ here stops the site from working, and the page is accurate today.
 
 Also worth asking whoever reviews the page: CalOPPA asks the policy to say how the site responds
 to browsers' "Do Not Track" signals. The page does not mention it.
+
+## Owner decisions (2026-12-14)
+
+None of these is on the live page yet. Items 4, 7, 8 and 9 (and 2, once confirmed) go into one
+privacy ticket after the production schema check in walkthrough step 2, because item 4 depends on
+the real `email_open_events` and `email_click_events` columns.
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | A 90-day retention period for raw email open and click events is **proposed, not published**. It is published only once a scheduled job reliably deletes older events. | Designing the job needs the real schema (step 2). Until it runs, the page keeps saying records are kept until a reader asks. |
+| 2 | The privacy contact stays `latest@kicker.news`. The controller's identity is published only after the owner confirms the legal operator. | Waiting for the owner's confirmation. |
+| 3 | No legal bases, compliance claims or legal commitments are added. | Nothing to build. |
+| 4 | Stop recording the IP address and user agent on newsletter open and click events, keeping open and click counts. | Code check: they are written only in `lib/newsletter-tracking.ts`, and nothing in `app/`, `lib/`, `components/` or `scripts/` reads them. Step 2 checks the production schema for views, functions, triggers or `not null` rules that use these columns. Existing stored values are not deleted without a separate decision, because that is a production data change. |
+| 5 | Account deletion stays email-based. A complete deletion procedure is written after step 2 has verified the real foreign keys. | After step 2. |
+| 6 | Consent wording waits until an analytics provider is actually used. | Verified on 2026-12-14: no provider is loaded. No analytics package is installed and no code loads an analytics script. `lib/analytics.ts` forwards events only if a Plausible, Google or PostHog script is already on the page, which nothing adds. The live homepage, fetched read-only, loads no external script. No consent mechanism is needed today. |
+| 7 | The service is intended for people aged 16 and over, subject to applicable legal requirements. | Goes into the privacy ticket. The page will not claim age checks the app does not do. |
+| 8 | The page shows the date the updated policy goes live. | Goes into the privacy ticket. The date is set to the go-live day when the branch is prepared for merging (walkthrough step 10). |
+| 9 | The page describes the AI cache lifetimes that the code actually enforces, and nothing about how long providers keep data. | Verified in code. Ask Kicker answers are cached for `AI_ASK_CACHE_SECONDS`: 5 minutes by default, and the code allows at most 10. Briefings are cached for `AI_BRIEFING_CACHE_SECONDS`: 15 minutes by default, at most 60. The hashed IP entry used for Ask Kicker's per-minute limit expires after 2 minutes, and the per-account daily counter after 2 days. All are Upstash entries with an expiry set by the code (`lib/ai/ask-store.ts`, `lib/ai/briefing-store.ts`, `lib/ai/ask-settings.ts`, `lib/ai/settings.ts`). |

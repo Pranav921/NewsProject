@@ -55,3 +55,6 @@ next-env.d.ts
 # local e2e Supabase CLI state
 /e2e/supabase/.temp/
 /e2e/supabase/.branches/
+
+# Walkthrough step 2: raw production schema dump and catalog audit (reviewed before anything is committed)
+/e2e/supabase/production/

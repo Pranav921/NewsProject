@@ -65,13 +65,22 @@ the day.
   break after deploy.
 - **Where:** Supabase → your project → **Connect** (top bar) → **Session pooler**; then
   PowerShell in the repository.
-- **Do:** follow runbook step 2 exactly. It uses `Read-Host`, so the password never lands in your
-  history or in the chat, and a check that the file holds no data rows. Then tell Claude "use
-  the schema dump".
+- **Do:** follow runbook step 2: find the password, copy the Session pooler string, and run
+  `scripts\rollout\export-production-schema.ps1`. Its prompts hide what you type, the password
+  never reaches a file, a log or the chat, and it refuses a dump with data rows. Then tell Claude
+  "schema exported".
 - **Check:** Claude reports `npm run schema:check` and the browser suite passing against your
   schema, and lists any difference.
-- **If it fails:** stop. A difference is fixed in code (a new ticket) before deploying. If you
-  cannot find the database password, reset it there: the site does not use it.
+- **If it fails:** stop. A difference is fixed in code (a new ticket) before deploying.
+- **Lost password:** do not reset it until you have checked that nothing else uses it.
+  - The app does not use it.
+  - In Vercel → Settings → Environment Variables, look for names like `POSTGRES_URL`,
+    `DATABASE_URL` or `POSTGRES_PASSWORD`. The app reads none of them, but another tool might.
+  - In Supabase → SQL Editor, run the connections query from step 2's instructions. It shows
+    who is connected as `postgres`.
+  - Think of any outside tool you connected to the database yourself.
+
+  If nothing else uses it, resetting it is safe.
 
 ## Step 3 — Sign-up and reset emails go through Resend (You)
 - **What:** point Supabase's sign-in emails at Resend's SMTP server.

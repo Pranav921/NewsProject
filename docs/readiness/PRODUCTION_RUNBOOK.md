@@ -73,24 +73,26 @@ here. This step proves that production has everything the code needs. It is read
 table definitions, never data.
 
 **You:**
-1. Supabase → your project → **Connect** (top bar) → **Session pooler** → copy the connection
-   string. It contains `[YOUR-PASSWORD]`.
-   - If you do not know the database password: Project Settings → Database → **Reset database
-     password**. The site does not use this password (it uses API keys), so resetting it does
-     not affect the site.
-2. In PowerShell, in the repository folder, with Docker Desktop running:
+1. Find the database password: your password manager, or wherever you noted it when the project
+   was created. **Do not reset it yet.** If you cannot find it, first check that nothing depends
+   on it (walkthrough step 2 lists the checks). The app itself does not use it; it uses API keys.
+2. Supabase → your project → **Connect** (top bar) → **Connection String** → Method: **Session
+   pooler** → copy the string. Leave `[YOUR-PASSWORD]` in it.
+3. Start Docker Desktop, then in PowerShell, in the repository folder:
    ```powershell
-   $env:PROD_DB_URL = Read-Host "Paste the connection string with the password filled in"
-   npx supabase@3.6.0 db dump --db-url $env:PROD_DB_URL -f e2e/supabase/production-schema.sql
-   Remove-Item Env:PROD_DB_URL
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\rollout\export-production-schema.ps1
    ```
-   `Read-Host` keeps the password out of your command history. `db dump` copies the schema only.
-3. Check that it holds no data. This command must print nothing:
-   ```powershell
-   Select-String -Path e2e/supabase/production-schema.sql -Pattern '^(INSERT|COPY) '
-   ```
+   Paste the string, then type the password. Both prompts hide what you type.
+   - The script runs a schema-only dump and a read-only catalog audit inside the Supabase
+     Postgres image.
+   - The password reaches Docker only as an environment variable. It is never printed, saved
+     or put on a command line.
+   - The script refuses a dump that contains data rows.
+   - The files land in `e2e/supabase/production/`, which is git-ignored.
+   - Never run `supabase db dump --dry-run` with the real connection string: it prints the
+     password.
 
-**Claude (after you approve "use the schema dump"):** follow `e2e/supabase/BASELINE_NOTES.md`:
+**Claude (after you say "schema exported"):** scan the files for secrets, compare them with the reconstructed schema and the local stack's catalog, then follow `e2e/supabase/BASELINE_NOTES.md`:
 1. replace the reconstructed baseline with the dump;
 2. remove copies of migrations the dump already contains;
 3. reset the local database;

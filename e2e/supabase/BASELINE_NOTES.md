@@ -8,9 +8,7 @@ Paths below are relative to the repo root. "git 7a48409" means an older version 
 
 `required-schema.json` lists what the code relies on. `npm run schema:check` compares the running local database with it. Run these steps from the repo root, before release.
 
-1. Take a schema-only dump of production. This only reads; never run any other command against production.
-   `npx supabase@3.6.0 db dump --db-url "<production connection string>" --schema public -f e2e/supabase/migrations/20260101_production_schema.sql`
-   The connection string holds the database password: do not commit or share it.
+1. Take a schema-only dump of production with `scripts/rollout/export-production-schema.ps1` (runbook step 2). It only reads, and it keeps the password off every command line. It writes `e2e/supabase/production/schema.sql` and a catalog audit, both git-ignored. After the secret scan and the comparison, copy the dump to `e2e/supabase/migrations/20260101_production_schema.sql`. Never run any other command against production, and never pass the connection string as a command argument: `supabase db dump --dry-run` prints it.
 2. Replace the baseline file: delete `e2e/supabase/migrations/20260101_reconstructed_baseline.sql`, leaving the dump in its place. Keep the `20260101` prefix so it applies first.
 3. Remove the copies in `e2e/supabase/migrations/` of migrations the dump already contains (`20260424` and `20261030`). Keep unapplied ones such as `20261213`. If the dump lacks what `20260424` or `20261030` adds, production has not applied it: stop and report, because keeping the copy would hide the gap.
 4. `npx supabase@3.6.0 db reset --workdir e2e` (start the stack first with `npm run stack:start`).
