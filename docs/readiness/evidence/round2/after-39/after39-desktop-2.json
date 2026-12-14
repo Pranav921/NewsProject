@@ -1,0 +1,84 @@
+{
+  "label": "after39-desktop-2",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-14T00:47:56.854Z",
+  "server": {
+    "homeFirst": {
+      "status": 200,
+      "ttfbMs": 235,
+      "totalMs": 281,
+      "bytes": 522649,
+      "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "homeWarm": {
+      "medianTotalMs": 132,
+      "medianTtfbMs": 86,
+      "bytes": 522649
+    },
+    "pollWarm": {
+      "medianTotalMs": 64,
+      "bytes": 422019,
+      "cache": "public, s-maxage=60, stale-while-revalidate=300"
+    },
+    "freshRefresh": {
+      "medianTotalMs": 68,
+      "samples": [
+        1009,
+        63,
+        68
+      ],
+      "bytes": 422191
+    }
+  },
+  "browser": {
+    "profile": "desktop 1440x900, no throttle",
+    "load": {
+      "ttfbMs": 141,
+      "responseEndMs": 186,
+      "dclMs": 258,
+      "loadMs": 842,
+      "lcpMs": 976,
+      "cls": 0,
+      "longTasks": 2,
+      "longTaskMs": 448,
+      "longestTaskMs": 293,
+      "domNodes": 1046,
+      "articles": 30,
+      "transferKB": 485,
+      "jsKB": 258,
+      "heapMB": 5,
+      "initialApiNewsRequests": 0
+    },
+    "filters": {
+      "searchKeystroke": {
+        "method": "Event Timing interaction duration, trusted CDP key events",
+        "medianMs": 16,
+        "p95Ms": 24,
+        "maxMs": 48,
+        "over100ms": 0,
+        "n": 48
+      },
+      "categoryChange": {
+        "medianMs": 17,
+        "p95Ms": 24,
+        "n": 6
+      },
+      "timeChange": {
+        "medianMs": 25,
+        "p95Ms": 34,
+        "n": 6
+      }
+    },
+    "pill": {
+      "label": "Refresh to show 3 new updates",
+      "clickToVisible": {
+        "ms": 75,
+        "visible": true
+      },
+      "requestsAfterClick": [],
+      "newBadges": 2,
+      "pillGone": true
+    },
+    "consoleErrors": []
+  }
+}

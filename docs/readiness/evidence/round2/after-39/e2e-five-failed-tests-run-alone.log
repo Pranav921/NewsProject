@@ -1,0 +1,14 @@
+
+> breaking-news-site@0.1.0 test:e2e:all
+> playwright test --config playwright.all.config.ts e2e/hydration.spec.ts:3 e2e/newsletter-signup.spec.ts:33
+
+
+Running 5 tests using 1 worker
+
+  ok 1 [desktop] › e2e\hydration.spec.ts:3:1 › text typed into search before hydration is kept and filters the list (4.8s)
+  ok 2 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 390px › "Create a free account" opens the auth panel (4.2s)
+  ok 3 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 390px › "Sign in" opens the auth panel (4.3s)
+  ok 4 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 1440px › "Create a free account" opens the auth panel (4.4s)
+  ok 5 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 1440px › "Sign in" opens the auth panel (4.6s)
+
+  5 passed (1.5m)

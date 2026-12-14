@@ -1,0 +1,84 @@
+{
+  "label": "after39-plugin-desktop-3",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-14T01:02:20.268Z",
+  "server": {
+    "homeFirst": {
+      "status": 200,
+      "ttfbMs": 624,
+      "totalMs": 696,
+      "bytes": 523311,
+      "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "homeWarm": {
+      "medianTotalMs": 190,
+      "medianTtfbMs": 141,
+      "bytes": 523311
+    },
+    "pollWarm": {
+      "medianTotalMs": 83,
+      "bytes": 421550,
+      "cache": "public, s-maxage=60, stale-while-revalidate=300"
+    },
+    "freshRefresh": {
+      "medianTotalMs": 115,
+      "samples": [
+        1906,
+        86,
+        115
+      ],
+      "bytes": 421722
+    }
+  },
+  "browser": {
+    "profile": "desktop 1440x900, no throttle",
+    "load": {
+      "ttfbMs": 263,
+      "responseEndMs": 385,
+      "dclMs": 472,
+      "loadMs": 1204,
+      "lcpMs": 996,
+      "cls": 0,
+      "longTasks": 2,
+      "longTaskMs": 646,
+      "longestTaskMs": 391,
+      "domNodes": 1049,
+      "articles": 30,
+      "transferKB": 466,
+      "jsKB": 240,
+      "heapMB": 6,
+      "initialApiNewsRequests": 0
+    },
+    "filters": {
+      "searchKeystroke": {
+        "method": "Event Timing interaction duration, trusted CDP key events",
+        "medianMs": 24,
+        "p95Ms": 696,
+        "maxMs": 760,
+        "over100ms": 12,
+        "n": 48
+      },
+      "categoryChange": {
+        "medianMs": 15,
+        "p95Ms": 954,
+        "n": 6
+      },
+      "timeChange": {
+        "medianMs": 42,
+        "p95Ms": 293,
+        "n": 6
+      }
+    },
+    "pill": {
+      "label": "Refresh to show 3 new updates",
+      "clickToVisible": {
+        "ms": 176,
+        "visible": true
+      },
+      "requestsAfterClick": [],
+      "newBadges": 3,
+      "pillGone": true
+    },
+    "consoleErrors": []
+  }
+}

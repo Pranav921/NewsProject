@@ -18,6 +18,21 @@ MOBILE=1 CDP_PORT=9321 node scripts/measure-readiness.mjs <label>-mobile http://
 node scripts/probe-hydration-timezone.mjs https://www.kicker.news/ America/New_York
 ```
 
+Round 2 (below) replaced `npm run build` and `next start` with an isolated build that reads no
+secret from `.env` files:
+
+```bash
+node scripts/perf/serve-isolated.mjs . build
+node scripts/perf/serve-isolated.mjs . start 3200                               # separate terminal
+node scripts/measure-readiness.mjs <label> http://127.0.0.1:3200 <out-dir>
+MOBILE=1 node scripts/measure-readiness.mjs <label>-mobile http://127.0.0.1:3200 <out-dir>
+node scripts/perf/profile-phone.mjs pill|type|category|load http://127.0.0.1:3200 <label>
+node scripts/perf/html-breakdown.mjs http://127.0.0.1:3200/ <out.json>
+node scripts/perf/dev-startup.mjs <label> 3210
+```
+
+`next build` empties `.next/`, where the profilers write, so copy results out before the next build.
+
 `measure-readiness.mjs` sends no credentials. It blocks analytics, Sentry, AI, auth and newsletter
 endpoints. It measures four things:
 
@@ -166,3 +181,63 @@ load still wait behind hydration long tasks; that remains the main phone perform
 - The mobile run's "first request" (326 ms) followed the desktop run with the feed cache already
   warm, so it is not a cold-start figure.
 - Publisher latency varies from run to run, and these are single runs on one machine.
+
+## Round 2 (2026-12-13): profiling, then tickets 36, 37, 38 and 39
+
+The owner's second brief asked for three things: root causes found by browser profiling, no speculative changes, and equivalent before and after runs. The round 2 baseline and its profiling are in `evidence/round2/PROFILE_FINDINGS.md` (commit 5f3f71f). Every number below has a file in `evidence/round2/`.
+
+**Method.** All measurements use an isolated production build (see "How to reproduce"):
+
+- **Build.** `next build` and `next start` with the e2e `webServerEnv`: secrets blanked, Supabase at an unused loopback port, newsletters in dry-run. The build fetches real public RSS.
+- **Harness.** `measure-readiness.mjs`, run twice at desktop (1440×900) and twice at phone settings (390×844, 4× CPU).
+- **Phone profiler.** `profile-phone.mjs`, for typing during load and for the pill, twice each.
+- **Dev startup.** `dev-startup.mjs`, twice before and twice after ticket 38.
+
+While measuring ticket 36, two harness bugs were fixed: the pill wait timed out on a throttled phone, and LCP was read as 0 on a busy phone page. Both change only when a value is read, not what is timed (`evidence/round2/after-36/README.md`).
+
+### Results
+
+| Metric | Baseline (5f3f71f) | After 36 | After 37 | After 39 (43b45f9) |
+|---|---:|---:|---:|---:|
+| Homepage HTML | 654 KB | 666 KB | **520 KB** | 522 KB |
+| Story lists in the markup | 2 (60 cards) | 2 | **1 (30 cards)** | 1 (30 cards) |
+| DOM nodes after load | 1,570 | 1,576 | **1,044** | 1,047 |
+| JS downloaded (Vercel-style build) | 298 KB | **240 KB** | 240 KB | 240 KB |
+| Keystroke p95 after load, desktop | 48 ms | 48 ms | **24 ms** | 24 ms |
+| Keystroke p95 after load, phone | 1,544–1,776 ms | 456–1,264 ms | 432–1,232 ms | 640–1,232 ms |
+| Keystrokes over 100 ms, phone (of 48) | 17–20 | 12 | 8–19 | 18–26 |
+| Phone hydration finished, typing during load | 10.6–11.4 s | 10.7–11.0 s | **8.5–9.5 s** | 8.9–9.1 s |
+| Pill click to visible, phone (user timing) | 596–1,102 ms | 603–621 ms | 700–705 ms | **562–602 ms** |
+| Pill click to visible, desktop (harness) | 70–76 ms | 53–80 ms | 60–82 ms | 64–75 ms |
+| LCP, desktop | 684–1,232 ms | 736–952 ms | 612–1,308 ms | 664–976 ms |
+| LCP, phone | 5.0–6.4 s | 4.7–6.5 s | 6.6–7.0 s | 5.2–6.0 s |
+| Console errors | 0 | 0 | 0 | 0 |
+
+Since ticket 38, a local build without Sentry variables skips the Sentry build plugin and downloads 258 KB of JS. The same code built on the plugin path, as Vercel builds it, downloads 240 KB (`evidence/round2/after-39/README.md`). Sentry's browser runtime showed no measurable interaction cost in a CPU profile.
+
+**Dev startup (ticket 38)** (`evidence/round2/dev-38/README.md`):
+
+| | "Ready in" | `next.config.ts` load | First `GET /` |
+|---|---:|---:|---:|
+| Baseline (5f3f71f) | 4.1 s | 9.1 s | 27.1 s |
+| Before 38 | 3.5–4.0 s | 8.4–9.2 s | 21.5–25.3 s |
+| After 38 | 3.6–4.8 s | **0.26–0.34 s** | **13.1–17.5 s** |
+
+### What each ticket did
+
+- **36:** measured quick wins. Link normalisation runs once instead of in several passes per pill click, the pill no longer remounts on every poll, and date formatters are created only when first used. Signed-out visitors no longer download the Supabase browser client until they open sign-in.
+- **37:** one story list for every width instead of two, and search that works while the page loads. This cut the HTML by 22% and DOM nodes by a third, and brought phone hydration about 1.5–2 s earlier.
+- **38:** development and local builds no longer import the Sentry config tooling.
+- **39:** fixed the pill regression ticket 37 introduced. Cards already on screen no longer re-render when new stories arrive.
+
+### Limitations the owner accepted (2026-12-13)
+
+- **Homepage size, about 522 KB** (111 KB with Brotli). Most of the rest is the 772 article rows that search and filters use (362 KB). Going lower means sending fewer rows at first, which changes what search covers. No obvious low-risk saving remains.
+- **The pill on a slow phone takes about 0.6 s** from click to new stories visible (4× CPU, user timing); the harness measures 0.85 s including its own layout reads. The remaining cost is painting and laying out the merged list. Removing it would need list virtualization or deferred rendering, which is disproportionate for this gain.
+- **Typing in the first ~9 s on a 4×-throttled phone** can wait behind hydration. Keystrokes after hydration are fast on desktop (p95 24 ms) and noisy on the throttled phone.
+- **Phone LCP of about 5–6 s** on this rig comes from a style, layout and font task after DOMContentLoaded (`evidence/round2/PROFILE_FINDINGS.md`, root cause 6). It is probably overstated by a fresh headless Windows profile. Act on it only with field data (for example, Vercel Speed Insights).
+
+### Caveats
+
+- One Windows laptop (i7-1355U, 16 GB) in a OneDrive-synced folder, often under heavy memory pressure from other applications. During ticket 39, Windows had 32.7 GB committed against 15.7 GB of RAM, and the same browser suite took between 13 and 30 minutes. Compare numbers only within one table.
+- Live RSS content differs between runs (761–772 stories).
