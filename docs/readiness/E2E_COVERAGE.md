@@ -33,6 +33,23 @@ KN-24; `color-contrast`, KN-27; `select-name`, KN-28) were removed when tickets 
 fixed them, so any axe violation on the checked pages fails the run. Add an id only together
 with a ledger entry in `AUDIT_LEDGER.md`, and remove it when that entry is fixed.
 
+### Known noise in the output: a `caret-color` hydration warning
+
+A full run can print `[browser] A tree hydrated but some attributes of the server rendered HTML
+didn't match …` with `style={{caret-color:"transparent"}}` on an input. Seeing it is no failure.
+It comes from Playwright, not the app:
+
+- Playwright's screenshot (default `caret: "hide"`) sets that inline style on every input while it
+  captures. When a capture overlaps React hydration on the dev server, React reports it.
+- The `[browser]` prefix is the dev server forwarding browser console output, so the line lands
+  anywhere in the log, not next to its test.
+- An A/B probe settled it on 2026-12-13: 3 of 3 trials with Playwright's default produced the
+  warning, against 0 of 3 with `caret: "initial"` and 0 of 3 with no screenshots
+  (`docs/readiness/evidence/round2/after-39/README.md`).
+
+Readers never run Playwright. `e2e/hydration.spec.ts` still fails on real hydration errors, because
+it takes no screenshots.
+
 ## Isolation guarantees
 
 - The dev server runs with `NODE_ENV=test`, so Next does not load `.env.local`.

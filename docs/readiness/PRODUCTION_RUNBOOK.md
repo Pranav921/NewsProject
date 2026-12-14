@@ -117,7 +117,9 @@ In the production Supabase project:
 
 1. **Authentication → Sign In / Providers → Email:**
    - **Confirm email**: on;
-   - **Minimum password length**: 8.
+   - **Minimum password length**: 8 (the app also enforces 8 itself since ticket 40);
+   - **Secure password change**: on. A password change then needs a recent sign-in, which limits
+     what a stolen session can do (`docs/readiness/SECURITY_REVIEW.md`).
 2. **Authentication → URL Configuration:**
    - **Site URL**: `https://www.kicker.news`;
    - **Redirect URLs**: add `https://www.kicker.news/auth/confirm` and
@@ -131,11 +133,12 @@ In the production Supabase project:
      `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change`
 
    These links work on any device. They open a short page with one button, so mail scanners that
-   open links in advance cannot use them up.
+   open links in advance cannot use them up. Leave the **Magic link** and **Invite user** templates
+   alone: the app never sends them, and since ticket 40 it refuses links of those types.
 
 Expect: each setting saves.
 
-## Step 5 — Vercel settings (You)
+## Step 5 — Vercel and Sentry settings (You)
 
 Vercel → the Kicker News project → **Settings**.
 
@@ -150,7 +153,7 @@ Vercel → the Kicker News project → **Settings**.
    | `APP_BASE_URL`, `NEXT_PUBLIC_APP_BASE_URL` | `https://www.kicker.news` |
    | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Set |
    | `RESEND_API_KEY`, `NEWSLETTER_MAILING_ADDRESS` | Set |
-   | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Set (sign-in and newsletter sign-up need them) |
+   | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Set. Sign-in, sign-up, password reset, emailed links and newsletter sign-up need them; without Upstash they refuse requests on purpose |
    | `REDIS_KEYSPACE` | Unset, or `prod-legacy` (any other value stops the app on purpose) |
    | `NEXT_PUBLIC_SENTRY_DSN` | Set (this is the variable that turns error reporting on) |
    | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set (used at build time) |
@@ -161,6 +164,9 @@ Vercel → the Kicker News project → **Settings**.
 
 4. **Preview** environment: `REDIS_KEYSPACE` is `preview` (or unset), and `TEST_NEWSLETTER_EMAIL`
    is unset.
+5. **Sentry** (sentry.io → your organization → **Settings → Security & Privacy**): turn on
+   **Prevent Storing of IP Addresses**. The app already drops IP addresses before sending. This
+   is a backstop, because the `/monitoring` tunnel accepts events for any Sentry project.
 
 ## Step 6 — Apply the database migration (You; Claude prepares)
 
