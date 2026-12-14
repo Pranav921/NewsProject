@@ -99,3 +99,7 @@
 - e2e/backend/auth-journey.spec.ts
 - docs/readiness/SECURITY_REVIEW.md
 - docs/readiness/PRODUCTION_RUNBOOK.md
+
+## Answers
+
+- **Run 20261214-093501 asked:** "Can you start Docker Desktop, run `npx supabase@3.6.0 start --workdir e2e`, and then re-run the checks?" **Answer (lead, 2026-12-14):** yes. Docker Desktop was already running. The lead started the local stack with `npm run stack:start`; the auth API (55421) and Mailpit (55424) answer. The browser suite failed only because the stack was stopped, so the round 0 changes in the tree need no code change for it. Continue from them.
