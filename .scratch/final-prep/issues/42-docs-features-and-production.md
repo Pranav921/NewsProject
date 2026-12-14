@@ -58,6 +58,7 @@
 - Owner's brief, section 6. Lead decision B4: privacy wording is proposed, not changed, because
   it is the owner's legal statement and some answers (retention, whether AI is on) are theirs.
 - Ticket 29 was split into 29, 41 and 42 on 2026-12-14 because the workflow flagged it as too big for one run (21 relevant files). The criteria are unchanged, only regrouped.
+- "The Sentry enable rule above" is the one ticket 29 made final (commit 06cc071): `NEXT_PUBLIC_SENTRY_DSN` alone turns Sentry on, for error reporting and the newsletter cron check-ins; `SENTRY_DSN` is not read and enables nothing. A Vercel project that sets only `SENTRY_DSN` reports nothing. `.env.example` already says so; the builder leaves `.env*` files alone.
 
 ## Relevant files
 
