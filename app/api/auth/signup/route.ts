@@ -1,5 +1,11 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
-import { authErrorResponse, CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE } from "@/lib/auth-messages";
+import {
+  authErrorResponse,
+  CONFIRMATION_SENT_MESSAGE,
+  GENERIC_AUTH_MESSAGE,
+  MIN_PASSWORD_LENGTH,
+  WEAK_PASSWORD_MESSAGE,
+} from "@/lib/auth-messages";
 import { authConfirmUrl } from "@/lib/auth-redirect";
 import { enforceRateLimit } from "@/lib/ratelimit";
 import { rejectUnsafeRequest } from "@/lib/request-guard";
@@ -27,13 +33,18 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as SignupRequestBody;
     const email = body.email?.trim().toLowerCase() ?? "";
-    const password = body.password ?? "";
+    const password = typeof body.password === "string" ? body.password : "";
 
     if (!email || !password) {
       return NextResponse.json(
         { error: "Enter an email and password." },
         { status: 400 },
       );
+    }
+
+    // Enforced here too: the Supabase dashboard setting defaults to a lower floor.
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: WEAK_PASSWORD_MESSAGE }, { status: 400 });
     }
 
     const supabase = await createSupabaseServerClient();

@@ -8,6 +8,11 @@ type SingleUseSubmitButtonProps = {
   pendingLabel: string;
 };
 
+// Firefox restores a button's script-set `disabled` state on reload and on some Back
+// navigations, which hydration does not undo. `autocomplete="off"` stops that.
+// Spread, because React's button types leave the attribute out.
+const NO_STATE_RESTORE = { autoComplete: "off" };
+
 /** The submit button of a plain form that must be sent once, such as one holding a single-use token. */
 export function SingleUseSubmitButton({ children, className, pendingLabel }: SingleUseSubmitButtonProps) {
   const button = useRef<HTMLButtonElement>(null);
@@ -38,7 +43,7 @@ export function SingleUseSubmitButton({ children, className, pendingLabel }: Sin
   }, []);
 
   return (
-    <button aria-busy={pending} className={className} disabled={pending} ref={button} type="submit">
+    <button {...NO_STATE_RESTORE} aria-busy={pending} className={className} disabled={pending} ref={button} type="submit">
       {pending ? pendingLabel : children}
     </button>
   );

@@ -26,7 +26,7 @@ function authRoute(path, { auth = {}, blocked = null } = {}) {
     "@/lib/supabase/recovery-session": recovery,
     "@/lib/supabase/server": { async createSupabaseServerClient() { clients += 1; return { auth }; } },
     "next/server": { NextResponse: Response },
-  });
+  }, { URLSearchParams });
   return { ...route, logs, scopes, clientCount: () => clients };
 }
 
@@ -36,20 +36,21 @@ const post = (route, body) => route.POST(new Request(`${BASE_URL}/api/auth`, {
 const credentials = { email: "Reader@Example.com", password: "fixture-password" };
 
 const confirmed = async () => ({ data: { user: { id: "user-1" } }, error: null });
+// Posts the link's parameters as the confirm page's form does: in the body.
 const confirm = (route, query, headers = { Origin: BASE_URL }) =>
-  route.POST(new Request(`${BASE_URL}/auth/confirm/verify${query}`, { method: "POST", headers }));
+  route.POST(new Request(`${BASE_URL}/auth/confirm/verify`, { method: "POST", headers, body: new URLSearchParams(query) }));
 const FAILURE = "/?auth=link-expired#public-auth-panel-login";
 
 const LINKS = [
   ["?token_hash=h&type=signup", "Confirm your email"],
   ["?token_hash=h&type=email", "Confirm your email"],
-  ["?token_hash=h&type=invite", "Confirm your email"],
   ["?token_hash=h&type=recovery", "Continue to reset your password"],
   ["?token_hash=h&type=email_change", "Confirm your new email"],
-  ["?token_hash=h&type=magiclink", "Continue"],
   ["?code=abc", "Continue"],
 ];
-const DEAD_LINKS = ["", "?token_hash=x", "?type=signup", "?token_hash=x&type=sms", "?error=access_denied&error_code=otp_expired"];
+// The app sends no invite or magic-link email, so those types are dead links too.
+const DEAD_LINKS = ["", "?token_hash=x", "?type=signup", "?token_hash=x&type=sms", "?token_hash=x&type=invite",
+  "?token_hash=x&type=magiclink", "?error=access_denied&error_code=otp_expired"];
 
 // Opens /auth/confirm as GET and HEAD do: the proxy, then the page. Neither gets a
 // Supabase module (the page) or may call the session refresh (the proxy).
@@ -86,25 +87,29 @@ async function renderPage(query) {
   } });
   const shell = await exports.default({ searchParams: Promise.resolve(Object.fromEntries(new URLSearchParams(query))) });
   const form = shell.props.children;
-  return { metadata: exports.metadata, form: form.props, button: form.props.children };
+  const [inputs, button] = form.props.children;
+  assert.ok(inputs.every(input => input.type === "input" && input.props.type === "hidden"));
+  const fields = Object.fromEntries(inputs.map(input => [input.props.name, input.props.value]));
+  return { metadata: exports.metadata, form: form.props, fields, button };
 }
 
 test("confirm: opening any link verifies nothing and shows one button", async () => {
   for (const [query, label] of LINKS) {
     assert.equal(openLink(query), "page", query);
-    const { form, button, metadata } = await renderPage(query);
+    const { form, fields, button, metadata } = await renderPage(query);
     assert.equal(button.type, "single-use-submit");
     assert.equal(button.props.children, label, query);
     assert.equal(form.method, "post");
-    assert.equal(form.action, `/auth/confirm/verify${query}&next=%2F`);
+    assert.equal(form.action, "/auth/confirm/verify");
+    assert.deepEqual(fields, { ...Object.fromEntries(new URLSearchParams(query)), next: "/" }, query);
     assert.equal(metadata.robots.index, false);
   }
 });
 
 test("confirm: the page carries only a sanitised next through", async () => {
-  const action = async next => (await renderPage(`?code=abc&next=${encodeURIComponent(next)}`)).form.action;
-  assert.equal(await action("/account/update-password"), "/auth/confirm/verify?code=abc&next=%2Faccount%2Fupdate-password");
-  assert.equal(await action("//evil.example"), "/auth/confirm/verify?code=abc&next=%2F");
+  const sent = async next => (await renderPage(`?code=abc&next=${encodeURIComponent(next)}`)).fields;
+  assert.deepEqual(await sent("/account/update-password"), { code: "abc", next: "/account/update-password" });
+  assert.deepEqual(await sent("//evil.example"), { code: "abc", next: "/" });
 });
 
 test("confirm: opening a link with missing or unknown parameters goes to the expired notice", () => {
@@ -149,6 +154,28 @@ test("confirm: a used link, a thrown error or missing parameters open the panel 
   }
 });
 
+test("confirm: a token only in the query string is refused and verifies nothing", async () => {
+  for (const query of ["?code=abc", "?token_hash=h&type=signup"]) {
+    const route = authRoute("auth/confirm/verify");
+    const response = await route.POST(new Request(`${BASE_URL}/auth/confirm/verify${query}`, { method: "POST", headers: { Origin: BASE_URL } }));
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("Location"), FAILURE, query);
+    assert.equal(route.clientCount(), 0);
+  }
+});
+
+test("confirm: the rate limit, or a limiter outage, redirects before Supabase is called", async () => {
+  for (const status of [429, 503]) {
+    const route = authRoute("auth/confirm/verify", { blocked: Response.json({ error: "Refused" }, { status }) });
+    const response = await confirm(route, "?token_hash=h&type=signup");
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("Location"), FAILURE);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(route.scopes, ["auth-confirm"]);
+    assert.equal(route.clientCount(), 0);
+  }
+});
+
 test("confirm: next cannot leave the site", async () => {
   const route = authRoute("auth/confirm/verify", { auth: { exchangeCodeForSession: confirmed } });
   for (const next of ["//evil.example", "https://evil.example", "/\\evil.example", "/\t/evil.example", "/.//evil.example",
@@ -164,6 +191,20 @@ test("sign-up sends the confirmation link to /auth/confirm on APP_BASE_URL", asy
   const route = authRoute("api/auth/signup", { auth: { signUp: async params => { sent = params; return { data: { user: { id: "u" }, session: null }, error: null }; } } });
   assert.equal((await post(route, credentials)).status, 200);
   assert.equal(sent.options.emailRedirectTo, `${BASE_URL}/auth/confirm`);
+});
+
+test("sign-up needs 8 characters before Supabase is called", async () => {
+  const sent = [];
+  const auth = { signUp: async params => { sent.push(params.password); return { data: { user: { id: "u" }, session: null }, error: null }; } };
+
+  const short = authRoute("api/auth/signup", { auth });
+  const refused = await post(short, { email: credentials.email, password: "short12" });
+  assert.equal(refused.status, 400);
+  assert.deepEqual(await refused.json(), { error: "Choose a stronger password with at least 8 characters." });
+  assert.equal(short.clientCount(), 0);
+
+  assert.equal((await post(authRoute("api/auth/signup", { auth }), { email: credentials.email, password: "12345678" })).status, 200);
+  assert.deepEqual(sent, ["12345678"]);
 });
 
 const PROVIDER_ERRORS = [

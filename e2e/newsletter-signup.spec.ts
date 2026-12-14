@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { NEWSLETTER_CADENCE_DESCRIPTION } from "../lib/newsletter-subscription-settings";
 import { BACKEND_URL } from "./backend/env";
 import { adminClient, removeIdentity, signInNewReader, testIdentity } from "./backend/helpers";
 import { test as backendTest } from "./backend/test";
@@ -25,6 +26,7 @@ for (const width of [390, 1440]) {
 
       await expect(page.getByRole("link", { name: "Create a free account" })).toBeVisible();
       await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+      await expect(page.locator("main")).toContainText(`received. ${NEWSLETTER_CADENCE_DESCRIPTION}`);
       await expect(page.locator("main form, main input, main select")).toHaveCount(0);
       expect(await seriousViolations(page)).toEqual([]);
     });

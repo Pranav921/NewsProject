@@ -20,14 +20,18 @@ async function emailedLink(address: string, type: "signup" | "recovery") {
 test("the email-link button is sent once, and works again on a restored page", async ({ page }) => {
   test.setTimeout(120_000);
   let posts = 0;
+  let sent = { url: "", body: "" };
   // 204 leaves the reader on the page, as a slow response would.
   await page.route("**/auth/confirm/verify**", (route) => {
     posts++;
+    sent = { url: route.request().url(), body: route.request().postData() ?? "" };
     return route.fulfill({ status: 204 });
   });
   await page.goto("/auth/confirm?token_hash=unused&type=email");
   await page.waitForLoadState("networkidle");
   const button = page.locator('main button[type="submit"]');
+  // Stops Firefox restoring the disabled state on reload.
+  await expect(button).toHaveAttribute("autocomplete", "off");
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(button).toBeDisabled();
@@ -36,6 +40,9 @@ test("the email-link button is sent once, and works again on a restored page", a
   await page.keyboard.press("Enter");
   await button.click({ force: true });
   expect(posts).toBe(1);
+  // The token travels in the body, so it is not logged with the POST's URL.
+  expect(new URL(sent.url).search).toBe("");
+  expect(Object.fromEntries(new URLSearchParams(sent.body))).toEqual({ token_hash: "unused", type: "email", next: "/" });
 
   // What the browser fires when Back restores the page from its cache.
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));

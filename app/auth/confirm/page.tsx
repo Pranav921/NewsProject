@@ -20,7 +20,6 @@ const CONTINUE = {
 const WORDING = {
   signup: CONFIRM_EMAIL,
   email: CONFIRM_EMAIL,
-  invite: CONFIRM_EMAIL,
   recovery: {
     heading: "Reset your password",
     description: "The button below signs you in and takes you to set a new password.",
@@ -31,7 +30,6 @@ const WORDING = {
     description: "The button below confirms the new email address for your account.",
     button: "Confirm your new email",
   },
-  magiclink: CONTINUE,
   code: CONTINUE,
 };
 
@@ -51,15 +49,19 @@ export default async function ConfirmPage({ searchParams }: ConfirmPageProps) {
   if (!link) redirect(LINK_EXPIRED_PATH);
 
   const { heading, description, button } = WORDING["code" in link ? "code" : link.type];
-  const query = new URLSearchParams(
-    "code" in link ? { code: link.code } : { token_hash: link.tokenHash, type: link.type },
-  );
-  query.set("next", safeNextPath(params.get("next")));
+  // Posted in the body, so the token is not logged a second time with the POST's URL.
+  const fields = {
+    ...("code" in link ? { code: link.code } : { token_hash: link.tokenHash, type: link.type }),
+    next: safeNextPath(params.get("next")),
+  };
 
   return (
     <PublicPageShell badge="Account" title={heading} description={description}>
       {/* A plain form, so it works before and without JavaScript, and never submits itself. */}
-      <form className="max-w-md" method="post" action={`/auth/confirm/verify?${query}`}>
+      <form className="max-w-md" method="post" action="/auth/confirm/verify">
+        {Object.entries(fields).map(([name, value]) => (
+          <input key={name} name={name} type="hidden" value={value} />
+        ))}
         <SingleUseSubmitButton
           className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
           pendingLabel="Please wait..."

@@ -1,5 +1,6 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
 import { LINK_EXPIRED_PATH, readConfirmLink, safeNextPath } from "@/lib/auth-redirect";
+import { enforceRateLimit } from "@/lib/ratelimit";
 import { isCrossOrigin } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -17,11 +18,17 @@ function withConfirmedNotice(path: string) {
 // Only the button on /auth/confirm posts here. Another site's form could
 // otherwise sign the reader into an account of its choosing.
 export async function POST(request: Request) {
-  const params = new URL(request.url).searchParams;
-  const link = readConfirmLink(params);
-  if (isCrossOrigin(request) || !link) return redirectTo(LINK_EXPIRED_PATH);
+  if (isCrossOrigin(request)) return redirectTo(LINK_EXPIRED_PATH);
+
+  // A form post is a page load, so a refusal redirects instead of showing the limiter's JSON.
+  if (await enforceRateLimit(request, "auth-confirm")) return redirectTo(LINK_EXPIRED_PATH);
 
   try {
+    // Only the body is read: a token in the URL would end up in request logs.
+    const params = new URLSearchParams(await request.text());
+    const link = readConfirmLink(params);
+    if (!link) return redirectTo(LINK_EXPIRED_PATH);
+
     const supabase = await createSupabaseServerClient();
     const result = "code" in link
       ? await supabase.auth.exchangeCodeForSession(link.code)

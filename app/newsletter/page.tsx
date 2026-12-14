@@ -39,7 +39,7 @@ export default async function NewsletterPage() {
     >
       <p>
         The Kicker News newsletter starts with the latest stories from trusted
-        feeds and avoids resending duplicate articles you already received.
+        feeds and avoids resending duplicate articles you already received.{" "}
         {NEWSLETTER_CADENCE_DESCRIPTION} Each email has up to 40 stories, with a
         link to the latest headlines on Kicker News when there are more.
       </p>

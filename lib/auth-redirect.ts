@@ -1,7 +1,9 @@
 export const UPDATE_PASSWORD_PATH = "/account/update-password";
 export const LINK_EXPIRED_PATH = "/?auth=link-expired#public-auth-panel-login";
 
-const OTP_TYPES = ["signup", "invite", "magiclink", "recovery", "email_change", "email"] as const;
+// Only the types this app's emails send. A sign-in link type would let someone
+// else's link sign a reader into that person's account.
+const OTP_TYPES = ["signup", "recovery", "email_change", "email"] as const;
 
 export type ConfirmLink = { code: string } | { tokenHash: string; type: (typeof OTP_TYPES)[number] };
 

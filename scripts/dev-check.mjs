@@ -81,16 +81,18 @@ async function freePort() {
 function browserSession(origin) {
   const cookies = new Map();
   return async function request(route, body, headers = {}) {
+    // A URLSearchParams body is sent as a form post; anything else as JSON.
+    const form = body instanceof URLSearchParams;
     const response = await fetch(new URL(route, origin), {
       method: body ? "POST" : "GET",
       redirect: "manual",
       signal: AbortSignal.timeout(120_000),
       headers: {
-        ...(body && { "Content-Type": "application/json" }),
+        ...(body && !form && { "Content-Type": "application/json" }),
         ...(cookies.size && { Cookie: [...cookies].map((pair) => pair.join("=")).join("; ") }),
         ...headers,
       },
-      body: body && JSON.stringify(body),
+      body: form ? body : body && JSON.stringify(body),
     });
     for (const cookie of response.headers.getSetCookie()) {
       const [pair] = cookie.split(";");
@@ -138,7 +140,7 @@ async function followLink(session, origin, link) {
   const callback = verified.headers.get("location") ?? "";
   expect(callback.startsWith(`${origin}/auth/confirm`), "The emailed link did not return to the app.");
   // Opening the link changes nothing; this is the POST its button submits.
-  const confirmed = await session(`/auth/confirm/verify${new URL(callback).search}`, {}, { Origin: origin });
+  const confirmed = await session("/auth/confirm/verify", new URL(callback).searchParams, { Origin: origin });
   const landing = new URL(confirmed.headers.get("location") ?? "/", origin);
   expect(landing.searchParams.get("auth") === "confirmed", "The app did not accept the emailed link.");
   return landing;
