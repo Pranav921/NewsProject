@@ -60,7 +60,7 @@ Names only. Check them in the Vercel dashboard; never paste values into chat or 
 
 | Variable | Production requirement |
 |---|---|
-| `VERCEL`, `VERCEL_ENV` | Set by Vercel. `/api/health/newsletter` must report `deliveryMode: "live"`; otherwise the cron only dry-runs, or fails when it is `null`. Live delivery and the production Redis keys also require a production build (`NODE_ENV=production`, set by the build; never set it by hand). The health check's database result (`ok`, `lastSuccessfulSendAt`) is cached per server instance for 30 seconds |
+| `VERCEL`, `VERCEL_ENV` | Set by Vercel. From stage 4 until stage 6's live send, `/api/health/newsletter` reports `deliveryMode: "dry-run"` on purpose (`NEWSLETTER_DELIVERY_MODE`). Once that variable is removed it must report `deliveryMode: "live"`; otherwise the cron only dry-runs, or fails when it is `null`. Live delivery and the production Redis keys also require a production build (`NODE_ENV=production`, set by the build; never set it by hand). The health check's database result (`ok`, `lastSuccessfulSendAt`) is cached per server instance for 30 seconds |
 | `CRON_SECRET` | Set, long and random. Vercel Cron sends it automatically |
 | `NEWSLETTER_DELIVERY_MODE` | `dry-run` from stage 4 (before the merge) until stage 6's live send; then unset (production defaults to `live`) or `live`. Setting `dry-run` stops all sends at once (kill switch) |
 | `TEST_NEWSLETTER_EMAIL` | Your own address from stage 4 (before the merge) until stage 7; then unset. While set, every send, including the daily cron, goes only to that address |

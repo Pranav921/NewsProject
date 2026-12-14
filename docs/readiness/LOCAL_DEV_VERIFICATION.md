@@ -49,7 +49,8 @@ To check this directly, the dev server ran with a connection logger. It recorded
 
 | Where | What |
 | --- | --- |
-| `127.0.0.1` and `::1` | The app (3000), the capture server (3303), local Supabase (55421) and Mailpit (55424). |
+| `127.0.0.1` | The app (3000), the capture server (3303), local Supabase (55421) and Mailpit (55424). The log also records one connection to port 60388 and does not show what owned it. |
+| `::1` | The app (3000). |
 | Public RSS feeds, port 443 | 15 news sites, including BBC, NPR, The Guardian, NASA and others. These are the stories on the homepage. |
 | `registry.npmjs.org` | npm's own version check. |
 
