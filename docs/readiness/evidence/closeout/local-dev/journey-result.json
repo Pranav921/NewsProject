@@ -1,0 +1,73 @@
+{
+  "address": "kicker-local+closeoutmxni1mfg@example.com",
+  "results": [
+    {
+      "id": "01-register",
+      "title": "Register a disposable account in the sign-up panel",
+      "ok": true,
+      "seconds": 23.492,
+      "detail": {
+        "address": "kicker-local+…@example.com"
+      }
+    },
+    {
+      "id": "02-confirm",
+      "title": "Open the confirmation email from Mailpit, press the button, land signed in",
+      "ok": true,
+      "seconds": 7.432,
+      "detail": {
+        "subject": "Confirm your email address",
+        "landedOn": "/auth/confirm",
+        "authCookies": 1,
+        "secureOnHttp": false
+      }
+    },
+    {
+      "id": "03-sign-in",
+      "title": "Sign out, then sign in with the password",
+      "ok": true,
+      "seconds": 6.752
+    },
+    {
+      "id": "04-subscribe",
+      "title": "Subscribe to the Daily newsletter on /newsletter",
+      "ok": true,
+      "seconds": 5.049
+    },
+    {
+      "id": "05-newsletter",
+      "title": "npm run local:newsletter -- --reset, then read the captured email in Mailpit",
+      "ok": true,
+      "seconds": 18.442,
+      "detail": {
+        "subject": "Kicker News Daily: 40 stories",
+        "storyLinks": 41,
+        "unsubscribeHost": "localhost:3000",
+        "scriptSaid": "Made 1 local test subscription(s) due again. | Send finished: attempted 1, sent 1, skipped 0, failed 0. | Read captured newsletters in Mailpit at http://127.0.0.1:55424 (copies in <repo>\\.next\\local-dev\\captures)."
+      }
+    },
+    {
+      "id": "06-preferences",
+      "title": "Change preferences on the account page; they persist after a reload",
+      "ok": true,
+      "seconds": 7.103
+    },
+    {
+      "id": "07-unsubscribe",
+      "title": "Unsubscribe with the email's own unsubscribe link",
+      "ok": true,
+      "seconds": 4.837
+    },
+    {
+      "id": "08-reset",
+      "title": "Password reset: the new-password page says which account it is for",
+      "ok": true,
+      "seconds": 11.213
+    }
+  ],
+  "browserHosts": {
+    "localhost:3000": 503,
+    "ichef.bbci.co.uk": 6,
+    "127.0.0.1:55421": 4
+  }
+}

@@ -1,0 +1,7 @@
+
+> breaking-news-site@0.1.0 local:newsletter
+> node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-newsletter.mjs --reset
+
+Made 1 local test subscription(s) due again.
+Send finished: attempted 1, sent 1, skipped 0, failed 0.
+Read captured newsletters in Mailpit at http://127.0.0.1:55424 (copies in <repo>\.next\local-dev\captures).
