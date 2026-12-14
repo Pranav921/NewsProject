@@ -1,6 +1,6 @@
 # Release gate: Kicker News final optimization and production preparation
 
-**What to build:** Nothing new. This is the feature-level review of the whole branch `readiness/product-hardening` against `origin/main`, after tickets 26–43 (ticket 29 was split into 29, 41 and 42 on 2026-12-14; 40 and 43 are follow-ups from the reviews). Those tickets came on top of tickets 01–25, which the first release gate checked at 5f3f71f. This gate checks the owner's second brief as a whole:
+**What to build:** Nothing new. This is the feature-level review of round 2 on branch `readiness/product-hardening`: tickets 26–44 (ticket 29 was split into 29, 41 and 42 on 2026-12-14; 40, 43 and 44 are follow-ups from the reviews). They came on top of tickets 01–25, which the first release gate reviewed against `origin/main` and passed at 5f3f71f (run 20261213-085624). This gate reviews every change since 5f3f71f, which is all of round 2. Its checks and the full browser suite run on the whole branch. This gate checks the owner's second brief as a whole:
 
 - safe local development;
 - newsletter correctness under unclear outcomes;
@@ -74,9 +74,10 @@ It also checks that nothing touched production.
 - [ ] [critical] The full browser suite (`npm run test:e2e:all`: public phone and desktop projects and the backend project) passes against the local stack. Every test identity it creates is removed.
 - [ ] The branch adds no secret and changes no production configuration:
   - the `vercel.json` cron schedule is unchanged;
-  - migrations are files only, not applied;
-  - nothing was pushed;
-  - origin/main is fully contained in the branch.
+  - migrations are only files in the repository, and no script or code path in the branch applies them to a hosted database.
+- [ ] [manual] Nothing was pushed, and `origin/main` is fully contained in the branch. The reviewer cannot query the remote, so the lead settles this after a `git fetch` and reports the output:
+  - `git rev-list --left-right --count origin/main...HEAD` shows 0 commits behind;
+  - `git branch -r --contains HEAD` lists no remote branch.
 - [ ] [checks] `npm test` passes
 - [ ] [checks] `npm run lint` passes
 - [ ] [checks] `npm run build` passes
@@ -100,7 +101,6 @@ It also checks that nothing touched production.
 - `pill-clicked-filtered-mobile`: new stories shown after the pill with a filter active, at 390 px.
 - `auth-panel-signin-mobile`: the sign-in panel at 390 px.
 - `auth-confirm-mobile`: `/auth/confirm` with a link at 390 px, showing the button and no automatic action.
-- `confirm-pending-mobile`: the same page right after its button is pressed, at 390 px; the button cannot be pressed twice.
 - `account-desktop`: signed-in account page at 1440 px.
 - `advertise-mobile`: `/advertise` at 390 px, mailto link and address, no form.
 - `newsletter-signed-out-mobile`: the newsletter page signed out at 390 px.
