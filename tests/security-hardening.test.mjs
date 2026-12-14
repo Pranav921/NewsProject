@@ -188,7 +188,7 @@ test("the admin client refuses to load in a browser", () => {
   assert.doesNotThrow(() => loadAiModule("../../lib/supabase/admin.ts", imports));
 });
 
-const RAW = 'duplicate key value: Key (email)=(reader+news@example.co.uk) already exists in "newsletter_subscriptions"';
+const RAW = 'duplicate key value: Key (email)=(reader+news@example.com) already exists in "newsletter_subscriptions"';
 
 test("database errors are logged without addresses", () => {
   const details = apiLogging.getErrorLogDetails({ code: "23505", message: RAW, details: RAW, hint: "Ask reader@example.com" });

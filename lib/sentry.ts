@@ -102,8 +102,7 @@ export const sentryPrivacyOptions = {
   sendDefaultPii: false,
 };
 
+// The same variable the three Sentry init files read. SENTRY_DSN alone enables nothing.
 export function getSentryEnabled() {
-  return Boolean(
-    process.env.SENTRY_DSN?.trim() || process.env.NEXT_PUBLIC_SENTRY_DSN?.trim(),
-  );
+  return Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN?.trim());
 }

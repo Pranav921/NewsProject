@@ -170,7 +170,7 @@ Sentry sanitization follow-up is not resolved or deployed by this UI refinement.
 ## Concrete pre-push plan
 
 Verified GitHub account: `Pranav921`, with repository push permission. Commit author
-configuration: `Pranav921 <pranav.ar921@gmail.com>`. HTTPS GitHub credentials come
+configuration: `Pranav921` (address omitted). HTTPS GitHub credentials come
 from the host-specific `gh auth git-credential` helper, overriding the generic
 Git Credential Manager helper. No identity/remote change is proposed.
 

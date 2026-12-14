@@ -88,7 +88,7 @@ function loadSender({ migrated = false, providerStatus = 200, lastSent = null, e
       captureCheckIn(checkIn, config) { checkIns.push(JSON.parse(JSON.stringify({ checkIn, config }))); return "check-in-id"; },
       async flush(timeout) { flushes.push(timeout); return true; },
     },
-    "@/lib/sentry": { getSentryEnabled: () => Boolean(env.SENTRY_DSN || env.NEXT_PUBLIC_SENTRY_DSN) },
+    "@/lib/sentry": { getSentryEnabled: () => Boolean(env.NEXT_PUBLIC_SENTRY_DSN) },
     "node:buffer": nodeBuffer,
     "node:crypto": nodeCrypto,
     "@/lib/newsletter-delivery-mode": deliveryMode,

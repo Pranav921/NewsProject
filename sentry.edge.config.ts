@@ -9,7 +9,8 @@ import { sentryPrivacyOptions } from "./lib/sentry";
 const isProduction = process.env.NODE_ENV === "production";
 
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // Empty rather than undefined, so the SDK does not fall back to SENTRY_DSN.
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN ?? "",
   tracesSampleRate: isProduction ? 0.1 : 1,
   ...sentryPrivacyOptions,
 });

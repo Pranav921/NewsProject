@@ -65,6 +65,26 @@ test("errors are fingerprinted by type and the in-app frame nearest the throw", 
   assert.deepEqual(privacy.sanitizeSentryEvent({ message: "PRIVATE_message" }).fingerprint, ["sanitized-application-error"]);
 });
 
+test("only NEXT_PUBLIC_SENTRY_DSN enables Sentry, in the check-in rule and all three initializations", () => {
+  const dsn = "https://key@example.invalid/1";
+  for (const [env, enabled] of [[{}, false], [{ SENTRY_DSN: dsn }, false], [{ NEXT_PUBLIC_SENTRY_DSN: " " }, false],
+    [{ NEXT_PUBLIC_SENTRY_DSN: dsn }, true]]) {
+    const globals = { process: { env } };
+    assert.equal(loadAiModule("../../lib/sentry.ts", {}, globals).getSentryEnabled(), enabled);
+  }
+  for (const path of ["../../sentry.server.config.ts", "../../sentry.edge.config.ts", "../../instrumentation-client.ts"]) {
+    const initialized = (env) => {
+      let options;
+      loadAiModule(path, { "@sentry/nextjs": { init(value) { options = value; } }, "./lib/sentry": privacy }, { process: { env } });
+      return options.dsn;
+    };
+    assert.ok(!initialized({ SENTRY_DSN: dsn }), path);
+    assert.equal(initialized({ NEXT_PUBLIC_SENTRY_DSN: dsn }), dsn, path);
+    // The server and edge SDKs read SENTRY_DSN themselves when dsn is undefined.
+    if (path !== "../../instrumentation-client.ts") assert.equal(initialized({ SENTRY_DSN: dsn }), "", path);
+  }
+});
+
 test("Sentry privacy hooks are actually registered in server, edge and browser initialization; no replay or logs", () => {
   for (const path of ["../../sentry.server.config.ts", "../../sentry.edge.config.ts", "../../instrumentation-client.ts"]) {
     let options;

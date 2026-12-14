@@ -141,11 +141,12 @@ values you need. Deployments take theirs from Vercel.
 
 ### Optional Observability
 
-- `SENTRY_DSN`
-- `NEXT_PUBLIC_SENTRY_DSN`
+- `NEXT_PUBLIC_SENTRY_DSN` (turns Sentry on: error reporting and the newsletter check-ins)
 - `SENTRY_AUTH_TOKEN`
 - `SENTRY_ORG`
 - `SENTRY_PROJECT`
+
+`SENTRY_DSN` is not used by the app, and setting it alone does not turn Sentry on.
 
 ### Cron and Newsletter
 
