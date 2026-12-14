@@ -34,7 +34,7 @@ Security residual risks that stay the owner's decisions (full list in
 
 ## Step 1 — Review the branch on your computer (You; Claude can run the checks)
 
-1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8 and B1–B18). Each says how to
+1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8 and B1–B21). Each says how to
    undo it.
 2. Look at the commits:
    ```powershell
