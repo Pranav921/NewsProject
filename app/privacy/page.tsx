@@ -90,8 +90,11 @@ export default function PrivacyPage() {
 
       <h2>Deleting your data</h2>
       <p>
-        We do not currently delete this data on a fixed schedule. We keep it until
-        you ask us to delete it.
+        Account, saved-story, newsletter and email-event records are not deleted
+        on a fixed schedule. We keep them until you ask us to delete them. Cached
+        AI answers and briefings, and rate-limit counters, expire on their own.
+        Error reports are kept by Sentry under the retention settings of our
+        Sentry account.
       </p>
       <p>
         You can unsubscribe from newsletters at any time using the unsubscribe
