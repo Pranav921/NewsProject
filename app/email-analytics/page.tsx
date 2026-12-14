@@ -1,7 +1,9 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { GET as getEmailAnalytics } from "@/app/api/email-analytics/route";
+import { AccountUnavailablePage } from "@/components/AccountUnavailable";
+import { pluralWord } from "@/lib/plural";
+import { getPageAuth } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -44,10 +46,11 @@ const RANGE_OPTIONS: Array<{ label: string; value: RangeKey }> = [
 export default async function EmailAnalyticsPage({
   searchParams,
 }: EmailAnalyticsPageProps) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, accountUnavailable } = await getPageAuth();
+
+  if (accountUnavailable) {
+    return <AccountUnavailablePage />;
+  }
 
   if (!user) {
     redirect("/");
@@ -442,14 +445,11 @@ async function fetchAnalytics(
   range: RangeKey,
 ): Promise<AnalyticsResponse | { error: string }> {
   try {
-    const headerList = await headers();
-    const url = `${await getBaseUrl()}/api/email-analytics?range=${range}`;
-    const cookie = headerList.get("cookie");
-    const response = await fetch(url, {
-      cache: "no-store",
-      credentials: "include",
-      headers: cookie ? { cookie } : undefined,
-    });
+    // A direct call: it reads the session from this request's cookies, and only
+    // the query string of this URL is used.
+    const response = await getEmailAnalytics(
+      new Request(`http://localhost/api/email-analytics?range=${range}`),
+    );
 
     if (!response.ok) {
       const body = (await response.json()) as { message?: string };
@@ -462,20 +462,6 @@ async function fetchAnalytics(
   } catch {
     return { error: "Unable to load newsletter analytics right now." };
   }
-}
-
-async function getBaseUrl() {
-  const configured = process.env.APP_BASE_URL?.trim();
-
-  if (configured) {
-    return configured.replace(/\/+$/, "");
-  }
-
-  const headerList = await headers();
-  const host = headerList.get("host");
-  const protocol = host?.includes("localhost") ? "http" : "https";
-
-  return `${protocol}://${host}`;
 }
 
 function normalizeRange(value: string | undefined): RangeKey {
@@ -632,14 +618,13 @@ function formatSourceName(value: string) {
 
 function formatScheduleLabel(value: string) {
   switch (value) {
+    // Legacy `hourly` and `custom` rows are delivered daily.
     case "hourly":
-      return "Hourly";
+    case "custom":
     case "daily":
       return "Daily";
     case "weekly":
       return "Weekly";
-    case "custom":
-      return "Custom";
     default:
       return "Unknown";
   }
@@ -760,7 +745,7 @@ function HistoryList({ data }: { data: Array<Record<string, unknown>> }) {
               <div>
                 <p className="text-sm font-semibold text-[var(--foreground)]">{label}</p>
                 <p className="mt-1 text-sm text-[var(--text-sub)]">
-                  {formatNumber(total)} total send{total === 1 ? "" : "s"}
+                  {formatNumber(total)} {pluralWord(total, "total send")}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-medium">

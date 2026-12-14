@@ -2,10 +2,12 @@
 
 import { LeadStoryCard } from "@/components/LeadStoryCard";
 import { NewsCard } from "@/components/NewsCard";
-import { getLeadArticle, isBreakingStory } from "@/lib/news-presentation";
+import { getLeadArticle } from "@/lib/news-presentation";
+import { normalizeArticleLink } from "@/lib/news-updates";
+import { countLabel } from "@/lib/plural";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { useState, type ReactNode } from "react";
+import { Activity, memo, useState, type ReactNode } from "react";
 
 type NewsListProps = {
   alertImportanceByLink?: Record<string, SmartAlertImportance>;
@@ -13,7 +15,11 @@ type NewsListProps = {
   emptyStateAction?: ReactNode;
   emptyStateMessage?: string;
   emptyStateTitle?: string;
+  /** Changes whenever the reader changes what the list is filtered to. */
+  filterKey?: string;
   newArticleLinks?: string[];
+  /** Mount enough cards to include the first new story. */
+  revealNewStory?: boolean;
   onAlertAction?: (article: NewsItem) => void;
   onToggleSavedArticle?: (article: NewsItem) => void;
   savedArticleLinks?: string[];
@@ -21,35 +27,71 @@ type NewsListProps = {
   viewMode?: "standard" | "compact";
 };
 
-export function NewsList({
+/**
+ * The list hydrates on its own, after the header, search and filters. It is an
+ * Activity boundary rather than Suspense, so the server never swaps a fallback in
+ * for a long list. `memo` is required: a re-render of the boundary with new props
+ * would force the list to hydrate before the reader's keystroke is handled.
+ */
+export const NewsList = memo(function NewsList(props: NewsListProps) {
+  return (
+    <Activity mode="visible">
+      <StoryList {...props} />
+    </Activity>
+  );
+});
+
+function StoryList({
   alertImportanceByLink = {},
   articles,
   emptyStateAction,
   emptyStateMessage = "The RSS parser is ready, but no articles were returned right now. This can happen if a feed is temporarily unavailable while developing locally.",
   emptyStateTitle = "No news yet",
+  filterKey = "",
   newArticleLinks = [],
+  revealNewStory = false,
   onAlertAction,
   onToggleSavedArticle,
   savedArticleLinks = [],
   saveButtonLabel = "Save article",
   viewMode = "standard",
 }: NewsListProps) {
-  // All filters/counts still operate on the complete feed. Bound mounted cards
-  // instead of hydrating hundreds of hidden mobile/desktop action components.
-  const [page, setPage] = useState({ articles, limit: 30 });
-  const visibleLimit = page.articles === articles ? page.limit : 30;
+  const leadArticle = getLeadArticle(articles);
+  const orderedArticles = leadArticle ? [leadArticle, ...articles.filter((article) => article.link !== leadArticle.link)] : articles;
+  // All filters/counts still operate on the complete feed; only mounted cards are
+  // bounded. `entering` holds the stories whose cards animate in.
+  const [page, setPage] = useState(() => ({
+    articles,
+    filterKey,
+    limit: 30,
+    entering: new Set(orderedArticles.slice(0, 30).map((article) => article.link)),
+  }));
+  // Stories merged in by a poll keep what the reader loaded; a filter change or a
+  // replaced list starts again. Adjusted during render, so no short list is painted.
+  if (page.articles !== articles || page.filterKey !== filterKey) {
+    const links = new Set(articles.map((article) => article.link));
+    const previousLinks = new Set(page.articles.map((article) => article.link));
+    const sameFilter = page.filterKey === filterKey;
+    const onlyAdded = sameFilter && page.articles.every((article) => links.has(article.link));
+    const arrived = sameFilter ? [...links].filter((link) => !previousLinks.has(link)) : [];
+    const limit = onlyAdded ? page.limit : 30;
+    // A card that stays mounted keeps its `animate`, so its memoised render is
+    // skipped. One that remounts (pushed off, or to or from lead) does not replay.
+    const previousLead = getLeadArticle(page.articles)?.link;
+    const staying = sameFilter
+      ? orderedArticles.slice(0, limit).map((article) => article.link).filter((link) =>
+          page.entering.has(link) && (link === previousLead) === (link === leadArticle?.link))
+      : [];
+    setPage({ articles, filterKey, limit, entering: new Set([...staying, ...arrived]) });
+  }
   const newArticleLinkSet = new Set(newArticleLinks);
   const savedArticleLinkSet = new Set(savedArticleLinks);
-  const leadArticle = getLeadArticle(articles);
-  const shouldShowMobileHero = Boolean(leadArticle && isBreakingStory(leadArticle));
-  const visibleArticles = (leadArticle ? [leadArticle, ...articles.filter((article) => article.link !== leadArticle.link)] : articles).slice(0, visibleLimit);
-  const desktopArticles = leadArticle
-    ? visibleArticles.filter((article) => article.link !== leadArticle.link)
-    : visibleArticles;
-  const mobileArticles =
-    shouldShowMobileHero && leadArticle
-      ? visibleArticles.filter((article) => article.link !== leadArticle.link)
-      : visibleArticles;
+  const visibleLimit = Math.max(
+    page.limit,
+    revealNewStory ? orderedArticles.findIndex((article) => newArticleLinkSet.has(article.link)) + 1 : 0,
+  );
+  const visibleArticles = orderedArticles.slice(0, visibleLimit);
+  const gridArticles = leadArticle ? visibleArticles.slice(1) : visibleArticles;
 
   if (articles.length === 0) {
     return (
@@ -65,76 +107,49 @@ export function NewsList({
     );
   }
 
-  const cards = desktopArticles.map((article) => (
-      <NewsCard
-        alertImportance={alertImportanceByLink[article.link] ?? null}
-        key={article.link}
-        article={article}
-        isNew={newArticleLinkSet.has(article.link)}
-        isSaved={savedArticleLinkSet.has(article.link)}
-        onAlertAction={onAlertAction}
-        onToggleSaved={onToggleSavedArticle}
-        saveButtonLabel={saveButtonLabel}
-        viewMode={viewMode}
-      />
-    ));
-
-  const mobileCards = mobileArticles.map((article) => (
-    <NewsCard
-      alertImportance={alertImportanceByLink[article.link] ?? null}
-      key={`mobile-${article.link}`}
-      article={article}
-      isNew={newArticleLinkSet.has(article.link)}
-      isSaved={savedArticleLinkSet.has(article.link)}
-      onAlertAction={onAlertAction}
-      onToggleSaved={onToggleSavedArticle}
-      saveButtonLabel={saveButtonLabel}
-      viewMode={viewMode}
-    />
-  ));
-  const desktopGridClassName =
+  const storyProps = (article: NewsItem) => ({
+    alertImportance: alertImportanceByLink[article.link] ?? null,
+    article,
+    isNew: newArticleLinkSet.has(article.link),
+    isSaved: savedArticleLinkSet.has(article.link),
+    onAlertAction,
+    onToggleSaved: onToggleSavedArticle,
+    saveButtonLabel,
+  });
+  const gridClassName =
     viewMode === "compact"
-      ? "flex flex-col gap-[10px]"
-      : "grid gap-[10px] md:grid-cols-2 xl:grid-cols-3";
+      ? "flex flex-col gap-3 empty:hidden md:gap-[10px]"
+      : "flex flex-col gap-3 empty:hidden md:grid md:grid-cols-2 md:gap-[10px] xl:grid-cols-3";
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 md:hidden">
-        {shouldShowMobileHero && leadArticle ? (
-          <LeadStoryCard
-            alertImportance={alertImportanceByLink[leadArticle.link] ?? null}
-            article={leadArticle}
-            isNew={newArticleLinkSet.has(leadArticle.link)}
-            isSaved={savedArticleLinkSet.has(leadArticle.link)}
-            onAlertAction={onAlertAction}
-            onToggleSaved={onToggleSavedArticle}
-            saveButtonLabel={saveButtonLabel}
-          />
-        ) : null}
-        {mobileCards}
-      </div>
-
-      <div className="hidden space-y-4 md:block">
+      <div className="flex flex-col gap-3 md:gap-4">
         {leadArticle ? (
           <LeadStoryCard
-            alertImportance={alertImportanceByLink[leadArticle.link] ?? null}
-            article={leadArticle}
-            isNew={newArticleLinkSet.has(leadArticle.link)}
-            isSaved={savedArticleLinkSet.has(leadArticle.link)}
-            onAlertAction={onAlertAction}
-            onToggleSaved={onToggleSavedArticle}
-            saveButtonLabel={saveButtonLabel}
+            {...storyProps(leadArticle)}
+            key={normalizeArticleLink(leadArticle.link)}
+            animate={page.entering.has(leadArticle.link)}
+            viewMode={viewMode}
           />
         ) : null}
 
-        <div className={desktopGridClassName}>
-          {cards}
+        <div className={gridClassName}>
+          {gridArticles.map((article) => (
+            <NewsCard
+              {...storyProps(article)}
+              key={normalizeArticleLink(article.link)}
+              animate={page.entering.has(article.link)}
+              viewMode={viewMode}
+            />
+          ))}
         </div>
       </div>
       {visibleLimit < articles.length ? (
         <div className="flex flex-wrap items-center justify-center gap-3 py-3">
-          <p className="text-sm text-text-sub">Showing {visibleArticles.length} of {articles.length} stories</p>
-          <button type="button" onClick={() => setPage({ articles, limit: visibleLimit + 30 })}
+          <p className="text-sm text-text-sub">Showing {visibleArticles.length} of {countLabel(articles.length, "story", "stories")}</p>
+          {/* Only the cards this reveals enter; the ones on screen lose the mark. */}
+          <button type="button" onClick={() => setPage({ ...page, limit: visibleLimit + 30,
+              entering: new Set(orderedArticles.slice(visibleLimit, visibleLimit + 30).map((article) => article.link)) })}
             className="min-h-11 rounded-xl border border-border-strong bg-surface px-5 py-2 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Show more stories
           </button>

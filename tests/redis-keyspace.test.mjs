@@ -6,7 +6,7 @@ import * as settings from "../lib/ai/settings.ts";
 
 const keyspace = loadAiModule("../../lib/redis-keyspace.ts");
 const { getRedisKeyspace } = keyspace;
-const environments = [{ REDIS_KEYSPACE: "dev" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: "production" }];
+const environments = [{ REDIS_KEYSPACE: "dev" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: "production", NODE_ENV: "production" }];
 const credentials = { UPSTASH_REDIS_REST_URL: "https://redis.example.test", UPSTASH_REDIS_REST_TOKEN: "fake" };
 
 test("explicit server environments separate all prefixes and retain exact production legacy names", () => {
@@ -19,7 +19,18 @@ test("explicit server environments separate all prefixes and retain exact produc
   assert.equal(spaces[2].briefingPrefix, "kicker:{ai-briefing}:v1:");
   assert.equal(getRedisKeyspace({ NODE_ENV: "production", REDIS_KEYSPACE: "dev" }).environment, "dev", "local next start is not a production deployment");
   assert.equal(getRedisKeyspace({ VERCEL_ENV: "development" }).environment, "dev");
-  assert.equal(getRedisKeyspace({ VERCEL_ENV: "production", REDIS_KEYSPACE: "prod-legacy" }).environment, "prod");
+  assert.equal(getRedisKeyspace({ NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production" }).environment, "prod");
+  assert.equal(getRedisKeyspace({ NODE_ENV: "production", VERCEL_ENV: "production", REDIS_KEYSPACE: "prod-legacy" }).environment, "prod");
+  assert.equal(getRedisKeyspace({ NODE_ENV: "development", VERCEL: "1", VERCEL_ENV: "preview" }).environment, "preview");
+});
+
+test("production values without a production build never select the production keys", () => {
+  for (const NODE_ENV of ["development", "test", undefined]) {
+    for (const extra of [{}, { VERCEL: "1" }, { REDIS_KEYSPACE: "prod-legacy" }]) {
+      assert.throws(() => getRedisKeyspace({ VERCEL_ENV: "production", NODE_ENV, ...extra }),
+        /redis-keyspace-production-build-required: VERCEL_ENV=production needs NODE_ENV=production/);
+    }
+  }
 });
 
 test("missing, arbitrary, client-style and conflicting environments fail without selecting legacy keys", () => {
@@ -28,7 +39,7 @@ test("missing, arbitrary, client-style and conflicting environments fail without
     { REDIS_KEYSPACE: "dev:" }, { REDIS_KEYSPACE: "preview" },
     { VERCEL: "1", REDIS_KEYSPACE: "dev" }, { VERCEL_ENV: "unknown" },
     { VERCEL_ENV: "preview", REDIS_KEYSPACE: "dev" },
-    { VERCEL_ENV: "production", REDIS_KEYSPACE: "dev" },
+    { NODE_ENV: "production", VERCEL_ENV: "production", REDIS_KEYSPACE: "dev" },
     { VERCEL_ENV: "development", REDIS_KEYSPACE: "prod-legacy" }]) {
     assert.throws(() => getRedisKeyspace(env), /redis-keyspace-/);
   }
@@ -64,6 +75,7 @@ test("application rate limiter wires the server namespace and rejects ambiguity 
     }
     const { enforceRateLimit } = loadAiModule("../../lib/ratelimit.ts", {
       "@upstash/redis": { Redis }, "@upstash/ratelimit": { Ratelimit: MockLimit },
+      "./auth-messages": loadAiModule("../../lib/auth-messages.ts"),
       "./redis-keyspace": keyspace, "next/server": { NextResponse: Response },
     }, { process: { env: { NODE_ENV: "production", ...credentials, ...env } }, console: { info() {}, error() {}, warn() {} } });
     // Browser-controlled headers cannot select a namespace.

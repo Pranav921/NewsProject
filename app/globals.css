@@ -7,7 +7,7 @@
   --border-strong: #d8d3cb;
   --foreground: #1a1814;
   --text-sub: #6b6560;
-  --text-muted: #a09890;
+  --text-muted: #746e68;
   --navy: #0d1b3e;
   --breaking: #c8200e;
   --accent: #ad0068;
@@ -60,13 +60,18 @@ body {
   font-family: var(--font-sans);
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+/* No link reset here: Tailwind's preflight already makes links inherit colour and
+   decoration inside @layer base. An unlayered copy beats every layered utility,
+   hiding text-* and underline classes on links (tests/global-css.test.mjs). */
 
 ::selection {
   background: color-mix(in srgb, var(--accent) 18%, white);
+}
+
+/* Unlayered, so it replaces preflight's half-transparent default, which is below
+   4.5:1. Every field has a light background; a dark one would need its own value. */
+::placeholder {
+  color: var(--text-muted);
 }
 
 /* No form-control font reset here: Tailwind's preflight already applies
@@ -129,7 +134,7 @@ input[type="reset"]:not(:disabled),
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-sub);
 }
 
 .editorial-primary-button {
@@ -252,12 +257,114 @@ input[type="reset"]:not(:disabled),
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ticker-track {
-    animation: none;
+  html,
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* One story card, two designs: the phone row below md, the card from md up. The
+   classes live here so that 30 cards do not repeat them in the served HTML. */
+@layer components {
+  .story-card {
+    @apply grid grid-cols-[68px_minmax(0,1fr)] border-b border-[var(--border)] md:rounded-[10px] md:border md:bg-white md:shadow-[0_8px_24px_rgba(26,24,20,0.04)];
+
+    &[data-view="grid"] {
+      @apply md:flex md:h-full md:min-h-[14.5rem] md:flex-col md:overflow-hidden md:p-[13px] xl:min-h-[15.5rem] xl:p-[16px];
+
+      .story-body { @apply md:flex md:flex-1 md:flex-col; }
+      .story-meta { @apply md:mb-[9px]; }
+      .story-heading { @apply md:mb-[8px]; }
+      .story-headline { @apply md:text-[16px] md:leading-[1.4]; }
+      .story-summary { @apply md:mb-[9px] md:line-clamp-3; }
+      .story-actions-slot { @apply md:mt-auto; }
+      .story-actions { @apply md:flex md:flex-wrap; }
+      .card-read { @apply md:ml-auto; }
+    }
+
+    &[data-view="list"] {
+      @apply md:block md:px-[16px] md:py-[14px];
+
+      .story-body { @apply md:flex md:items-start md:gap-5; }
+      .story-text { @apply md:min-w-0 md:flex-1; }
+      .story-headline { @apply md:text-[15px]; }
+      .story-summary { @apply md:mb-0; }
+      .story-actions-slot { @apply md:flex md:min-w-[180px] md:shrink-0 md:self-stretch; }
+      .story-actions { @apply md:flex md:flex-col md:items-end; }
+      .card-button { @apply md:w-full; }
+      .card-read { @apply md:mt-auto md:w-full; }
+    }
+
+    &[data-tone="breaking"] { @apply md:border-[#e8c8c4]; }
+    &[data-tone="new"] { @apply md:border-[var(--accent)]; }
+    &[data-tone="important"] { @apply md:border-rose-200; }
+    &[data-tone="normal"] { @apply md:border-amber-200; }
   }
 
-  .ticker-flash-dot {
-    animation: none;
+  .story-breaking-bar {
+    @apply absolute inset-x-0 top-0 hidden h-[2px] bg-[linear-gradient(90deg,#c8200e_0%,transparent_100%)] md:block;
+  }
+
+  .story-rail {
+    @apply flex flex-col items-center border-r border-[var(--border)] px-2 pt-1.5 md:hidden;
+
+    time { @apply text-center text-[8px] font-normal uppercase tracking-[0.03em] leading-[1.35] text-[var(--text-muted)]; }
+    span { @apply block whitespace-nowrap; }
+    span + span { @apply mt-0.5; }
+  }
+
+  .story-body { @apply px-3 pb-3 md:p-0; }
+  .story-meta { @apply mb-2; }
+  .story-heading { @apply mb-[7px]; }
+
+  .story-headline {
+    @apply block text-balance text-[14px] font-semibold leading-[1.45] text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 md:pointer-events-none md:cursor-default;
+
+    &[data-breaking] { @apply md:text-[var(--breaking)]; }
+  }
+
+  .story-summary {
+    @apply mb-3 line-clamp-2 text-[12px] leading-[1.6] text-[var(--text-sub)] md:text-[13px] md:leading-[1.65];
+  }
+
+  .story-actions {
+    @apply grid w-full grid-cols-[minmax(0,1fr)_36px_auto] items-center gap-2;
+
+    /* The phone share tray opens above its button, so make room for it. */
+    &[data-share-open] { @apply pt-[52px] md:pt-0; }
+  }
+
+  .card-button {
+    @apply inline-flex min-h-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-white px-2.5 py-[3px] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 md:min-h-8 md:px-[11px] md:py-[4px];
+
+    &[aria-pressed="true"] {
+      @apply border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,white)] text-[var(--accent)];
+    }
+  }
+
+  .card-read {
+    @apply inline-flex min-h-7 items-center justify-center rounded-[6px] bg-[var(--navy)] px-2.5 py-[3px] text-[10px] font-medium text-white transition-colors hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 md:min-h-8 md:px-3 md:py-[4px] md:text-[11px];
+  }
+}
+
+/* A 44px touch area on phones without changing what a control looks like. */
+@media (max-width: 767px) {
+  .hit-target {
+    position: relative;
+  }
+
+  .hit-target::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
   }
 }
 

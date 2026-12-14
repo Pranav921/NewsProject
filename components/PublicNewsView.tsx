@@ -1,33 +1,45 @@
 "use client";
 
+import { AccountUnavailableNotice } from "@/components/AccountUnavailable";
 import { AuthPanel } from "@/components/AuthPanel";
 import { AppShell, type ShellTab } from "@/components/AppShell";
-import { NewArticlesPrompt } from "@/components/NewArticlesPrompt";
+import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
 import { NewsFeed } from "@/components/NewsFeed";
 import { PublicFooter } from "@/components/PublicFooter";
+import { fromClientArticles, type ClientArticle } from "@/lib/client-articles";
 import { fetchLatestNews } from "@/lib/news-client";
 import type { FeedStatus, NewsItem } from "@/lib/types";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type PublicNewsViewProps = {
-  articles: NewsItem[];
+  // The account could not be checked: show the news with no sign-in prompts.
+  accountUnavailable?: boolean;
+  articles: Array<ClientArticle | NewsItem>;
   feedErrorMessage?: string | null;
   feedStatus?: FeedStatus | null;
 };
 
 export function PublicNewsView({
-  articles,
+  accountUnavailable = false,
+  articles: serverArticles,
   feedErrorMessage = null,
   feedStatus = null,
 }: PublicNewsViewProps) {
+  const articles = useMemo(() => fromClientArticles(serverArticles), [serverArticles]);
   const [currentArticles, setCurrentArticles] = useState(articles);
   const [currentFeedError, setCurrentFeedError] = useState(feedErrorMessage);
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);
   const [activeShellTab, setActiveShellTab] = useState<ShellTab>("feed");
   const [isAuthPanelVisible, setIsAuthPanelVisible] = useState(false);
-  const [pendingUpdateCount, setPendingUpdateCount] = useState(0);
-  const [pendingUpdateLinks, setPendingUpdateLinks] = useState<string[]>([]);
-  const articleLinks = currentArticles.map((article) => article.link);
+  const articleLinks = useMemo(() => currentArticles.map((article) => article.link), [currentArticles]);
+  const updates = useNewsUpdates({
+    articles: currentArticles,
+    feedStatus: currentFeedStatus,
+    setArticles: setCurrentArticles,
+    setFeedError: setCurrentFeedError,
+    setFeedStatus: setCurrentFeedStatus,
+    onShow: () => setActiveShellTab("feed"),
+  });
 
   // Reset local refresh results only when a new server snapshot arrives.
   const [serverSnapshot, setServerSnapshot] = useState({ articles, feedErrorMessage, feedStatus });
@@ -57,31 +69,39 @@ export function PublicNewsView({
   }, []);
 
   async function refreshArticles() {
-    const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
-    setCurrentArticles(latestArticles);
-    setCurrentFeedError(null); // stories loaded, so any earlier "no stories" error is resolved
+    await updates.trackRefresh(async () => {
+      const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
+      setCurrentArticles(latestArticles);
+      setCurrentFeedError(null); // stories loaded, so any earlier "no stories" error is resolved
+    });
   }
 
   return (
+    // Header, main and footer are sibling landmarks.
     <div className="space-y-4">
       <AppShell
         activeTab={activeShellTab}
         onRefresh={refreshArticles}
         onTabChange={setActiveShellTab}
-        pendingUpdateCount={pendingUpdateCount}
-        pendingUpdateLinks={pendingUpdateLinks}
+        onShowUpdates={updates.showPending}
+        pendingUpdateCount={updates.pendingCount}
+        isRefreshing={updates.isRefreshing}
+        updateAnnouncement={updates.announcement}
         refreshLinks={articleLinks}
-        viewerMode="public"
+        viewerMode={accountUnavailable ? "unavailable" : "public"}
       />
+
+      <main className="space-y-4">
+      <h1 className="sr-only">Kicker News: latest headlines</h1>
+
+      {accountUnavailable ? <AccountUnavailableNotice /> : null}
 
       <NewArticlesPrompt
-        key={articleLinks.join("|")}
         initialLinks={articleLinks}
-        onPendingCountChange={setPendingUpdateCount}
-        onPendingLinksChange={setPendingUpdateLinks}
+        onDetected={updates.handleDetected}
       />
 
-      {isAuthPanelVisible ? (
+      {isAuthPanelVisible && !accountUnavailable ? (
         <section
           id="public-auth-panel"
           aria-labelledby="public-auth-title"
@@ -89,7 +109,7 @@ export function PublicNewsView({
         >
           <div className="mb-4 flex justify-end">
             <button
-              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+              className="hit-target inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
               type="button"
               onClick={() => {
                 window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -142,6 +162,7 @@ export function PublicNewsView({
       ) : null}
 
       <NewsFeed
+        accountUnavailable={accountUnavailable}
         activeShellTab={activeShellTab}
         articles={currentArticles}
         authCtaHref="#public-auth-panel-login"
@@ -151,6 +172,7 @@ export function PublicNewsView({
         onShellTabChange={setActiveShellTab}
         viewerMode="public"
       />
+      </main>
 
       <PublicFooter />
     </div>

@@ -1,0 +1,9 @@
+{
+  "note": "Transcribed from the console summary the lead printed right after each run at commit 3346812, on 2026-12-13. The raw files in .next/performance/dev/ were deleted when ticket 38's verified `next build` cleaned the .next folder. The fields are those the summary printed.",
+  "runs": [
+    { "label": "dev-before38-1", "readyMs": 4993, "readyLine": "Ready in 4.0s", "firstTotalMs": 25339, "secondTotalMs": 624,
+      "requestLogLines": ["[14196] ✓ Running next.config.ts took 9.2s", "[30324]  GET / 200 in 8.2s (next.js: 3.8s, proxy.ts: 433ms, application-code: 3.9s)", "[30952]  GET / 200 in 596ms (next.js: 137ms, proxy.ts: 21ms, application-code: 438ms)"] },
+    { "label": "dev-before38-2", "readyMs": 4391, "readyLine": "Ready in 3.5s", "firstTotalMs": 21466, "secondTotalMs": 641,
+      "requestLogLines": ["[12810] ✓ Running next.config.ts took 8.4s", "[25850]  GET / 200 in 6.6s (next.js: 1778ms, proxy.ts: 428ms, application-code: 4.4s)", "[26494]  GET / 200 in 613ms (next.js: 96ms, proxy.ts: 22ms, application-code: 494ms)"] }
+  ]
+}

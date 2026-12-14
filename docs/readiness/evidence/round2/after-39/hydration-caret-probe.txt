@@ -1,0 +1,31 @@
+{"round":1,"mode":"hide","shots":7,"mismatches":1,"withCaretColor":1,"elements":["<input"]}
+{"round":1,"mode":"initial","shots":8,"mismatches":0,"withCaretColor":0,"elements":[]}
+{"round":1,"mode":"none","shots":0,"mismatches":0,"withCaretColor":0,"elements":[]}
+{"round":2,"mode":"hide","shots":7,"mismatches":1,"withCaretColor":1,"elements":["<input"]}
+{"round":2,"mode":"initial","shots":7,"mismatches":0,"withCaretColor":0,"elements":[]}
+{"round":2,"mode":"none","shots":0,"mismatches":0,"withCaretColor":0,"elements":[]}
+{"round":3,"mode":"hide","shots":8,"mismatches":1,"withCaretColor":1,"elements":["<input"]}
+{"round":3,"mode":"initial","shots":7,"mismatches":0,"withCaretColor":0,"elements":[]}
+{"round":3,"mode":"none","shots":0,"mismatches":0,"withCaretColor":0,"elements":[]}
+{
+  "summary": {
+    "hide": {
+      "trials": 3,
+      "trialsWithMismatch": 3,
+      "trialsWithCaretColorMismatch": 3,
+      "shots": 22
+    },
+    "initial": {
+      "trials": 3,
+      "trialsWithMismatch": 0,
+      "trialsWithCaretColorMismatch": 0,
+      "shots": 22
+    },
+    "none": {
+      "trials": 3,
+      "trialsWithMismatch": 0,
+      "trialsWithCaretColorMismatch": 0,
+      "shots": 0
+    }
+  }
+}

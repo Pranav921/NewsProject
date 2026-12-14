@@ -28,6 +28,11 @@ breadcrumbs and replay are disabled. Mocked sentinel tests verify hooks actually
 register in all three runtimes. General Sentry detail/grouping is reduced by design.
 Actual deployed envelopes/platform logging remain an approval-gated Stage D check;
 this local repair does not establish universal telemetry safety.
+[Dated note, 2026-12-14: the registration is resolved in code (`lib/sentry.ts`, all
+three runtimes; ticket 12 and later work). Ticket 12 also restored grouping: exception
+type and cleaned app-relative frames are kept, and errors group by type and code
+location, so the "reduced detail/grouping" sentence above no longer holds. Still open:
+deployed envelopes.]
 
 Live-evaluation review update: synthetic sentinels sent through the real
 `@sentry/nextjs` Node pipeline (in-memory transport, `.invalid` DSN) produce no
@@ -47,6 +52,11 @@ not work with App Router handlers. The newsletter uses such a handler.
 Acceptance: verify actual cron monitoring and use supported explicit instrumentation
 if needed; correct the overview to distinguish configuration from observed monitoring.
 
+[Dated note, 2026-12-14: explicit Sentry Crons check-ins are implemented in
+`app/api/send-newsletter/route.ts` (`withCronCheckIn`, when `NEXT_PUBLIC_SENTRY_DSN` is
+set), and `PROJECT_OVERVIEW.md` now describes them under ticket 41. Observing a real
+monitor in Sentry is still a production check.]
+
 ## KN-DOC-003 ? Effective feed-cache behavior (addressed locally; deployment unchanged)
 
 The performance milestone replaces separate homepage/API merged caches with a
@@ -55,15 +65,27 @@ Regression tests cover freshness, single-flight, failure backoff, last-good expi
 and API failure metadata. Cache persistence across processes remains a limitation;
 see `PERFORMANCE_REVIEW.md`. No deployment was performed.
 
-## KN-REL-004 — Newsletter duplicate-send guarantee (open)
+## KN-REL-004 — Newsletter duplicate-send guarantee (addressed in code; index left to owner)
 
-The overview says no article is ever sent twice, but
-`getSentArticleLinksForSubscription()` returns an empty set after a database lookup
-error. This can weaken duplicate protection. Concurrent send idempotency also needs
-a separate audit before making an absolute guarantee.
+The sent-history lookup now fails closed (`sent-history-unavailable`) and pages
+through the last 8 days of rows. Each send first claims the subscription with a
+compare-and-set on `last_sent_at`, so overlapping runs cannot both send. A failed
+send that was definitely not accepted releases the claim; a delivered but partly
+recorded send keeps it and makes the run return HTTP 500. Tests cover database errors
+and concurrent runs.
 
-Acceptance: decide fail-closed behavior for sent-history failures and test database
-errors/concurrent runs. Do not change newsletter delivery as part of the AI milestone.
+The guarantee: at most one email per subscriber per New York day, and no repeat within
+the subscriber's cadence after an unclear provider response. A provider outage can delay
+or skip a reader's email but never duplicates it. Every same-day attempt reuses one
+idempotency key (`newsletter-<id>-<New York date>`), and a 409 idempotency conflict
+keeps the claim. Since ticket 30, a timeout, network error or 5xx also keeps the claim,
+records the send as unconfirmed and retries it once with the same key. A run killed
+between claim and send still skips that subscriber's send window. See
+`PROJECT_OVERVIEW.md` §10.3.
+
+Remaining (owner): a unique index on
+`newsletter_sent_articles(subscription_id, article_link)` would add
+defence-in-depth. It is a production migration and was not applied.
 
 ## KN-UI-005 — Global form-control font rule overrides Tailwind utilities (resolved locally)
 

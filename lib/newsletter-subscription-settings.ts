@@ -1,14 +1,13 @@
+import type { NewsletterCadence } from "./newsletter.ts";
 import type {
   NewsletterArticleMode,
   NewsletterEmailFormat,
-  NewsletterFrequency,
   NewsletterSortOrder,
 } from "./types.ts";
 
 export type NewsletterSubscriptionRequest = {
   articleMode?: string;
   sortOrder?: string;
-  customFrequency?: string;
   email?: string;
   emailFormat?: string;
   frequency?: string;
@@ -23,18 +22,60 @@ export type ValidatedNewsletterSettings =
   | {
       articleMode: NewsletterArticleMode;
       sortOrder: NewsletterSortOrder;
-      customFrequency: string | null;
+      // Always cleared: no offered cadence uses it.
+      customFrequency: null;
       emailFormat: NewsletterEmailFormat;
-      frequency: NewsletterFrequency;
+      frequency: NewsletterCadence;
       status: 200;
     };
 
-const VALID_FREQUENCIES = new Set<NewsletterFrequency>([
-  "hourly",
-  "daily",
-  "weekly",
-  "custom",
-]);
+export const NEWSLETTER_CADENCE_OPTIONS: Array<{
+  label: string;
+  value: NewsletterCadence;
+}> = [
+  { label: "Daily", value: "daily" },
+  { label: "Weekly", value: "weekly" },
+];
+
+export const NEWSLETTER_CADENCE_DESCRIPTION =
+  "Daily is a once-a-day email of recent stories from your sources. Weekly is a once-a-week email of top stories from your sources, not a complete record of the week.";
+
+// Shown after joining. A new reader is due at the next send; a returning one only
+// once their cadence has passed since their last email.
+export function describeNewSubscription(frequency: string, returning = false) {
+  const [name, sendName, period] =
+    frequency === "weekly" ? ["Weekly", "send", "week"] : ["Daily", "daily send", "day"];
+
+  return returning
+    ? `You have been resubscribed. Your next ${name} email goes out once a ${period} has passed since your last one and there are new stories.`
+    : `You are subscribed to the ${name} newsletter. Your first email goes out with the next ${sendName} that has new stories.`;
+}
+
+// The cadence shown for a stored value: legacy `hourly` and `custom` are Daily.
+export function toNewsletterCadence(
+  frequency: string | null | undefined,
+): NewsletterCadence {
+  return frequency === "weekly" ? "weekly" : "daily";
+}
+
+// The content choices a request actually made. A resubscribe writes only these,
+// so the stored article mode and email format survive a request without them.
+export function getRequestedContentColumns(
+  body: NewsletterSubscriptionRequest,
+  settings: {
+    articleMode: NewsletterArticleMode;
+    emailFormat: NewsletterEmailFormat;
+  },
+) {
+  return {
+    ...(body.articleMode == null ? {} : { article_mode: settings.articleMode }),
+    ...(body.emailFormat == null ? {} : { email_format: settings.emailFormat }),
+  };
+}
+
+const VALID_FREQUENCIES = new Set<string>(
+  NEWSLETTER_CADENCE_OPTIONS.map((option) => option.value),
+);
 const VALID_EMAIL_FORMATS = new Set<NewsletterEmailFormat>([
   "compact",
   "standard",
@@ -51,11 +92,9 @@ export function getValidatedNewsletterSettings(
   if (sortOrder !== "default" && sortOrder !== "category") {
     return { errorMessage: "Newsletter order must be default or category.", status: 400 };
   }
+  const rawFrequency: unknown = body.frequency ?? body.preferredFrequency;
   const frequency =
-    body.frequency?.trim().toLowerCase() ??
-    body.preferredFrequency?.trim().toLowerCase() ??
-    "";
-  const normalizedCustomFrequency = body.customFrequency?.trim() ?? "";
+    typeof rawFrequency === "string" ? rawFrequency.trim().toLowerCase() : "";
   const rawEmailFormat = body.emailFormat?.trim().toLowerCase() ?? "standard";
   const emailFormat =
     rawEmailFormat === "grid"
@@ -79,27 +118,9 @@ export function getValidatedNewsletterSettings(
     };
   }
 
-  if (!VALID_FREQUENCIES.has(frequency as NewsletterFrequency)) {
+  if (!VALID_FREQUENCIES.has(frequency)) {
     return {
-      errorMessage: "Choose a valid newsletter frequency.",
-      status: 400,
-    };
-  }
-
-  if (frequency !== "custom") {
-    return {
-      articleMode: articleMode as NewsletterArticleMode,
-      sortOrder,
-      customFrequency: null,
-      emailFormat: emailFormat as NewsletterEmailFormat,
-      frequency: frequency as NewsletterFrequency,
-      status: 200,
-    };
-  }
-
-  if (!/^[1-9]\d*$/.test(normalizedCustomFrequency)) {
-    return {
-      errorMessage: "Enter a whole number of hours greater than 0.",
+      errorMessage: "Frequency must be daily or weekly.",
       status: 400,
     };
   }
@@ -107,9 +128,9 @@ export function getValidatedNewsletterSettings(
   return {
     articleMode: articleMode as NewsletterArticleMode,
     sortOrder,
-    customFrequency: normalizedCustomFrequency,
+    customFrequency: null,
     emailFormat: emailFormat as NewsletterEmailFormat,
-    frequency: frequency as NewsletterFrequency,
+    frequency: frequency as NewsletterCadence,
     status: 200,
   };
 }

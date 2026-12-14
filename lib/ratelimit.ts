@@ -1,7 +1,11 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { NextResponse } from "next/server";
+import { RATE_LIMITED_MESSAGE } from "./auth-messages";
 import { getRedisKeyspace } from "./redis-keyspace";
+
+// The forms show these bodies as they are.
+const UNAVAILABLE_MESSAGE = "Request protection is temporarily unavailable. Please try again shortly.";
 
 const upstashUrl = process.env.UPSTASH_REDIS_REST_URL?.trim() ?? "";
 const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ?? "";
@@ -55,10 +59,7 @@ export async function enforceRateLimit(
       }
 
       if (isProduction) {
-        return NextResponse.json(
-          { error: "Rate limiting is unavailable" },
-          { status: 503 },
-        );
+        return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 503 });
       }
 
       return null;
@@ -82,7 +83,7 @@ export async function enforceRateLimit(
     }
 
     return NextResponse.json(
-      { error: "Too many requests" },
+      { error: RATE_LIMITED_MESSAGE },
       {
         headers: {
           "Retry-After": String(Math.max(1, Math.ceil((result.reset - Date.now()) / 1000))),
@@ -94,6 +95,6 @@ export async function enforceRateLimit(
     // Auth routes call this before their handler try/catch. A Redis outage must
     // fail closed with a clear retryable response, not an uncaught HTTP 500.
     console.error("[ratelimit][unavailable]", { scope });
-    return NextResponse.json({ error: "Request protection is temporarily unavailable. Please try again shortly." }, { status: 503, headers: { "Retry-After": "10" } });
+    return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 503, headers: { "Retry-After": "10" } });
   }
 }

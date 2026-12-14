@@ -1,8 +1,10 @@
+import { AccountUnavailableNotice } from "@/components/AccountUnavailable";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { PublicPageShell } from "@/components/PublicPageShell";
+import { NEWSLETTER_CADENCE_DESCRIPTION } from "@/lib/newsletter-subscription-settings";
 import { buildPageMetadata } from "@/lib/seo";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { NewsletterFrequency, NewsletterSortOrder } from "@/lib/types";
+import { getPageAuth } from "@/lib/supabase/server";
+import type { NewsletterSortOrder } from "@/lib/types";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -13,15 +15,12 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function NewsletterPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user, accountUnavailable } = await getPageAuth();
 
   const { data: newsletterRow } = user
     ? await supabase
         .from("newsletter_subscriptions")
-        .select("custom_frequency, frequency, sort_order, is_active")
+        .select("frequency, sort_order, is_active")
         .eq("user_id", user.id)
         .maybeSingle()
     : { data: null };
@@ -35,14 +34,14 @@ export default async function NewsletterPage() {
   return (
     <PublicPageShell
       badge="Newsletter"
-      title="A cleaner way to catch the day's top stories"
+      title="Recent stories Daily, top stories Weekly"
       description="Kicker News newsletters are designed to deliver recent stories you missed, avoid repeats, and become more useful over time."
     >
       <p>
         The Kicker News newsletter starts with the latest stories from trusted
-        feeds and avoids resending duplicate articles you already received.
-        Delivery settings are flexible, and you can choose the schedule that fits
-        your reading habits.
+        feeds and avoids resending duplicate articles you already received.{" "}
+        {NEWSLETTER_CADENCE_DESCRIPTION} Each email has up to 40 stories, with a
+        link to the latest headlines on Kicker News when there are more.
       </p>
       <p>
         As you click stories over time, the product can learn from real
@@ -57,17 +56,18 @@ export default async function NewsletterPage() {
         settings from your account.
       </p>
       <div className="mt-8">
-        <NewsletterSignup
-          initialSortOrder={(newsletterRow?.sort_order as NewsletterSortOrder) ?? "default"}
-          initialCustomFrequency={newsletterRow?.custom_frequency ?? null}
-          initialEmail={user?.email ?? null}
-          initialFrequency={
-            (newsletterRow?.frequency as NewsletterFrequency | null) ?? "daily"
-          }
-          initialSubscriptionStatus={initialSubscriptionStatus}
-          title="Join the Kicker News newsletter"
-          description="Subscribe here to get the latest Kicker News headlines by email with your preferred cadence."
-        />
+        {accountUnavailable ? (
+          <AccountUnavailableNotice />
+        ) : (
+          <NewsletterSignup
+            initialSortOrder={(newsletterRow?.sort_order as NewsletterSortOrder) ?? "default"}
+            initialEmail={user?.email ?? null}
+            initialFrequency={newsletterRow?.frequency}
+            initialSubscriptionStatus={initialSubscriptionStatus}
+            title="Join the Kicker News newsletter"
+            description="Get the latest Kicker News headlines by email, Daily or Weekly."
+          />
+        )}
       </div>
     </PublicPageShell>
   );

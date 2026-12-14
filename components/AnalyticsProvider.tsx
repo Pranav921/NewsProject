@@ -9,6 +9,9 @@ export function AnalyticsProvider() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
+    // The query of an emailed link is a one-time sign-in token.
+    if (pathname === "/auth/confirm") return;
+
     const search = searchParams?.toString();
     const path = search ? `${pathname}?${search}` : pathname;
 

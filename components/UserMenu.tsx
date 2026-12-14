@@ -1,8 +1,8 @@
 "use client";
 
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/load-client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type UserMenuProps = {
   email: string | null;
@@ -16,18 +16,24 @@ export function UserMenu({
   variant = "card",
 }: UserMenuProps) {
   const router = useRouter();
-  const [supabase] = useState(() => createSupabaseBrowserClient());
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Only signed-in readers see this menu: have their client running before a click.
+  useEffect(() => {
+    void loadSupabaseBrowserClient().catch(() => {});
+  }, []);
 
   async function handleSignOut() {
     setIsPending(true);
     setMessage(null);
 
-    const { error } = await supabase.auth.signOut();
+    const { error } = await loadSupabaseBrowserClient()
+      .then((supabase) => supabase.auth.signOut())
+      .catch((error: unknown) => ({ error }));
 
     if (error) {
-      setMessage(error.message);
+      setMessage("Couldn't sign out. Please try again.");
       setIsPending(false);
       return;
     }
@@ -38,14 +44,21 @@ export function UserMenu({
 
   if (variant === "button") {
     return (
-      <button
-        className={`inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white px-4 py-2 tracking-normal text-[var(--text-sub)] transition-colors hover:bg-[var(--background)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 ${className ?? ""}`}
-        type="button"
-        onClick={handleSignOut}
-        disabled={isPending}
-      >
-        {isPending ? "Logging out..." : "Log out"}
-      </button>
+      <>
+        <button
+          className={`inline-flex min-h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white px-4 py-2 tracking-normal text-[var(--text-sub)] transition-colors hover:bg-[var(--background)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 ${className ?? ""}`}
+          type="button"
+          onClick={handleSignOut}
+          disabled={isPending}
+        >
+          {isPending ? "Signing out…" : "Sign out"}
+        </button>
+        {message ? (
+          <p className="col-span-full text-sm text-rose-700" role="alert">
+            {message}
+          </p>
+        ) : null}
+      </>
     );
   }
 
@@ -66,7 +79,7 @@ export function UserMenu({
           onClick={handleSignOut}
           disabled={isPending}
         >
-          {isPending ? "Logging out..." : "Log out"}
+          {isPending ? "Signing out…" : "Sign out"}
         </button>
         {message ? (
           <p
@@ -92,7 +105,7 @@ export function UserMenu({
           onClick={handleSignOut}
           disabled={isPending}
         >
-          {isPending ? "Logging out..." : "Log out"}
+          {isPending ? "Signing out…" : "Sign out"}
         </button>
         {message ? (
           <p
@@ -125,7 +138,7 @@ export function UserMenu({
             onClick={handleSignOut}
             disabled={isPending}
           >
-            {isPending ? "Logging out..." : "Log out"}
+            {isPending ? "Signing out…" : "Sign out"}
           </button>
         </div>
       </div>

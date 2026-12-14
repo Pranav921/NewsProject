@@ -1,13 +1,22 @@
 import {
+  describeNewSubscription,
+  getRequestedContentColumns,
   getValidatedNewsletterSettings,
   type NewsletterSubscriptionRequest,
 } from "@/lib/newsletter-subscription-settings";
 import { logApiError, logApiInfo } from "@/lib/api-logging";
 import { enforceRateLimit } from "@/lib/ratelimit";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   const rateLimitResponse = await enforceRateLimit(request, "newsletter-subscribe");
 
   if (rateLimitResponse) {
@@ -32,7 +41,7 @@ export async function POST(request: Request) {
 
     if (!user?.id || !user.email) {
       return NextResponse.json(
-        { error: "You must be logged in to manage newsletter settings." },
+        { error: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -50,7 +59,7 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json(
-        { error: lookupError.message || "Unable to load newsletter settings right now." },
+        { error: "Unable to load newsletter settings right now." },
         { status: 500 },
       );
     }
@@ -66,10 +75,9 @@ export async function POST(request: Request) {
       const { error: reactivateError } = await supabase
         .from("newsletter_subscriptions")
         .update({
-          article_mode: validatedSettings.articleMode,
+          ...getRequestedContentColumns(body, validatedSettings),
           sort_order: validatedSettings.sortOrder,
           custom_frequency: validatedSettings.customFrequency,
-          email_format: validatedSettings.emailFormat,
           frequency: validatedSettings.frequency,
           is_active: true,
           updated_at: new Date().toISOString(),
@@ -83,7 +91,7 @@ export async function POST(request: Request) {
         });
 
         return NextResponse.json(
-          { error: reactivateError.message || "Unable to restore your newsletter subscription right now." },
+          { error: "Unable to restore your newsletter subscription right now." },
           { status: 500 },
         );
       }
@@ -94,7 +102,7 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json({
-        message: "You have been resubscribed.",
+        message: describeNewSubscription(validatedSettings.frequency, true),
       });
     }
 
@@ -117,7 +125,7 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json(
-        { error: insertError.message || "Unable to save your newsletter sign-up right now." },
+        { error: "Unable to save your newsletter sign-up right now." },
         { status: 500 },
       );
     }
@@ -128,7 +136,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({
-      message: "You are on the list. Newsletter sending can be added later.",
+      message: describeNewSubscription(validatedSettings.frequency),
     });
   } catch (error) {
     logApiError("[newsletter][subscribe][unexpected]", error);

@@ -184,6 +184,9 @@ access was not available, so these estimates are not an invoice reconciliation.
   review is still required. The custom Sentry sanitizer remains unwired
   (KN-SEC-001); provider-local error sanitization does not establish global
   telemetry/header redaction. Resolve/review this before production AI enablement.
+[Dated note, 2026-12-14: KN-SEC-001 is resolved in code. `lib/sentry.ts` is registered in
+all three runtimes (ticket 12 and later work); ticket 41 corrected the docs. Deployed
+telemetry remains unverified.]
 - MODULE_TYPELESS_PACKAGE_JSON remains a direct Node TypeScript-import warning.
   Package module type was not changed solely to suppress it.
 

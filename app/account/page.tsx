@@ -1,7 +1,11 @@
 import { AccountSettings } from "@/components/AccountSettings";
-import { PERSONALIZATION_MIN_UNIQUE_CLICKS } from "@/lib/personalization";
+import { AccountUnavailablePage } from "@/components/AccountUnavailable";
+import {
+  excludeAutomatedClicks,
+  PERSONALIZATION_MIN_UNIQUE_CLICKS,
+} from "@/lib/personalization";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPageAuth } from "@/lib/supabase/server";
 import type { EmailSendLog } from "@/lib/types";
 import { normalizeUserPreferences } from "@/lib/user-preferences";
 import Link from "next/link";
@@ -11,10 +15,11 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function AccountPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user, accountUnavailable } = await getPageAuth();
+
+  if (accountUnavailable) {
+    return <AccountUnavailablePage />;
+  }
 
   if (!user) {
     redirect("/");
@@ -22,26 +27,34 @@ export default async function AccountPage() {
 
   const adminSupabase = createSupabaseAdminClient();
 
-  const { data: userPreferencesRow } = await supabase
-    .from("user_preferences")
-    .select("default_source_filter, default_time_filter, default_view_mode")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const { data: alertKeywordRows } = await supabase
-    .from("user_alert_keywords")
-    .select("keyword")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true });
-  const { data: newsletterRow } = await supabase
-    .from("newsletter_subscriptions")
-    .select("id, frequency, custom_frequency, email_format, article_mode, sort_order, is_active")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const { data: emailSendLogRows } = await supabase
-    .from("email_send_logs")
-    .select("status, error, article_count, sent_at")
-    .eq("user_id", user.id)
-    .order("sent_at", { ascending: false });
+  const [
+    { data: userPreferencesRow },
+    { data: alertKeywordRows },
+    { data: newsletterRow },
+    { data: emailSendLogRows },
+  ] = await Promise.all([
+    supabase
+      .from("user_preferences")
+      .select("default_source_filter, default_time_filter, default_view_mode")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("user_alert_keywords")
+      .select("keyword")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("newsletter_subscriptions")
+      .select("id, frequency, email_format, article_mode, sort_order, is_active")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("email_send_logs")
+      .select("status, error, article_count, sent_at")
+      .eq("user_id", user.id)
+      .order("sent_at", { ascending: false }),
+  ]);
+  // These need the subscription id, so they run after it.
   const [
     clickEventsBySubscriptionResult,
     clickEventsByEmailResult,
@@ -51,18 +64,18 @@ export default async function AccountPage() {
       newsletterRow?.id
         ? adminSupabase
             .from("email_click_events")
-            .select("article_link")
+            .select("article_link, clicked_at, send_log_id")
             .eq("subscription_id", newsletterRow.id)
         : Promise.resolve({ data: [], error: null }),
       user.email
         ? adminSupabase
             .from("email_click_events")
-            .select("article_link")
+            .select("article_link, clicked_at, send_log_id")
             .eq("email", user.email.toLowerCase())
         : Promise.resolve({ data: [], error: null }),
       adminSupabase
         .from("email_click_events")
-        .select("article_link")
+        .select("article_link, clicked_at, send_log_id")
         .eq("user_id", user.id),
     ]);
 
@@ -84,11 +97,14 @@ export default async function AccountPage() {
       status: row.status,
     }),
   );
-  const newsletterClickedArticleCount = countUniqueArticleLinks([
-    ...((clickEventsBySubscriptionResult.data ?? []).map((row) => row.article_link)),
-    ...((clickEventsByUserIdResult.data ?? []).map((row) => row.article_link)),
-    ...((clickEventsByEmailResult.data ?? []).map((row) => row.article_link)),
-  ]);
+  // The same automated clicks the sender ignores do not count here either.
+  const newsletterClickedArticleCount = countUniqueArticleLinks(
+    excludeAutomatedClicks([
+      ...(clickEventsBySubscriptionResult.data ?? []),
+      ...(clickEventsByUserIdResult.data ?? []),
+      ...(clickEventsByEmailResult.data ?? []),
+    ]).map((row) => row.article_link),
+  );
   const newsletterPersonalizationReady =
     newsletterClickedArticleCount >= PERSONALIZATION_MIN_UNIQUE_CLICKS;
 
@@ -143,19 +159,13 @@ export default async function AccountPage() {
         initialAlertKeywords={initialAlertKeywords}
         initialEmailSendLogs={initialEmailSendLogs}
         initialNewsletterSortOrder={newsletterRow?.sort_order ?? "default"}
-        initialNewsletterArticleMode={
-          newsletterRow?.is_active ? newsletterRow.article_mode : null
-        }
-        initialNewsletterCustomFrequency={
-          newsletterRow?.is_active ? newsletterRow.custom_frequency : null
-        }
+        // Stored choices are passed for a paused row too, so turning the
+        // newsletter back on keeps them.
+        initialNewsletterArticleMode={newsletterRow?.article_mode ?? null}
         initialNewsletterClickedArticleCount={newsletterClickedArticleCount}
-        initialNewsletterEmailFormat={
-          newsletterRow?.is_active ? newsletterRow.email_format : null
-        }
-        initialNewsletterFrequency={
-          newsletterRow?.is_active ? newsletterRow.frequency : null
-        }
+        initialNewsletterEmailFormat={newsletterRow?.email_format ?? null}
+        initialNewsletterEnabled={Boolean(newsletterRow?.is_active)}
+        initialNewsletterFrequency={newsletterRow?.frequency ?? null}
         initialNewsletterPersonalizationReady={newsletterPersonalizationReady}
         initialPreferences={initialPreferences}
         userId={user.id}

@@ -1,4 +1,5 @@
 import { NEWS_CATEGORIES } from "./news-categories.ts";
+import { countLabel as plural } from "./plural.ts";
 import type { FeedIssue, FeedStatus } from "./types.ts";
 
 export type FeedHealthRow = { source: string; topics: Array<{ label: string; state: FeedIssue["state"]; lastSuccessAt: string | null }> };
@@ -6,7 +7,6 @@ export type FeedHealthSummary = { tone: "unavailable" | "stale" | "mixed"; headl
 
 const topicLabel = (topic: string) =>
   topic === "headlines" ? "Top stories" : NEWS_CATEGORIES.find((category) => category.value === topic)?.label ?? topic;
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 // Turns server feed health into calm, accurate copy. Returns null when every feed
 // is fine. Wording never implies the whole site is down: stories are still shown.

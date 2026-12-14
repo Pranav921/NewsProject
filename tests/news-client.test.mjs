@@ -10,9 +10,13 @@ test("refresh requests use the cache-busting refresh query shape", () => {
   );
 });
 
-test("update checks use the cache-busting polling query shape", () => {
+test("update checks use one CDN-cacheable URL with no per-request timestamp", () => {
   assert.equal(
     buildNewsRequestUrl("checkForUpdates", 654321),
-    "/api/news?t=654321&checkForUpdates=1",
+    "/api/news?checkForUpdates=1",
+  );
+  assert.equal(
+    buildNewsRequestUrl("checkForUpdates"),
+    "/api/news?checkForUpdates=1",
   );
 });

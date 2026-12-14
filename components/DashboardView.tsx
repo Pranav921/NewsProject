@@ -3,12 +3,13 @@
 import { AppShell, type ShellTab } from "@/components/AppShell";
 import { AiHub } from "@/components/AiHub";
 import { DashboardTabs, type DashboardSection } from "@/components/DashboardTabs";
-import { NewArticlesPrompt } from "@/components/NewArticlesPrompt";
+import { NewArticlesPrompt, useNewsUpdates } from "@/components/NewArticlesPrompt";
 import { NewsFeed } from "@/components/NewsFeed";
+import { fromClientArticles, type ClientArticle } from "@/lib/client-articles";
 import { fetchLatestNews } from "@/lib/news-client";
 import type { FeedStatus, NewsItem, SavedArticle, UserPreferences } from "@/lib/types";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // `?view=ai` is a shareable direct link to the AI Hub. The News Feed keeps the clean URL.
 const SECTION_PARAM = "view";
@@ -16,7 +17,7 @@ const SECTION_PARAM = "view";
 type DashboardViewProps = {
   aiBriefingEnabled?: boolean;
   askKickerEnabled?: boolean;
-  articles: NewsItem[];
+  articles: Array<ClientArticle | NewsItem>;
   feedErrorMessage?: string | null;
   feedStatus?: FeedStatus | null;
   initialAlertKeywords: string[];
@@ -29,7 +30,7 @@ type DashboardViewProps = {
 export function DashboardView({
   aiBriefingEnabled = false,
   askKickerEnabled = false,
-  articles,
+  articles: serverArticles,
   feedErrorMessage = null,
   feedStatus = null,
   initialAlertKeywords,
@@ -38,13 +39,12 @@ export function DashboardView({
   userEmail,
   userId,
 }: DashboardViewProps) {
+  const articles = useMemo(() => fromClientArticles(serverArticles), [serverArticles]);
   const [currentArticles, setCurrentArticles] = useState(articles);
   const [currentFeedError, setCurrentFeedError] = useState(feedErrorMessage);
   const [currentFeedStatus, setCurrentFeedStatus] = useState(feedStatus);
   const [activeShellTab, setActiveShellTab] = useState<ShellTab>("feed");
-  const [pendingUpdateCount, setPendingUpdateCount] = useState(0);
-  const [pendingUpdateLinks, setPendingUpdateLinks] = useState<string[]>([]);
-  const articleLinks = currentArticles.map((article) => article.link);
+  const articleLinks = useMemo(() => currentArticles.map((article) => article.link), [currentArticles]);
   const [, setSavedArticleCount] = useState(
     initialSavedArticles.length,
   );
@@ -96,33 +96,49 @@ export function DashboardView({
     setCurrentFeedStatus(feedStatus);
   }
 
+  const updates = useNewsUpdates({
+    articles: currentArticles,
+    feedStatus: currentFeedStatus,
+    setArticles: setCurrentArticles,
+    setFeedError: setCurrentFeedError,
+    setFeedStatus: setCurrentFeedStatus,
+    onShow: () => {
+      selectSection("news");
+      setActiveShellTab("feed");
+    },
+  });
+
   async function refreshArticles() {
     // Refreshed stories appear in the News Feed, so show it instead of updating a hidden panel.
     selectSection("news");
-    const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
-    setCurrentArticles(latestArticles);
-    setCurrentFeedError(null);
+    await updates.trackRefresh(async () => {
+      const latestArticles = await fetchLatestNews("refresh", { onFeedStatus: setCurrentFeedStatus });
+      setCurrentArticles(latestArticles);
+      setCurrentFeedError(null);
+    });
   }
 
   return (
     <>
-      <h1 className="sr-only">Kicker News</h1>
       <AppShell
         activeTab={activeShellTab}
         onRefresh={refreshArticles}
         onTabChange={setActiveShellTab}
-        pendingUpdateCount={pendingUpdateCount}
-        pendingUpdateLinks={pendingUpdateLinks}
+        onShowUpdates={updates.showPending}
+        pendingUpdateCount={updates.pendingCount}
+        isRefreshing={updates.isRefreshing}
+        updateAnnouncement={updates.announcement}
         refreshLinks={articleLinks}
         userEmail={userEmail}
         viewerMode="authenticated"
       />
 
+      <main className="flex flex-col">
+      <h1 className="sr-only">Kicker News: latest headlines</h1>
+
       <NewArticlesPrompt
-        key={articleLinks.join("|")}
         initialLinks={articleLinks}
-        onPendingCountChange={setPendingUpdateCount}
-        onPendingLinksChange={setPendingUpdateLinks}
+        onDetected={updates.handleDetected}
       />
 
       {aiAvailable && <DashboardTabs ref={tabsRef} section={section} onSelect={selectSection} />}
@@ -152,6 +168,7 @@ export function DashboardView({
           <AiHub askKickerEnabled={askKickerEnabled} briefingEnabled={aiBriefingEnabled} />
         </section>
       )}
+      </main>
     </>
   );
 }

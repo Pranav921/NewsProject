@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+/ui-evidence/
+/test-results/
+/playwright-report/
+# id manifests written by scripts/e2e-identity.mjs
+/.e2e-manifests/
 
 # next.js
 /.next/
@@ -46,3 +51,10 @@ next-env.d.ts
 
 # Ask Kicker evaluation reports (may contain model output; review before sharing)
 /.ask-eval/
+
+# local e2e Supabase CLI state
+/e2e/supabase/.temp/
+/e2e/supabase/.branches/
+
+# Walkthrough step 2: raw production schema dump and catalog audit (reviewed before anything is committed)
+/e2e/supabase/production/

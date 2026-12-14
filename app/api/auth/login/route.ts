@@ -1,5 +1,7 @@
 import { logApiError, logApiInfo } from "@/lib/api-logging";
+import { authErrorResponse, GENERIC_AUTH_MESSAGE } from "@/lib/auth-messages";
 import { enforceRateLimit } from "@/lib/ratelimit";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -9,6 +11,12 @@ type LoginRequestBody = {
 };
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   const rateLimitResponse = await enforceRateLimit(request, "auth-login");
 
   if (rateLimitResponse) {
@@ -34,25 +42,29 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      logApiError("[auth][login][error]", error, { email });
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 },
-      );
+      // Provider messages can quote the address, so only the code is logged.
+      logApiError("[auth][login][error]", {
+        code: error.code,
+        message: error.name,
+      });
+      const { message, status } = authErrorResponse(error);
+      return NextResponse.json({ error: message }, { status });
     }
 
     logApiInfo("[auth][login]", {
-      email,
       userId: data.user?.id ?? null,
     });
 
     return NextResponse.json({
-      message: "Login successful.",
+      message: "Sign-in successful.",
     });
   } catch (error) {
-    logApiError("[auth][login][unexpected]", error);
+    // A body parse error quotes the body, so only the error type is logged.
+    logApiError("[auth][login][unexpected]", {
+      message: error instanceof Error ? error.name : "Unknown error",
+    });
     return NextResponse.json(
-      { error: "Unable to log in right now." },
+      { error: GENERIC_AUTH_MESSAGE },
       { status: 400 },
     );
   }

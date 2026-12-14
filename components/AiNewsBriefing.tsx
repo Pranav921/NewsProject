@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Briefing } from "@/lib/ai/briefing";
+import { countLabel } from "@/lib/plural";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -89,7 +90,7 @@ export function AiNewsBriefing() {
               <p role="status">{expired ? "Earlier briefing — news may have changed." : <>Cached until <time dateTime={briefing.expiresAt}>{new Date(briefing.expiresAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>. News may have changed.</>}</p>
             </div>
             {expired && <button type="button" onClick={() => void viewBriefing(true)} className={`mt-1 min-h-11 rounded-md text-accent underline underline-offset-2 ${focusRing}`}>Refresh AI Briefing</button>}
-            <p role="status" className="sr-only">{briefing.items.length} briefing items loaded.</p>
+            <p role="status" className="sr-only">{`${countLabel(briefing.items.length, "briefing item")} loaded.`}</p>
             <ol className="mt-5 space-y-6">
               {briefing.items.map((item, index) => (
                 <li key={index} className="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-2 sm:grid-cols-[2rem_minmax(0,1fr)] sm:gap-3">

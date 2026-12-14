@@ -18,7 +18,7 @@ export default function ContactPage() {
     >
       <p>
         For support, product feedback, or business inquiries, email{" "}
-        <a className="font-medium text-[var(--accent)] hover:text-[var(--navy)]" href="mailto:latest@kicker.news">
+        <a className="font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--navy)]"href="mailto:latest@kicker.news">
           latest@kicker.news
         </a>
         .
@@ -27,10 +27,6 @@ export default function ContactPage() {
         If you are reaching out about newsletter sponsorships or launch
         partnerships, include a short note about your brand, timeline, and
         audience goals so we can respond with the most helpful next step.
-      </p>
-      <p>
-        We keep the contact flow intentionally simple for launch. If a dedicated
-        form or support inbox is added later, this page will be updated.
       </p>
     </PublicPageShell>
   );

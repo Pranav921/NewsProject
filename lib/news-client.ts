@@ -33,16 +33,14 @@ export function buildNewsRequestUrl(
   reason: NewsRefreshReason,
   timestamp = Date.now(),
 ): string {
+  // Polls use one stable URL so the CDN can answer them.
+  if (reason === "checkForUpdates") return "/api/news?checkForUpdates=1";
+
   const searchParams = new URLSearchParams({
     t: String(timestamp),
+    fresh: "1",
+    refresh: "1",
   });
-
-  if (reason === "refresh") {
-    searchParams.set("fresh", "1");
-    searchParams.set("refresh", "1");
-  } else {
-    searchParams.set("checkForUpdates", "1");
-  }
 
   return `/api/news?${searchParams.toString()}`;
 }

@@ -1,4 +1,8 @@
-import { NEWSLETTER_ARTICLE_LIMIT } from "./newsletter.ts";
+import {
+  getNewYorkDate,
+  NEWSLETTER_ARTICLE_LIMIT,
+  type NewsletterCadence,
+} from "./newsletter.ts";
 import type { NewsItem, NewsletterArticleMode } from "./types.ts";
 
 export type PersonalizationProfile = {
@@ -23,6 +27,61 @@ const CLICKED_ARTICLE_PENALTY = -30;
 const MAX_RECENCY_SCORE = 20;
 const RECENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PERSONALIZED_SOURCE_SOFT_CAP = 2;
+const WEEKLY_SOURCE_LIMIT = 5;
+const AUTOMATED_CLICK_WINDOW_MS = 10_000;
+const AUTOMATED_CLICK_MIN_LINKS = 3;
+
+type ClickEvent = {
+  article_link: string | null;
+  clicked_at?: string | null;
+  send_log_id?: string | null;
+};
+
+// Link scanners fetch every link in an email at once. Drops the clicks from one
+// email that reach several distinct links within a few seconds.
+export function excludeAutomatedClicks<T extends ClickEvent>(clicks: T[]): T[] {
+  const emails = new Map<string, Array<{ click: T; time: number }>>();
+
+  for (const click of clicks) {
+    const time = Date.parse(click.clicked_at ?? "");
+
+    if (!click.send_log_id || Number.isNaN(time)) continue;
+
+    const events = emails.get(click.send_log_id) ?? [];
+    events.push({ click, time });
+    emails.set(click.send_log_id, events);
+  }
+
+  const automated = new Set<T>();
+
+  for (const events of emails.values()) {
+    events.sort((a, b) => a.time - b.time);
+    // How often each link occurs in the window that ends at the current click.
+    const links = new Map<string | null, number>();
+    let start = 0;
+
+    events.forEach(({ click, time }, end) => {
+      links.set(click.article_link, (links.get(click.article_link) ?? 0) + 1);
+
+      while (time - events[start].time > AUTOMATED_CLICK_WINDOW_MS) {
+        const link = events[start].click.article_link;
+        const remaining = (links.get(link) ?? 0) - 1;
+        if (remaining > 0) links.set(link, remaining);
+        else links.delete(link);
+        start += 1;
+      }
+
+      if (links.size >= AUTOMATED_CLICK_MIN_LINKS) {
+        for (let index = end; index >= start; index -= 1) {
+          if (automated.has(events[index].click)) break;
+          automated.add(events[index].click);
+        }
+      }
+    });
+  }
+
+  return clicks.filter((click) => !automated.has(click));
+}
 
 export type NewsletterArticleSelectionResult = {
   articles: NewsItem[];
@@ -138,6 +197,7 @@ export function resolveNewsletterArticleSelection(
   now: Date,
   sentArticleLinks: Set<string>,
   articleMode: NewsletterArticleMode | null | undefined,
+  cadence: NewsletterCadence = "daily",
 ): NewsletterArticleSelectionResult {
   const unsentArticles = articles.filter(
     (article) => !sentArticleLinks.has(article.link),
@@ -145,12 +205,16 @@ export function resolveNewsletterArticleSelection(
   const { personalizationReady, uniqueClickedArticleCount } =
     getPersonalizationReadyState(profile);
   const normalizedArticleMode = articleMode ?? "all_missed";
+  const selectAllMissed = () =>
+    cadence === "weekly"
+      ? selectAcrossDays(unsentArticles, NEWSLETTER_ARTICLE_LIMIT)
+      : unsentArticles.slice(0, NEWSLETTER_ARTICLE_LIMIT);
 
   if (normalizedArticleMode === "all_missed") {
     // `articles` already arrive newest-first from the newsletter pipeline, so
     // all_missed mode preserves that stable order after dedupe filtering.
     return {
-      articles: unsentArticles,
+      articles: selectAllMissed(),
       effectiveMode: "all_missed",
       personalizationReady,
       uniqueClickedArticleCount,
@@ -161,7 +225,7 @@ export function resolveNewsletterArticleSelection(
     // Fall back to all_missed until we have enough distinct newsletter clicks
     // to make ranking reflect real interests instead of noise.
     return {
-      articles: unsentArticles,
+      articles: selectAllMissed(),
       effectiveMode: "all_missed",
       personalizationReady,
       uniqueClickedArticleCount,
@@ -185,6 +249,7 @@ export function selectNewsletterArticlesForUser(
   now: Date,
   sentArticleLinks: Set<string>,
   articleMode: NewsletterArticleMode | null | undefined,
+  cadence?: NewsletterCadence,
 ): NewsItem[] {
   return resolveNewsletterArticleSelection(
     articles,
@@ -192,7 +257,51 @@ export function selectNewsletterArticlesForUser(
     now,
     sentArticleLinks,
     articleMode,
+    cadence,
   ).articles;
+}
+
+// Takes one story from each New York day in turn, newest first within a day, so
+// a busy last day cannot fill the email. No source gets more than its limit.
+// The chosen stories keep the order they arrived in.
+function selectAcrossDays(articles: NewsItem[], limit: number): NewsItem[] {
+  const timeOf = (article: NewsItem) =>
+    Date.parse(article.publishedAt ?? "") || 0;
+  const days = new Map<string, NewsItem[]>();
+
+  for (const article of [...articles].sort((a, b) => timeOf(b) - timeOf(a))) {
+    const day = getNewYorkDate(new Date(timeOf(article)));
+    const stories = days.get(day) ?? [];
+    stories.push(article);
+    days.set(day, stories);
+  }
+
+  const selected = new Set<NewsItem>();
+  const sourceCounts = new Map<string, number>();
+  const queues = [...days.values()];
+
+  while (selected.size < limit && queues.some((queue) => queue.length > 0)) {
+    for (const queue of queues) {
+      if (selected.size >= limit) break;
+
+      let article = queue.shift();
+
+      while (article) {
+        const source = article.source.trim().toLowerCase();
+        const count = sourceCounts.get(source) ?? 0;
+
+        if (count < WEEKLY_SOURCE_LIMIT) {
+          sourceCounts.set(source, count + 1);
+          selected.add(article);
+          break;
+        }
+
+        article = queue.shift();
+      }
+    }
+  }
+
+  return articles.filter((article) => selected.has(article));
 }
 
 function computeRecencyScore(publishedAt: string | null, now: Date): number {

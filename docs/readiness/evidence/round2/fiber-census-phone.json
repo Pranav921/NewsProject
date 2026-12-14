@@ -1,0 +1,135 @@
+{
+ "total": 2029,
+ "functionFibers": 360,
+ "hostFibers": 1553,
+ "textFibers": 77,
+ "otherObjectTypeFibers": 19,
+ "distinctFunctionTypes": 47,
+ "top": [
+  {
+   "n": 60,
+   "name": "K",
+   "src": "function K({article:a,appearance:c=\"light\",desktopPlacement:d=\"adjacent\",fullWidth:e=!1,onOpenChange:f,reserve"
+  },
+  {
+   "n": 60,
+   "name": "F",
+   "src": "function F(){return(0,b.jsx)(\"svg\",{\"aria-hidden\":\"true\",className:\"h-[14px] w-[14px]\",viewBox:\"0 0 24 24\",chi"
+  },
+  {
+   "n": 58,
+   "name": "",
+   "src": "function({alertImportance:a=null,article:c,isNew:d=!1,isSaved:e=!1,layout:f,onAlertAction:g,onToggleSaved:h,sa"
+  },
+  {
+   "n": 58,
+   "name": "P",
+   "src": "function P({alertImportance:a,article:c,isBreaking:d,isNew:e,mobile:f=!1}){return(0,b.jsxs)(\"div\",{className:\""
+  },
+  {
+   "n": 58,
+   "name": "Q",
+   "src": "function Q({article:a,isSaved:c,mobile:d=!1,onAlertAction:e,onToggleSaved:f,saveButtonLabel:g,stacked:h=!1}){l"
+  },
+  {
+   "n": 8,
+   "name": "r",
+   "src": "function r(b){var c;let d,e,f,r,[t,u]=(0,h.useOptimistic)(o.IDLE_LINK_STATUS),v=(0,h.useRef)(null),{href:w,as:"
+  },
+  {
+   "n": 6,
+   "name": "L",
+   "src": "function L({tone:a=\"light\"}){return(0,b.jsx)(\"span\",{\"aria-label\":\"Subscription required to read this article\""
+  },
+  {
+   "n": 3,
+   "name": "p",
+   "src": "function p({errorComponent:a,errorStyles:b,errorScripts:c,children:d}){let e=(0,i.useUntrackedPathname)();retu"
+  },
+  {
+   "n": 3,
+   "name": "o",
+   "src": "class o extends h.default.Component{static{this.contextType=m.AppRouterContext}constructor(a){super(a),this.re"
+  },
+  {
+   "n": 2,
+   "name": "j",
+   "src": "function j({children:a,errorComponent:b,errorStyles:c,errorScripts:d}){return i?(0,e.jsx)(f.default,{children:"
+  },
+  {
+   "n": 2,
+   "name": "n",
+   "src": "function n({children:a}){let b=(0,i.useRouter)();return(0,g.jsx)(m,{router:b,children:a})}"
+  },
+  {
+   "n": 2,
+   "name": "m",
+   "src": "class m extends h.default.Component{constructor(a){super(a),this.state={redirect:null,redirectType:null}}stati"
+  },
+  {
+   "n": 2,
+   "name": "",
+   "src": "function({className:a}){let{props:d}=(0,c.getImageProps)({alt:\"Kicker News\",height:36,src:\"/logo-icon.png\",wid"
+  },
+  {
+   "n": 2,
+   "name": "s",
+   "src": "function s({className:a,currentLinks:c=[],layout:d=\"desktop\",onRefresh:e,userEmail:f=null,viewerMode:g}){let h"
+  },
+  {
+   "n": 2,
+   "name": "m",
+   "src": "function m({className:a,currentLinks:c=[],label:g=\"Refresh news\",onRefresh:h}){let i=(0,k.useRouter)(),[j,n]=("
+  },
+  {
+   "n": 2,
+   "name": "",
+   "src": "function({alertImportance:a=null,article:c,isNew:d=!1,isSaved:e=!1,onAlertAction:f,onToggleSaved:g,saveButtonL"
+  },
+  {
+   "n": 2,
+   "name": "N",
+   "src": "function N({article:a,leadImageUrl:c}){let[d,e]=(0,l.useState)(!1);return(0,b.jsx)(\"div\",{className:\"relative "
+  },
+  {
+   "n": 1,
+   "name": "O",
+   "src": "function O({children:a}){return a}"
+  },
+  {
+   "n": 1,
+   "name": "M",
+   "src": "function M({initialRSCPayload:a,actionQueue:b,webSocket:c,staticIndicatorState:d}){return(0,i.jsx)(s.default,{"
+  },
+  {
+   "n": 1,
+   "name": "L",
+   "src": "function L({actionQueue:a,globalErrorState:b,webSocket:c,staticIndicatorState:d}){(0,t.useNavFailureHandler)()"
+  },
+  {
+   "n": 1,
+   "name": "K",
+   "src": "function K({actionQueue:a,globalError:b,webSocket:c,staticIndicatorState:d}){let e=(0,l.useActionQueue)(a),{ca"
+  },
+  {
+   "n": 1,
+   "name": "H",
+   "src": "function H({appRouterState:a}){return(0,g.useInsertionEffect)(()=>{let{tree:b,pushRef:c,canonicalUrl:d,rendere"
+  },
+  {
+   "n": 1,
+   "name": "J",
+   "src": "function J({headRenderTree:a}){let b=a.data.rsc,c=a.data.prefetchRsc,d=null!==c?c:b;return(0,g.useDeferredValu"
+  },
+  {
+   "n": 1,
+   "name": "__next_viewport_boundary__",
+   "src": "function({children:a}){return a}"
+  },
+  {
+   "n": 1,
+   "name": "__next_metadata_boundary__",
+   "src": "function({children:a}){return a}"
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+-- Seed data for the local e2e stack. Tests create their own identities (kicker-e2e+<run>@example.test).

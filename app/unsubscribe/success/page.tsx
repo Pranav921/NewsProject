@@ -10,12 +10,21 @@ export default async function UnsubscribeSuccessPage({
   searchParams,
 }: UnsubscribeSuccessPageProps) {
   const { status } = await searchParams;
-  const message =
+  const { heading, message } =
     status === "success"
-      ? "You have been unsubscribed from Kicker News emails."
+      ? {
+          heading: "You have been unsubscribed",
+          message: "You will no longer receive Kicker News emails.",
+        }
       : status === "error"
-        ? "We could not update your subscription right now. Please try again later."
-        : "This unsubscribe link is invalid or has already been used.";
+        ? {
+            heading: "Please try again later",
+            message: "We could not update your subscription right now.",
+          }
+        : {
+            heading: "Invalid unsubscribe link",
+            message: "This unsubscribe link is invalid or has already been used.",
+          };
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
@@ -24,7 +33,7 @@ export default async function UnsubscribeSuccessPage({
           Kicker News
         </p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">
-          Newsletter preferences updated
+          {heading}
         </h1>
         <p className="mt-4 text-sm leading-7 text-slate-600">{message}</p>
         <Link

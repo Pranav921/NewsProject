@@ -1,44 +1,45 @@
 "use client";
 
 import { trackEvent } from "@/lib/analytics";
+import {
+  NEWSLETTER_CADENCE_DESCRIPTION,
+  NEWSLETTER_CADENCE_OPTIONS,
+  toNewsletterCadence,
+} from "@/lib/newsletter-subscription-settings";
 import type { NewsletterSortOrder } from "@/lib/types";
+import Link from "next/link";
 import { useState } from "react";
 
 type NewsletterSubscriptionStatus = "active" | "inactive" | "none";
 
 type NewsletterSignupProps = {
   initialSortOrder?: NewsletterSortOrder;
+  // The signed-in account address. Null shows the account call-to-action.
   initialEmail?: string | null;
-  initialFrequency?: FrequencyOption;
-  initialCustomFrequency?: string | null;
+  // The stored value, which may be a legacy one.
+  initialFrequency?: string | null;
   initialSubscriptionStatus?: NewsletterSubscriptionStatus;
   title?: string;
   description?: string;
 };
 
-type FrequencyOption = "hourly" | "daily" | "weekly" | "custom";
-
-const FREQUENCY_OPTIONS: Array<{ label: string; value: FrequencyOption }> = [
-  { label: "Hourly", value: "hourly" },
-  { label: "Daily", value: "daily" },
-  { label: "Weekly", value: "weekly" },
-  { label: "Custom", value: "custom" },
-];
+const FOCUS_RING_CLASSES =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2";
+const FIELD_CLASSES = `mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-700 transition-colors focus:border-sky-700 ${FOCUS_RING_CLASSES}`;
+const SECONDARY_LINK_CLASSES = `inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 ${FOCUS_RING_CLASSES}`;
 
 export function NewsletterSignup({
   initialEmail = null,
   initialSortOrder = "default",
   initialFrequency = "daily",
-  initialCustomFrequency = null,
   initialSubscriptionStatus = "none",
   title = "Newsletter sign-up",
-  description = "Get ready for future email updates by saving your preferred delivery frequency.",
+  description = "Get Kicker News headlines by email, Daily or Weekly.",
 }: NewsletterSignupProps) {
   const [sortOrder, setSortOrder] = useState<NewsletterSortOrder>(initialSortOrder);
-  const [email, setEmail] = useState(initialEmail ?? "");
-  const [preferredFrequency, setPreferredFrequency] =
-    useState<FrequencyOption>(initialFrequency);
-  const [customFrequency, setCustomFrequency] = useState(initialCustomFrequency ?? "");
+  const [preferredFrequency, setPreferredFrequency] = useState(() =>
+    toNewsletterCadence(initialFrequency),
+  );
   const [subscriptionStatus, setSubscriptionStatus] =
     useState<NewsletterSubscriptionStatus>(initialSubscriptionStatus);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -61,11 +62,6 @@ export function NewsletterSignup({
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({
-                customFrequency:
-                  preferredFrequency === "custom"
-                    ? customFrequency.trim()
-                    : null,
-                email: email.trim(),
                 preferredFrequency,
                 sortOrder,
               }),
@@ -134,7 +130,43 @@ export function NewsletterSignup({
       </div>
       <p className="mt-2 text-sm leading-5 text-slate-500">{description}</p>
 
-      {subscriptionStatus === "active" ? (
+      {initialEmail ? (
+        <div className="mt-3.5">
+          <label className="block text-sm font-medium text-slate-700" htmlFor="newsletter-signup-email">
+            Email
+          </label>
+          <input
+            id="newsletter-signup-email"
+            aria-describedby="newsletter-signup-email-note"
+            className={FIELD_CLASSES}
+            type="email"
+            value={initialEmail}
+            readOnly
+          />
+          <p id="newsletter-signup-email-note" className="mt-1 text-sm leading-5 text-slate-500">
+            Newsletter emails go to your account address.
+          </p>
+        </div>
+      ) : null}
+
+      {!initialEmail ? (
+        <div className="mt-3.5">
+          <p className="text-sm leading-6 text-slate-600">
+            Newsletter emails go to your account address, so you need an account to subscribe.
+          </p>
+          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
+            <Link
+              className={`editorial-primary-button inline-flex min-h-11 items-center justify-center px-4.5 py-2.5 text-sm font-medium ${FOCUS_RING_CLASSES}`}
+              href="/#public-auth-panel-signup"
+            >
+              Create a free account
+            </Link>
+            <Link className={SECONDARY_LINK_CLASSES} href="/#public-auth-panel-login">
+              Sign in
+            </Link>
+          </div>
+        </div>
+      ) : subscriptionStatus === "active" ? (
         <div className="mt-3.5 rounded-[1.15rem] border border-emerald-200 bg-emerald-50/70 p-4">
           <h3 className="text-base font-semibold text-slate-900">
             You are subscribed to the Kicker News newsletter.
@@ -143,14 +175,11 @@ export function NewsletterSignup({
             You&apos;ll receive updates based on your saved newsletter preferences.
           </p>
           <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-            <a
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              href="/account#newsletter"
-            >
+            <a className={SECONDARY_LINK_CLASSES} href="/account#newsletter">
               Change newsletter settings
             </a>
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 bg-white px-4.5 py-2.5 text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-70"
+              className={`inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 bg-white px-4.5 py-2.5 text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-70 ${FOCUS_RING_CLASSES}`}
               type="button"
               onClick={() => void saveSubscription("DELETE")}
               disabled={isSubmitting}
@@ -169,68 +198,51 @@ export function NewsletterSignup({
           </p>
           <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4.5 py-2.5 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
+              className={`inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4.5 py-2.5 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70 ${FOCUS_RING_CLASSES}`}
               type="button"
               onClick={() => void saveSubscription("POST")}
               disabled={isSubmitting}
             >
               {isSubmitting ? "Resubscribing..." : "Resubscribe"}
             </button>
-            <a
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              href="/account#newsletter"
-            >
+            <a className={SECONDARY_LINK_CLASSES} href="/account#newsletter">
               Change newsletter settings
             </a>
           </div>
         </div>
       ) : (
         <form className="mt-3.5 space-y-3" onSubmit={handleSubmit}>
-          <input
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400"
-            type="email"
-            placeholder="Email address"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            autoComplete="email"
-          />
-
-          <select
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400"
-            value={preferredFrequency}
-            onChange={(event) =>
-              setPreferredFrequency(event.target.value as FrequencyOption)
-            }
-          >
-            {FREQUENCY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <label className="block text-sm font-medium text-slate-700">
+            Frequency
+            <select
+              aria-describedby="newsletter-signup-frequency-note"
+              className={FIELD_CLASSES}
+              value={preferredFrequency}
+              onChange={(event) =>
+                setPreferredFrequency(toNewsletterCadence(event.target.value))
+              }
+            >
+              {NEWSLETTER_CADENCE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p id="newsletter-signup-frequency-note" className="!mt-1 text-sm leading-5 text-slate-500">
+            {NEWSLETTER_CADENCE_DESCRIPTION}
+          </p>
 
           <label className="block text-sm font-medium text-slate-700">
             Newsletter order
-            <select className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 focus-visible:ring-2 focus-visible:ring-sky-500" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as NewsletterSortOrder)}>
+            <select className={FIELD_CLASSES} value={sortOrder} onChange={(event) => setSortOrder(event.target.value as NewsletterSortOrder)}>
               <option value="default">Default article order</option>
               <option value="category">Group by category</option>
             </select>
           </label>
-          {preferredFrequency === "custom" ? (
-            <input
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-slate-700 outline-none transition-colors focus:border-sky-400"
-              type="number"
-              min="1"
-              step="1"
-              inputMode="numeric"
-              placeholder="Custom frequency in hours"
-              value={customFrequency}
-              onChange={(event) => setCustomFrequency(event.target.value)}
-            />
-          ) : null}
 
           <button
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70"
+            className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70 ${FOCUS_RING_CLASSES}`}
             type="submit"
             disabled={isSubmitting}
             onClick={() =>
@@ -244,20 +256,23 @@ export function NewsletterSignup({
         </form>
       )}
 
-      {message ? (
-        <p
-          className={`mt-2.5 rounded-xl border px-3.5 py-2.5 text-sm ${
-            messageTone === "error"
-              ? "border-rose-200 bg-rose-50 text-rose-700"
-              : messageTone === "info"
-                ? "border-sky-200 bg-sky-50 text-sky-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700"
-          }`}
-        >
-          {message}
-        </p>
-      ) : null}
-
+      {/* Always rendered, so a screen reader hears each new message. */}
+      <div aria-live="polite">
+        {message ? (
+          <p
+            className={`mt-2.5 rounded-xl border px-3.5 py-2.5 text-sm ${
+              messageTone === "error"
+                ? "border-rose-200 bg-rose-50 text-rose-700"
+                : messageTone === "info"
+                  ? "border-sky-200 bg-sky-50 text-sky-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-700"
+            }`}
+          >
+            {messageTone === "error" ? <strong>Error: </strong> : null}
+            {message}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

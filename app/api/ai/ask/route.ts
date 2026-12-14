@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getClientIp } from "@/lib/ratelimit";
 import { logApiInfo } from "@/lib/api-logging";
@@ -13,6 +13,9 @@ import { isAiEnabled } from "@/lib/ai/feature-flag";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+// A stale feed refreshes in the background; after() keeps that alive past the response.
+const defer = (task: Promise<unknown>) => after(() => task);
 
 function reply(body: unknown, status: number, retryAfter?: number) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin",
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
     const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
     if (!apiKey) throw new AskBackendError("invalid-configuration");
     const result = await getAskAnswer({ userId: user.id, ip: getClientIp(request), question, config,
-      store: createAskStore(process.env, cleanupSignal), load: loadAskTools, provider: createAskProvider(apiKey),
+      store: createAskStore(process.env, cleanupSignal), load: () => loadAskTools(undefined, defer), provider: createAskProvider(apiKey),
       workSignal, cleanupSignal, workEndsAt: started + 28500 });
     // A fixed allowlist only; never log identities, questions, tool args or errors.
     logApiInfo("[ai][ask]", { status: result.answer.status, durationMs: Date.now() - started,

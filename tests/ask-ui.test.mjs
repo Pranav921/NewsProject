@@ -120,7 +120,8 @@ test("Ask UI client bundle cannot reach server modules, persist questions, or re
   // Multi-line aware: every module specifier the component/helpers import.
   const specifiers = (source) => [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gms)].map((match) => match[1]);
   assert.deepEqual(specifiers(component), ["react", "@/lib/ai/ask-ui"]);
-  assert.deepEqual(specifiers(helpers), ["./ask-answer.ts"]);
+  // plural.ts is a pure string helper with no imports of its own.
+  assert.deepEqual(specifiers(helpers), ["./ask-answer.ts", "../plural.ts"]);
   assert.match(helpers, /^import type \{ AskAnswer \} from "\.\/ask-answer\.ts";$/m, "type-only: erased from the client bundle");
   assert.doesNotMatch(component + helpers, /require\(|import\(/);
   assert.equal(component.match(/fetch\(/g).length, 1); assert.match(component, /fetch\("\/api\/ai\/ask"/);

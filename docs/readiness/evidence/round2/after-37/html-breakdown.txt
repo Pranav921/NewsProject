@@ -1,0 +1,48 @@
+{
+  "source": "http://127.0.0.1:3200/",
+  "totalBytes": 520032,
+  "gzipBytes": 146389,
+  "brotliBytes": 110935,
+  "parts": {
+    "headWithoutScripts": 2146,
+    "inlineStyleTags": 0,
+    "markupBody": 115688,
+    "flightScriptsInHtml": 394626,
+    "flightScriptCount": 1,
+    "jsonLd": 5351,
+    "otherInlineScripts": 1298,
+    "externalScriptTags": 923
+  },
+  "flight": {
+    "decodedChars": 376357,
+    "decodedBytes": 377654,
+    "gzipBytes": 130910,
+    "articleRows": 770,
+    "articleArrayBytes": 360981,
+    "articleArrayGzip": 127693,
+    "articleFieldBytes": {
+      "title": 54925,
+      "link": 79376,
+      "source": 9786,
+      "summary": 122672,
+      "publishedAt": 20020,
+      "imageUrl": 62453,
+      "category": 4798
+    },
+    "nonArticleFlightBytes": 16673,
+    "escapingOverheadBytes": 16972
+  },
+  "markup": {
+    "mobileListBytes": 0,
+    "desktopListBytes": 0,
+    "mobileArticles": 0,
+    "desktopArticles": 0,
+    "avgMobileArticleBytes": 0,
+    "avgDesktopArticleBytes": 0,
+    "classAttributeBytes": 53298,
+    "inlineSvgBytes": 7470,
+    "reactTextSeparatorBytes": 84,
+    "articlesRenderedInMarkup": 30,
+    "duplicatedArticleTextBytes": 34757
+  }
+}

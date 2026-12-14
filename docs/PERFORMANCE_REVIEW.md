@@ -86,7 +86,8 @@ Confirmed causes:
 - A shared process-local per-feed cache provides 90-second freshness, concurrent
   request sharing, 15-second failure backoff and last-good fallback up to 30 minutes.
   Explicit refresh bypasses freshness but shares pending requests and respects
-  failure backoff. Parsing, canonical identity and deduplication rules are unchanged.
+  failure backoff (since ticket 08 it is also throttled; see the limits below).
+  Parsing, canonical identity and deduplication rules are unchanged.
   Cached articles are copied before category upgrades during merged deduplication.
 - News responses expose failed/stale publisher counts. Partial feeds show a
   warning; no available articles produces 503. Failed/empty refreshes keep current
@@ -96,7 +97,8 @@ Confirmed causes:
   the existing three-minute visible-tab interval remains. Empty initial feeds do
   not announce every recovered article as new.
 - Lead-image retrieval has a 1.5-second deadline, shares pending work, caches
-  successes six hours and misses one minute, with at most 100 entries.
+  successes six hours and misses one minute, with at most 100 entries. Since
+  ticket 08 it runs in the background and never delays a response.
 
 No dependencies, framework, package module type, Strict Mode, Fast Refresh or
 Sentry settings were changed by this milestone. AI provider/business logic and
@@ -178,6 +180,19 @@ feature, were already present. They are not attributed to this performance work.
 - Publisher outages remain external problems. The 12-second feed deadline means
   a slow cold publisher can still delay a complete snapshot. No new cloud cache
   or architectural rewrite was introduced.
+- Since ticket 08, a feed older than 90 seconds but loaded within 30 minutes is
+  served at once and refreshed in the background (`after()`), so a stale cache
+  does not make a request wait. Stories can therefore be up to 30 minutes old on
+  a quiet instance, and are only reported stale after a refresh fails.
+- A request still waits for a publisher when it has no usable copy: a cold start,
+  a feed that has never loaded (retried at most every 15 seconds), a copy older
+  than 30 minutes, or a forced refresh of a feed loaded over 20 seconds ago.
+- The 20-second forced-refresh throttle and all feed/image caches are per process,
+  so each serverless instance can still refetch independently. A shared
+  cross-instance cache is deferred until these changes are measured.
+- Non-forced `/api/news` responses are CDN-cacheable for 60 seconds (15 when
+  feeds failed or are stale) with 300 seconds of stale-while-revalidate, so polls
+  can lag the feed cache by that much.
 - Browser snapshots and short idle windows cannot prove there are no long-session
   regressions. Successful real-account login and deployed monitoring remain untested.
 
@@ -198,14 +213,15 @@ working changes first. No repository move or cache deletion was performed here.
 ## Manual local checks and environment work
 
 1. In the Upstash console, verify the active database's REST URL and token and
-   update the matching values in `.env.local` if necessary. Check DNS/VPN/network
+   update the matching values in your shell (`npm run dev` does not read `.env.local`;
+   only `npm run dev:remote` does). Check DNS/VPN/network
    access if the correct hostname still fails. Never paste credentials into logs.
    Do not bypass rate limiting to make login appear to work.
 2. Keep `AI_BRIEFING_ENABLED=false` and
    `AI_BRIEFING_PRODUCTION_VERIFIED=false`. No additional AI configuration or paid
    smoke test is required for this performance verification. No env file was edited.
 3. Stop duplicate Next processes for this repository, then run `npm run dev` from
-   the project root. Local origin configuration must match the browser origin.
+   the project root (the isolated default; it does not load `.env.local`). Local origin configuration must match the browser origin.
    Open `http://localhost:3000` in one fresh browser profile first.
 4. Confirm stories appear, unavailable publishers show a warning, filters and
    Show more work, and Refresh headlines returns to its normal state. Network

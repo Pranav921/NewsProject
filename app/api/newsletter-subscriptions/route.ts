@@ -1,8 +1,11 @@
 import {
+  describeNewSubscription,
+  getRequestedContentColumns,
   getValidatedNewsletterSettings,
   type NewsletterSubscriptionRequest,
 } from "@/lib/newsletter-subscription-settings";
 import { logApiError, logApiInfo } from "@/lib/api-logging";
+import { rejectUnsafeRequest } from "@/lib/request-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   NewsletterArticleMode,
@@ -13,6 +16,12 @@ import type {
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -21,7 +30,7 @@ export async function POST(request: Request) {
 
     if (!user?.id || !user.email) {
       return NextResponse.json(
-        { message: "You must be logged in to manage newsletter settings." },
+        { message: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -43,7 +52,8 @@ export async function POST(request: Request) {
       customFrequency: validatedSettings.customFrequency,
       emailFormat: validatedSettings.emailFormat,
       frequency: validatedSettings.frequency,
-      successMessage: "You are on the list. Newsletter sending can be added later.",
+      requestedContent: getRequestedContentColumns(body, validatedSettings),
+      successMessage: describeNewSubscription(validatedSettings.frequency),
       supabase,
       userEmail: user.email,
       userId: user.id,
@@ -58,6 +68,12 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -66,7 +82,7 @@ export async function PUT(request: Request) {
 
     if (!user?.email) {
       return NextResponse.json(
-        { message: "You must be logged in to manage newsletter settings." },
+        { message: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -88,6 +104,7 @@ export async function PUT(request: Request) {
       customFrequency: validatedSettings.customFrequency,
       emailFormat: validatedSettings.emailFormat,
       frequency: validatedSettings.frequency,
+      requestedContent: getRequestedContentColumns(body, validatedSettings),
       successMessage: "Newsletter settings updated.",
       supabase,
       userEmail: user.email,
@@ -102,7 +119,13 @@ export async function PUT(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  const rejected = rejectUnsafeRequest(request);
+
+  if (rejected) {
+    return rejected;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -111,7 +134,7 @@ export async function DELETE() {
 
     if (!user?.email) {
       return NextResponse.json(
-        { message: "You must be logged in to manage newsletter settings." },
+        { message: "You must be signed in to manage newsletter settings." },
         { status: 401 },
       );
     }
@@ -132,7 +155,7 @@ export async function DELETE() {
 
       return NextResponse.json(
         {
-          message: error.message || "Unable to unsubscribe right now.",
+          message: "Unable to unsubscribe right now.",
         },
         { status: 500 },
       );
@@ -161,6 +184,7 @@ async function upsertNewsletterSubscription({
   customFrequency,
   emailFormat,
   frequency,
+  requestedContent,
   successMessage,
   supabase,
   userEmail,
@@ -172,6 +196,7 @@ async function upsertNewsletterSubscription({
   customFrequency: string | null;
   emailFormat: NewsletterEmailFormat;
   frequency: NewsletterFrequency;
+  requestedContent: ReturnType<typeof getRequestedContentColumns>;
   successMessage: string;
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   userEmail: string;
@@ -192,11 +217,7 @@ async function upsertNewsletterSubscription({
     );
 
     return NextResponse.json(
-      {
-        message:
-          lookupError.message ||
-          "Unable to load your newsletter subscription right now.",
-      },
+      { message: "Unable to load your newsletter subscription right now." },
       { status: 500 },
     );
   }
@@ -225,11 +246,7 @@ async function upsertNewsletterSubscription({
         );
 
         return NextResponse.json(
-          {
-            message:
-              updateError.message ||
-              "Unable to update newsletter settings right now.",
-          },
+          { message: "Unable to update newsletter settings right now." },
           { status: 500 },
         );
       }
@@ -257,10 +274,9 @@ async function upsertNewsletterSubscription({
     const { error: reactivateError } = await supabase
       .from("newsletter_subscriptions")
       .update({
-        article_mode: articleMode,
+        ...requestedContent,
         sort_order: sortOrder,
         custom_frequency: customFrequency,
-        email_format: emailFormat,
         frequency,
         is_active: true,
         updated_at: new Date().toISOString(),
@@ -276,11 +292,7 @@ async function upsertNewsletterSubscription({
       );
 
       return NextResponse.json(
-        {
-          message:
-            reactivateError.message ||
-            "Unable to restore your newsletter subscription right now.",
-        },
+        { message: "Unable to restore your newsletter subscription right now." },
         { status: 500 },
       );
     }
@@ -294,7 +306,7 @@ async function upsertNewsletterSubscription({
     });
 
     return NextResponse.json({
-      message: actionLabel === "POST" ? "You have been resubscribed." : successMessage,
+      message: actionLabel === "POST" ? describeNewSubscription(frequency, true) : successMessage,
     });
   }
 
@@ -317,11 +329,7 @@ async function upsertNewsletterSubscription({
     );
 
     return NextResponse.json(
-      {
-        message:
-          insertError.message ||
-          "Unable to save your newsletter sign-up right now.",
-      },
+      { message: "Unable to save your newsletter sign-up right now." },
       { status: 500 },
     );
   }

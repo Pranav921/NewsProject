@@ -40,10 +40,24 @@ Sentry.withScope((scope) => {
   scope.addAttachment({ filename: "question.txt", data: SENTINEL });
   Sentry.captureException(new Error(`Provider failed for question ${SENTINEL}`));
 });
+// Stack traces are kept for grouping: put the sentinel everywhere one could carry it.
+const crafted = new TypeError(`Bad value ${SENTINEL}`);
+crafted.stack = `TypeError: Bad value ${SENTINEL}
+    at outer (/home/${SENTINEL}/site/lib/outer.js:3:4)
+    at inner (C:\\Users\\${SENTINEL}\\site\\app\\api\\inner.js:10:2)`;
+Sentry.captureException(crafted);
+Sentry.captureEvent({ exception: { values: [{ type: "RangeError", value: SENTINEL, stacktrace: { frames: [{
+  function: "render", lineno: 1, colno: 2, in_app: true, module: SENTINEL,
+  filename: `https://${SENTINEL}.example/_next/static/chunks/page.js?token=${SENTINEL}`,
+  abs_path: `/Users/${SENTINEL}/site/.next/static/chunks/page.js`,
+  vars: { question: SENTINEL }, context_line: SENTINEL, pre_context: [SENTINEL], post_context: [SENTINEL],
+}] } }] } });
 Sentry.captureMessage(`Question was ${SENTINEL}`, "error");
 Sentry.captureEvent({ message: SENTINEL, extra: { prompt: SENTINEL }, request: { data: SENTINEL }, tags: { model: SENTINEL } });
 Sentry.startSpan({ name: "POST /api/ai/ask", op: "http.server", attributes: { "http.request.body": SENTINEL, question: SENTINEL } }, () => {
   Sentry.startSpan({ name: `anthropic.messages ${SENTINEL}`, attributes: { prompt: SENTINEL } }, () => {});
+  // Newer SDKs can send gen_ai spans as separate `span` items, outside the transaction.
+  Sentry.startSpan({ name: `chat ${SENTINEL}`, op: "gen_ai.chat", attributes: { "gen_ai.input.messages": SENTINEL } }, () => {});
 });
 Sentry.logger?.info?.(`log line ${SENTINEL}`);
 await Sentry.flush(3000);
@@ -53,7 +67,11 @@ const items = envelopes.flatMap(([, list]) => list.map(([header]) => header.type
 console.log(`Captured ${envelopes.length} envelopes; item types: ${[...new Set(items)].join(", ")}`);
 assert.ok(items.filter((type) => type === "event").length >= 3, "error events were captured (test is not vacuous)");
 assert.ok(items.includes("transaction"), "a transaction was captured (test is not vacuous)");
-for (const forbidden of ["attachment", "log", "replay_event", "replay_recording", "session", "sessions"]) assert.ok(!items.includes(forbidden), `${forbidden} item was sent`);
+for (const forbidden of ["attachment", "log", "replay_event", "replay_recording", "session", "sessions", "span"]) assert.ok(!items.includes(forbidden), `${forbidden} item was sent`);
 assert.ok(!serialized.includes(SENTINEL), `sentinel leaked: ${serialized.slice(Math.max(0, serialized.indexOf(SENTINEL) - 200), serialized.indexOf(SENTINEL) + 60)}`);
 assert.doesNotMatch(serialized, /203\.0\.113\.9|sb-access-token|Bearer |question\.txt/);
+// The stack frames really were sent, rewritten, and group the errors apart.
+for (const kept of ["lib/outer.js", "app/api/inner.js", "_next/static/chunks/page.js", "TypeError", "RangeError"]) assert.ok(serialized.includes(kept), `${kept} is missing`);
+const fingerprints = envelopes.flatMap(([, list]) => list.filter(([header]) => header.type === "event").map(([, event]) => JSON.stringify(event.fingerprint)));
+assert.ok(new Set(fingerprints).size >= 3, `errors were grouped together: ${fingerprints.join(" ")}`);
 console.log("PASS no question/answer/prompt/cookie/header/user/IP/attachment/log text in any outgoing envelope (headers included)");

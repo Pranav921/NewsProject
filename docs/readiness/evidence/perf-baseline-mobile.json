@@ -1,0 +1,86 @@
+{
+  "label": "baseline-mobile",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-12T18:24:51.593Z",
+  "server": {
+    "homeFirst": {
+      "status": 200,
+      "ttfbMs": 449,
+      "totalMs": 665,
+      "bytes": 946694,
+      "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "homeWarm": {
+      "medianTotalMs": 397,
+      "medianTtfbMs": 308,
+      "bytes": 946694
+    },
+    "pollWarm": {
+      "medianTotalMs": 73,
+      "bytes": 417617,
+      "cache": "public, s-maxage=90, stale-while-revalidate=300"
+    },
+    "freshRefresh": {
+      "medianTotalMs": 444,
+      "samples": [
+        1046,
+        444,
+        387
+      ],
+      "bytes": 417798
+    }
+  },
+  "browser": {
+    "profile": "mobile 390x844, CPU 4x throttle",
+    "load": {
+      "ttfbMs": 357,
+      "responseEndMs": 477,
+      "dclMs": 2613,
+      "loadMs": 2665,
+      "lcpMs": 0,
+      "cls": 0,
+      "longTasks": 9,
+      "longTaskMs": 4508,
+      "longestTaskMs": 2159,
+      "domNodes": 2750,
+      "articles": 60,
+      "transferKB": 637,
+      "jsKB": 318,
+      "heapMB": 4,
+      "initialApiNewsRequests": 0
+    },
+    "filters": {
+      "searchKeystroke": {
+        "method": "Event Timing interaction duration, trusted CDP key events",
+        "medianMs": 1240,
+        "p95Ms": 3264,
+        "maxMs": 6392,
+        "over100ms": 48,
+        "n": 48
+      },
+      "categoryChange": {
+        "medianMs": 2589,
+        "p95Ms": 2967,
+        "n": 6
+      },
+      "timeChange": {
+        "medianMs": 741,
+        "p95Ms": 764,
+        "n": 6
+      }
+    },
+    "pill": {
+      "label": "Refresh to show 4 new updates",
+      "clickToVisible": {
+        "ms": 3090,
+        "visible": true
+      },
+      "requestsAfterClick": [
+        "/api/news?fresh"
+      ],
+      "newBadges": 4,
+      "pillGone": true
+    },
+    "consoleErrors": []
+  }
+}

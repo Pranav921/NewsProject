@@ -14,9 +14,9 @@ import {
 } from "@/lib/news-presentation";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { useState } from "react";
+import { memo, useState } from "react";
 
-type NewsCardProps = {
+type StoryCardBodyProps = {
   alertImportance?: SmartAlertImportance | null;
   article: NewsItem;
   isNew?: boolean;
@@ -25,6 +25,11 @@ type NewsCardProps = {
   onToggleSaved?: (article: NewsItem) => void;
   saveButtonLabel?: string;
   viewMode?: "standard" | "compact";
+};
+
+type NewsCardProps = StoryCardBodyProps & {
+  /** Play the entrance animation: on first load, or for a story that just arrived. */
+  animate?: boolean;
 };
 
 function formatMobileRailDateParts(publishedAt: string | null | undefined) {
@@ -42,13 +47,11 @@ function ArticleMeta({
   article,
   isBreaking,
   isNew,
-  mobile = false,
 }: {
   alertImportance: SmartAlertImportance | null;
   article: NewsItem;
   isBreaking: boolean;
   isNew: boolean;
-  mobile?: boolean;
 }) {
   const isImportantAlert = alertImportance === "important";
   const isNormalAlert = alertImportance === "normal";
@@ -76,35 +79,27 @@ function ArticleMeta({
           Match
         </span>
       ) : null}
-      <span
-        className={`mono-meta text-[9px] font-medium uppercase tracking-[0.1em] ${
-          mobile ? "text-[var(--text-muted)]" : "text-[var(--accent)]"
-        }`}
-      >
+      <span className="mono-meta text-[9px] font-medium uppercase tracking-[0.1em] text-[var(--text-muted)] md:text-[var(--accent)]">
         {article.source}
       </span>
       <span className="mono-meta text-[9px] text-[var(--text-muted)]">{getCategoryLabel(getArticleCategory(article))}</span>
       {isNewYorkTimesSource(article.source) ? (
-        <SubscriptionRequiredBadge />
-      ) : null}
-      {mobile ? null : (
-        <span aria-hidden="true" className="text-[10px] text-[var(--border)]">
-          {"\u00b7"}
+        // Below md the badge takes its own line, so the coverage label stays beside the source.
+        <span className="order-last flex w-full md:contents">
+          <SubscriptionRequiredBadge />
         </span>
-      )}
+      ) : null}
+      <span aria-hidden="true" className="hidden text-[10px] text-[var(--border)] md:inline">
+        {"·"}
+      </span>
+      {/* Below md the rail states the time, so this one is for wider screens only. */}
       <time
-        className="mono-meta text-[9px] font-normal uppercase tracking-[0.1em] text-[var(--text-muted)]"
+        className="mono-meta hidden text-[9px] font-normal uppercase tracking-[0.1em] text-[var(--text-muted)] md:inline"
         dateTime={article.publishedAt ?? undefined}
       >
-        {mobile
-          ? formatPublishedCompact(article.publishedAt)
-          : formatPublishedDate(article.publishedAt)}
+        {formatPublishedDate(article.publishedAt)}
       </time>
-      <span
-        className={`mono-meta text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)] ${
-          mobile ? "" : "lg:ml-auto"
-        }`}
-      >
+      <span className="mono-meta text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)] lg:ml-auto">
         {getCoverageLabel(article.source)}
       </span>
     </div>
@@ -113,36 +108,27 @@ function ArticleMeta({
 
 function ArticleActions({
   article,
+  isCompact,
   isSaved,
-  mobile = false,
   onAlertAction,
   onToggleSaved,
   saveButtonLabel,
-  stacked = false,
 }: {
   article: NewsItem;
+  isCompact: boolean;
   isSaved: boolean;
-  mobile?: boolean;
   onAlertAction?: (article: NewsItem) => void;
   onToggleSaved?: (article: NewsItem) => void;
   saveButtonLabel: string;
-  stacked?: boolean;
 }) {
   const shouldShowAlertAction = typeof onAlertAction === "function";
   const [isShareOpen, setIsShareOpen] = useState(false);
-  const layoutClasses = mobile
-    ? `grid w-full grid-cols-[minmax(0,1fr)_36px_auto] items-center gap-2 ${
-        isShareOpen ? "pt-[52px]" : ""
-      }`
-    : stacked
-      ? "flex w-full flex-col items-end gap-2"
-      : "flex flex-wrap items-center gap-2";
 
   return (
-    <div className={layoutClasses}>
+    <div className="story-actions" data-share-open={isShareOpen || undefined}>
       {shouldShowAlertAction ? (
         <button
-          className={`${stacked ? "w-full" : ""} ${mobile ? "min-h-7 px-2.5 py-[3px]" : "min-h-8 px-[11px] py-[4px]"} inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-white text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`}
+          className="card-button hit-target"
           type="button"
           onClick={() => onAlertAction?.(article)}
         >
@@ -152,11 +138,7 @@ function ArticleActions({
       <button
         aria-label={`${isSaved ? "Remove saved article" : saveButtonLabel}: ${article.title}`}
         aria-pressed={isSaved}
-        className={`${stacked ? "w-full" : ""} ${mobile ? "min-h-7 px-2.5 py-[3px]" : "min-h-8 px-[11px] py-[4px]"} inline-flex items-center justify-center rounded-[6px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 ${
-          isSaved
-            ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,white)] text-[var(--accent)]"
-            : "border-[var(--border)] bg-white text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-        }`}
+        className="card-button hit-target"
         type="button"
         onClick={() => onToggleSaved?.(article)}
       >
@@ -165,14 +147,14 @@ function ArticleActions({
       <ShareArticleButton
         appearance="light"
         article={article}
-        desktopPlacement={stacked ? "stacked" : "adjacent"}
-        fullWidth={stacked && !mobile}
-        reserveOpenSpace={stacked && !mobile}
-        onOpenChange={mobile || stacked ? setIsShareOpen : undefined}
+        desktopPlacement={isCompact ? "stacked" : "adjacent"}
+        fullWidth={isCompact}
+        reserveOpenSpace={isCompact}
+        onOpenChange={setIsShareOpen}
       />
       <a
         aria-label={`Read original article: ${article.title}`}
-        className={`${stacked ? "mt-auto w-full" : mobile ? "" : "ml-auto"} ${mobile ? "min-h-7 px-2.5 py-[3px] text-[10px]" : "min-h-8 px-3 py-[4px] text-[11px]"} inline-flex items-center justify-center rounded-[6px] bg-[var(--navy)] font-medium text-white transition-colors hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2`}
+        className="card-read hit-target"
         href={article.link}
         rel="noreferrer noopener"
         style={{ color: "#ffffff" }}
@@ -185,13 +167,14 @@ function ArticleActions({
           })
         }
       >
-        Read article <span aria-hidden="true" className="ml-1">{"\u2197"}</span>
+        Read article <span aria-hidden="true" className="ml-1">{"↗"}</span>
       </a>
     </div>
   );
 }
 
-export function NewsCard({
+/** The inside of a story card. A lead that is not breaking also uses it on phones. */
+export function StoryCardBody({
   alertImportance = null,
   article,
   isNew = false,
@@ -200,52 +183,41 @@ export function NewsCard({
   onToggleSaved,
   saveButtonLabel = "Save article",
   viewMode = "standard",
-}: NewsCardProps) {
+}: StoryCardBodyProps) {
   const isCompact = viewMode === "compact";
   const isBreaking = isBreakingStory(article);
-  const isImportantAlert = alertImportance === "important";
-  const isNormalAlert = alertImportance === "normal";
-  const cardToneClasses = isImportantAlert
-    ? "border-rose-200 bg-white"
-    : isNormalAlert
-      ? "border-amber-200 bg-white"
-      : isBreaking
-        ? "border-[#e8c8c4] bg-white"
-        : isNew
-          ? "border-[var(--accent)] bg-white"
-          : "border-[var(--border)] bg-white";
-  const mobileRailParts = formatMobileRailDateParts(article.publishedAt);
+  const tone =
+    alertImportance ?? (isBreaking ? "breaking" : isNew ? "new" : undefined);
+  const railParts = formatMobileRailDateParts(article.publishedAt);
 
   return (
-    <article className="fade-up group relative">
-      <div className="md:hidden">
-        <div className="grid grid-cols-[68px_minmax(0,1fr)] gap-0 border-b border-[var(--border)]">
-          <div className="flex flex-col items-center border-r border-[var(--border)] px-2 pt-1.5">
-            <time
-              className="mono-meta text-center text-[8px] font-normal uppercase tracking-[0.03em] leading-[1.35] text-[var(--text-muted)]"
-              dateTime={article.publishedAt ?? undefined}
-            >
-              <span className="block whitespace-nowrap">{mobileRailParts.datePart}</span>
-              {mobileRailParts.timePart ? (
-                <span className="mt-0.5 block whitespace-nowrap">{mobileRailParts.timePart}</span>
-              ) : null}
-            </time>
+    <div className="story-card" data-tone={tone} data-view={isCompact ? "list" : "grid"}>
+      {isBreaking ? <div className="story-breaking-bar" /> : null}
+
+      <div className="story-rail">
+        <time className="mono-meta" dateTime={article.publishedAt ?? undefined}>
+          <span>{railParts.datePart}</span>
+          {railParts.timePart ? <span>{railParts.timePart}</span> : null}
+        </time>
+      </div>
+
+      <div className="story-body">
+        <div className="story-text">
+          <div className="story-meta">
+            <ArticleMeta
+              alertImportance={alertImportance}
+              article={article}
+              isBreaking={isBreaking}
+              isNew={isNew}
+            />
           </div>
 
-          <div className="px-3 pb-3 pl-3">
-            <div className="mb-2">
-              <ArticleMeta
-                alertImportance={alertImportance}
-                article={article}
-                isBreaking={isBreaking}
-                isNew={isNew}
-                mobile
-              />
-            </div>
-
+          <h2 className="story-heading">
             <a
               aria-label={`Open article: ${article.title}`}
-              className="mb-[7px] block text-balance text-[14px] font-semibold leading-[1.45] text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+              data-new-story={isNew || undefined}
+              data-breaking={isBreaking || undefined}
+              className="story-headline hit-target"
               href={article.link}
               rel="noreferrer noopener"
               target="_blank"
@@ -259,129 +231,32 @@ export function NewsCard({
             >
               {article.title}
             </a>
+          </h2>
 
-            <p className="mb-3 line-clamp-2 text-[12px] leading-[1.6] text-[var(--text-sub)]">
-              {article.summary ?? "No summary available."}
-            </p>
-
-            <ArticleActions
-              article={article}
-              isSaved={isSaved}
-              mobile
-              onAlertAction={onAlertAction}
-              onToggleSaved={onToggleSaved}
-              saveButtonLabel={saveButtonLabel}
-            />
-          </div>
-        </div>
-      </div>
-
-      {isCompact ? (
-        <div
-          className={`hidden md:block md:overflow-visible md:rounded-[10px] md:border md:px-[16px] md:py-[14px] md:shadow-[0_8px_24px_rgba(26,24,20,0.04)] ${cardToneClasses}`}
-        >
-          {isBreaking ? (
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,#c8200e_0%,transparent_100%)]" />
-          ) : null}
-
-          <div className="flex items-start gap-5">
-            <div className="min-w-0 flex-1">
-              <div className="mb-[8px]">
-                <ArticleMeta
-                  alertImportance={alertImportance}
-                  article={article}
-                  isBreaking={isBreaking}
-                  isNew={isNew}
-                />
-              </div>
-
-              <a
-                aria-label={`Open article: ${article.title}`}
-                className={`mb-[7px] block text-balance text-[15px] font-semibold leading-[1.45] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
-                  isBreaking ? "text-[var(--breaking)]" : ""
-                }`}
-                href={article.link}
-                rel="noreferrer noopener"
-                target="_blank"
-                onClick={() =>
-                  trackEvent("article_original_click", {
-                    article_link: article.link,
-                    article_source: article.source,
-                    article_title: article.title,
-                  })
-                }
-              >
-                {article.title}
-              </a>
-
-              <p className="line-clamp-2 text-[13px] leading-[1.65] text-[var(--text-sub)]">
-                {article.summary ?? "No summary available."}
-              </p>
-            </div>
-
-            <div className="flex min-w-[180px] shrink-0 self-stretch">
-              <ArticleActions
-                article={article}
-                isSaved={isSaved}
-                onAlertAction={onAlertAction}
-                onToggleSaved={onToggleSaved}
-                saveButtonLabel={saveButtonLabel}
-                stacked
-              />
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div
-          className={`hidden md:flex md:h-full md:flex-col md:overflow-hidden md:rounded-[10px] md:border md:p-[13px] md:shadow-[0_8px_24px_rgba(26,24,20,0.04)] xl:min-h-[15.5rem] xl:p-[16px] ${cardToneClasses} md:min-h-[14.5rem]`}
-        >
-          {isBreaking ? (
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,#c8200e_0%,transparent_100%)]" />
-          ) : null}
-
-          <div className="mb-[9px]">
-            <ArticleMeta
-              alertImportance={alertImportance}
-              article={article}
-              isBreaking={isBreaking}
-              isNew={isNew}
-            />
-          </div>
-
-          <a
-            aria-label={`Open article: ${article.title}`}
-            className={`mb-[8px] text-balance text-[16px] font-semibold leading-[1.4] text-[var(--foreground)] transition-colors hover:text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:pointer-events-none sm:cursor-default sm:hover:text-[var(--foreground)] ${
-              isBreaking ? "text-[var(--breaking)]" : ""
-            }`}
-            href={article.link}
-            rel="noreferrer noopener"
-            target="_blank"
-            onClick={() =>
-              trackEvent("article_original_click", {
-                article_link: article.link,
-                article_source: article.source,
-                article_title: article.title,
-              })
-            }
-          >
-            {article.title}
-          </a>
-
-          <p className="mb-[9px] line-clamp-3 text-[13px] font-normal leading-[1.65] text-[var(--text-sub)]">
+          <p className="story-summary">
             {article.summary ?? "No summary available."}
           </p>
-
-          <div className="mt-auto">
-            <ArticleActions
-              article={article}
-              isSaved={isSaved}
-              onAlertAction={onAlertAction}
-              onToggleSaved={onToggleSaved}
-              saveButtonLabel={saveButtonLabel}
-            />
-          </div>
         </div>
-      )}
-    </article>
+
+        <div className="story-actions-slot">
+          <ArticleActions
+            article={article}
+            isCompact={isCompact}
+            isSaved={isSaved}
+            onAlertAction={onAlertAction}
+            onToggleSaved={onToggleSaved}
+            saveButtonLabel={saveButtonLabel}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
+
+export const NewsCard = memo(function NewsCard({ animate = true, ...story }: NewsCardProps) {
+  return (
+    <article className={`${animate ? "fade-up " : ""}group relative`}>
+      <StoryCardBody {...story} />
+    </article>
+  );
+});

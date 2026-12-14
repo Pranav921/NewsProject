@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ASK_UI_LIMITS, buildAskBody, coverageNotes, coverageWindowLabel, describeAskFailure, indexAskSources,
-  normalizeQuestionInput, parseAskResponse, questionProblem,
+  normalizeQuestionInput, parseAskResponse, questionProblem, countLabel, pluralWord,
   type AskCoverage, type AskFailure, type AskSource, type AskSuccess,
 } from "@/lib/ai/ask-ui";
 
@@ -244,7 +244,7 @@ function describeResult({ answer, cacheHit }: AskSuccess) {
   const saved = cacheHit ? " This is a saved answer; no new AI request was made." : "";
   if (answer.status === "answered") {
     const citations = answer.statements.reduce((total, statement) => total + statement.citations.length, 0);
-    return `Answer ready with ${answer.statements.length} statement${answer.statements.length === 1 ? "" : "s"} and ${citations} citation${citations === 1 ? "" : "s"}.${saved}`;
+    return `Answer ready with ${countLabel(answer.statements.length, "statement")} and ${countLabel(citations, "citation")}.${saved}`;
   }
   if (answer.status === "no_results") return `No matching coverage found in the available articles.${saved}`;
   if (answer.status === "needs_clarification") return `Ask Kicker needs more detail: ${answer.clarification ?? "please rephrase your question."}${saved}`;
@@ -468,9 +468,9 @@ function AboutAnswer({ coverage, cached }: { coverage: AskCoverage; cached: bool
   const { from, to } = coverage.availableWindow;
   const stats = [
     ["Time window", coverageWindowLabel(coverage)],
-    ["Articles available", String(coverage.snapshotArticleCount)],
-    ["Sources", String(coverage.sourceCount)],
-    ["Matching articles", String(coverage.matchingArticleCount)],
+    [`${pluralWord(coverage.snapshotArticleCount, "Article")} available`, String(coverage.snapshotArticleCount)],
+    [pluralWord(coverage.sourceCount, "Source"), String(coverage.sourceCount)],
+    [`Matching ${pluralWord(coverage.matchingArticleCount, "article")}`, String(coverage.matchingArticleCount)],
   ];
   return (
     <details className="group mt-3 rounded-xl border border-border bg-background/50">

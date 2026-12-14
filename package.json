@@ -2,31 +2,47 @@
   "name": "breaking-news-site",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.12.x"
+  },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-local.mjs",
+    "dev:remote": "node scripts/dev-remote.mjs",
+    "stack:start": "npx supabase@3.6.0 start --workdir e2e",
+    "stack:stop": "npx supabase@3.6.0 stop --workdir e2e",
+    "stack:status": "npx supabase@3.6.0 status --workdir e2e",
+    "local:accounts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-accounts.mjs",
+    "local:newsletter": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-newsletter.mjs",
+    "dev:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-check.mjs",
     "build": "next build",
     "start": "next start",
+    "schema:check": "node scripts/schema-check.mjs",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs"
+    "test": "node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:all": "playwright test --config playwright.all.config.ts",
+    "ui-evidence": "playwright test --config playwright.all.config.ts ui-evidence.spec.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
-    "@sentry/nextjs": "^10.51.0",
+    "@sentry/nextjs": "^10.78.0",
     "@supabase/ssr": "^0.10.0",
     "@supabase/supabase-js": "^2.101.1",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
-    "next": "16.2.0",
+    "next": "16.5.1",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.0",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

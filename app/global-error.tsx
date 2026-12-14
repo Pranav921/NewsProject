@@ -1,26 +1,25 @@
 "use client";
 
+import { ErrorScreen } from "@/components/ErrorScreen";
 import * as Sentry from "@sentry/nextjs";
-import NextError from "next/error";
 import { useEffect } from "react";
+import "./globals.css";
 
-export default function GlobalError({
-  error,
-}: {
-  error: Error & { digest?: string };
-}) {
+export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     Sentry.captureException(error);
   }, [error]);
 
+  // Replaces the root layout, so it brings its own document and styles.
   return (
     <html lang="en">
       <body>
-        {/* `NextError` is the default Next.js error page component. Its type
-        definition requires a `statusCode` prop. However, since the App Router
-        does not expose status codes for errors, we simply pass 0 to render a
-        generic error message. */}
-        <NextError statusCode={0} />
+        <title>Something went wrong | Kicker News</title>
+        <ErrorScreen
+          title="Something went wrong"
+          message="Kicker News couldn't load. Please try again in a moment."
+          onRetry={() => retry()}
+        />
       </body>
     </html>
   );

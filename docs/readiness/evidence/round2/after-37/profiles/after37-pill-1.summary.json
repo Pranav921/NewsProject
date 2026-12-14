@@ -1,0 +1,411 @@
+{
+  "scenario": "pill",
+  "label": "after37-pill-1",
+  "origin": "http://127.0.0.1:3200",
+  "at": "2026-12-13T22:17:26.504Z",
+  "profile": "390x844 DPR3 mobile, CPU 4x",
+  "clickToVisible": {
+    "ms": 1457,
+    "syncClickHandlerMs": 60,
+    "visible": true
+  },
+  "analysis": {
+    "window": {
+      "durMs": 6121,
+      "navStartMs": null
+    },
+    "phasesWholeWindow": {
+      "compile": 0,
+      "scriptEval": 19,
+      "jsExecution": 620,
+      "gc": 29,
+      "htmlParse": 0,
+      "style": 116,
+      "layout": 94,
+      "paintComposite": 633,
+      "hitTest": 16,
+      "other": 141
+    },
+    "longTasks": {
+      "count": 7,
+      "totalMs": 4613,
+      "longestMs": 2965,
+      "phasesInLongTasks": {
+        "compile": 0,
+        "scriptEval": 19,
+        "jsExecution": 568,
+        "gc": 24,
+        "htmlParse": 0,
+        "style": 99,
+        "layout": 82,
+        "paintComposite": 602,
+        "hitTest": 8,
+        "other": 43
+      },
+      "list": [
+        {
+          "startMs": 8,
+          "durMs": 2965,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 0,
+            "gc": 6,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 2979,
+          "durMs": 547,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 19,
+            "jsExecution": 448,
+            "gc": 18,
+            "htmlParse": 0,
+            "style": 2,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        },
+        {
+          "startMs": 3527,
+          "durMs": 550,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 23,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 79,
+            "layout": 61,
+            "paintComposite": 358,
+            "hitTest": 8,
+            "other": 19
+          }
+        },
+        {
+          "startMs": 4084,
+          "durMs": 88,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 75,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 0
+          }
+        },
+        {
+          "startMs": 4175,
+          "durMs": 244,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 4,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 17,
+            "layout": 17,
+            "paintComposite": 194,
+            "hitTest": 0,
+            "other": 12
+          }
+        },
+        {
+          "startMs": 4455,
+          "durMs": 82,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 18,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 1,
+            "layout": 4,
+            "paintComposite": 50,
+            "hitTest": 0,
+            "other": 9
+          }
+        },
+        {
+          "startMs": 5972,
+          "durMs": 137,
+          "phases": {
+            "compile": 0,
+            "scriptEval": 0,
+            "jsExecution": 0,
+            "gc": 0,
+            "htmlParse": 0,
+            "style": 0,
+            "layout": 0,
+            "paintComposite": 0,
+            "hitTest": 0,
+            "other": 1
+          }
+        }
+      ]
+    },
+    "userTiming": [
+      {
+        "name": "kicker-click",
+        "atMs": 2987
+      },
+      {
+        "name": "kicker-visible",
+        "atMs": 3687
+      }
+    ],
+    "cpuProfile": {
+      "totalJsSelfMs": 826,
+      "chunks": [
+        {
+          "chunk": "3icr-vos3e_9n.js",
+          "selfMs": 343
+        },
+        {
+          "chunk": "(native)",
+          "selfMs": 259
+        },
+        {
+          "chunk": "3cfirjg9ht_gf.js",
+          "selfMs": 117
+        },
+        {
+          "chunk": "3t3ri0-u74p-2.js",
+          "selfMs": 64
+        },
+        {
+          "chunk": "(garbage collector)",
+          "selfMs": 25
+        },
+        {
+          "chunk": "2m7z1zbibcxn9.js",
+          "selfMs": 10
+        },
+        {
+          "chunk": "058wn29tz5hm1.js",
+          "selfMs": 5
+        },
+        {
+          "chunk": "turbopack-2lihmh2pdnr2x.js",
+          "selfMs": 4
+        }
+      ],
+      "topFunctions": [
+        {
+          "fn": "tick",
+          "chunk": "(native)",
+          "line": 6,
+          "col": 46,
+          "selfMs": 158,
+          "snippet": null
+        },
+        {
+          "fn": "g",
+          "chunk": "3t3ri0-u74p-2.js",
+          "line": 0,
+          "col": 7872,
+          "selfMs": 33,
+          "snippet": "function g(a,b){return`${a.format(new Date(b)).replace(/\\s+/g,\" \")} ET`}a.s([\"D\",0,function(a){let b,c=\"http://relative."
+        },
+        {
+          "fn": "(garbage collector)",
+          "chunk": "(garbage collector)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 25,
+          "snippet": null
+        },
+        {
+          "fn": "iC",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 131627,
+          "selfMs": 21,
+          "snippet": "unction iC(a){var b=a.deletions;if(0!=(16&a.flags)){if(null!==b)for(var c=0;c<b.length;c++){var d=b[c];h5=d,iE(d,a)}iB(a"
+        },
+        {
+          "fn": "io",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 119450,
+          "selfMs": 20,
+          "snippet": "unction io(a,b,c){var d=a.alternate,e=a.flags;switch(a.tag){case 0:case 11:case 14:case 15:if(4&e&&null!==(d=null!==(d=a"
+        },
+        {
+          "fn": "il",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 118963,
+          "selfMs": 20,
+          "snippet": "unction il(a,b,c){var d=b.deletions;if(null!==d)for(var e=0;e<d.length;e++){var f=d[e],g=a,h=b,j=h;a:for(;null!==j;){swi"
+        },
+        {
+          "fn": "removeChild",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 19,
+          "snippet": null
+        },
+        {
+          "fn": "V",
+          "chunk": "3cfirjg9ht_gf.js",
+          "line": 0,
+          "col": 38681,
+          "selfMs": 18,
+          "snippet": "function V({alertImportanceByLink:a={},articles:c,emptyStateAction:d,emptyStateMessage:e=\"The RSS parser is ready, but n"
+        },
+        {
+          "fn": "setAttribute",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 18,
+          "snippet": null
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3t3ri0-u74p-2.js",
+          "line": 0,
+          "col": 8543,
+          "selfMs": 17,
+          "snippet": "0,function(a){let b=null,c=null,d=-1/0,e=-1/0;for(let g of a){let a=g.publishedAt&&Date.parse(g.publishedAt)||0;a>d&&(b="
+        },
+        {
+          "fn": "ho",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 93537,
+          "selfMs": 15,
+          "snippet": "unction ho(a,b,c){if(null!==a)if(a.memoizedProps!==b.pendingProps)gW=!0;else{if(!hn(a,c)&&0==(128&b.flags))return gW=!1,"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 105637,
+          "selfMs": 14,
+          "snippet": ";(function(a,b,c,d){switch(b){case\"div\":case\"span\":case\"svg\":case\"path\":case\"a\":case\"g\":case\"p\":case\"li\":break;case\"inpu"
+        },
+        {
+          "fn": "jv",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 140269,
+          "selfMs": 12,
+          "snippet": "unction jv(a){var b=ho(a.alternate,a,iQ);a.memoizedProps=a.pendingProps,null===b?jy(a):iJ=b}function jw(a){var b=a,c=b.a"
+        },
+        {
+          "fn": "kn",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 171354,
+          "selfMs": 12,
+          "snippet": "unction kn(a,b,c,d,e,f){switch(c){case\"children\":if(\"string\"==typeof d)\"body\"===b||\"textarea\"===b&&\"\"===d||bz(a,d);else{"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 142719,
+          "selfMs": 12,
+          "snippet": "c=function(a,b,c){var d=b.pendingProps;switch(dW(b),b.tag){case 16:case 15:case 0:case 11:case 7:case 8:case 12:case 9:c"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 57455,
+          "selfMs": 12,
+          "snippet": "n function(e,g,h,i){for(var j=null,k=null,l=g,p=g=0,q=null;null!==l&&p<h.length;p++){l.index>p?(q=l,l=null):q=l.sibling;"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "(native)",
+          "line": 0,
+          "col": 1,
+          "selfMs": 10,
+          "snippet": null
+        },
+        {
+          "fn": "fz",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 63451,
+          "selfMs": 10,
+          "snippet": "unction fz(a,b,c,d,e,f){return fm=f,fn=b,b.memoizedState=null,b.updateQueue=null,b.lanes=0,W.H=null===a||null===a.memoiz"
+        },
+        {
+          "fn": "h",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 56485,
+          "selfMs": 10,
+          "snippet": "function h(j,k,l,p){if(\"object\"==typeof l&&null!==l&&l.type===D&&null===l.key&&void 0===l.props.ref&&(l=l.props.children"
+        },
+        {
+          "fn": "jy",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 142636,
+          "selfMs": 9,
+          "snippet": "unction jy(a){var b=a;do{if(0!=(32768&b.flags))return void jz(b,iN);a=b.return;var c=function(a,b,c){var d=b.pendingProp"
+        },
+        {
+          "fn": "g",
+          "chunk": "3cfirjg9ht_gf.js",
+          "line": 0,
+          "col": 417,
+          "selfMs": 9,
+          "snippet": "function g(a,b){let c=a.publishedAt?Date.parse(a.publishedAt):0;return(b.publishedAt?Date.parse(b.publishedAt):0)-c}func"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 140105,
+          "selfMs": 9,
+          "snippet": "}(function(){for(;null!==iJ;)jv(iJ)})(),g=iR;break}catch(b){jp(a,b)}return b&&a.shellSuspendCounter++,eb=ea=null,iH=d,W."
+        },
+        {
+          "fn": "setItem",
+          "chunk": "(native)",
+          "line": -1,
+          "col": -1,
+          "selfMs": 8,
+          "snippet": null
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3t3ri0-u74p-2.js",
+          "line": 0,
+          "col": 8935,
+          "selfMs": 8,
+          "snippet": "0,function(a){return a?g(c??=new Intl.DateTimeFormat(\"en-US\",{month:\"2-digit\",day:\"2-digit\",year:\"2-digit\",hour:\"numeric"
+        },
+        {
+          "fn": "(anonymous)",
+          "chunk": "3icr-vos3e_9n.js",
+          "line": 44,
+          "col": 56450,
+          "selfMs": 8,
+          "snippet": "n function(h,j,k,l){try{eP=0;var p=function h(j,k,l,p){if(\"object\"==typeof l&&null!==l&&l.type===D&&null===l.key&&void 0"
+        }
+      ]
+    }
+  },
+  "domNodes": 1049
+}

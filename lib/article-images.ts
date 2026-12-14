@@ -187,30 +187,36 @@ async function fetchLeadImageFromArticle(articleUrl: string): Promise<string | n
   }
 }
 
-export async function enhanceLeadArticleImage(articles: NewsItem[]): Promise<NewsItem[]> {
+type LeadImageEntry = { expires: number; image: string | null };
+
+// Never delays a response: a cached image is used, otherwise the RSS image stands
+// and retrieval runs in the background for later requests. `defer` receives that
+// retrieval so the caller can keep it alive after its response.
+export function enhanceLeadArticleImage(articles: NewsItem[], defer?: (task: Promise<unknown>) => void): NewsItem[] {
   const leadArticle = getLeadArticle(articles);
 
   if (!leadArticle) {
     return articles;
   }
 
-  // Keep enhancement off the critical path beyond a short deadline. Cache the
-  // promise too, so homepage/API callers do not fetch the same HTML concurrently.
-  const imageGlobal = globalThis as typeof globalThis & { __kickerLeadImages?: Map<string, { expires: number; value: Promise<string | null> }> };
+  // The entry is cached while retrieval is pending too, so homepage/API callers
+  // do not fetch the same HTML concurrently.
+  const imageGlobal = globalThis as typeof globalThis & { __kickerLeadImages?: Map<string, LeadImageEntry> };
   const cache = imageGlobal.__kickerLeadImages ??= new Map();
   let cached = cache.get(leadArticle.link);
   if (!cached || cached.expires <= Date.now()) {
     const link = leadArticle.link;
-    const value = fetchLeadImageFromArticle(link).then((image) => {
-      const entry = cache.get(link);
-      if (entry?.value === value) entry.expires = Date.now() + (image ? 21600000 : 60000);
-      return image;
-    });
-    cached = { expires: Date.now() + 1500, value };
+    const entry: LeadImageEntry = { expires: Date.now() + 1500, image: cached?.image ?? null };
     if (cache.size >= 100) cache.delete(cache.keys().next().value!);
-    cache.set(link, cached);
+    cache.set(link, entry);
+    cached = entry;
+    const retrieval = fetchLeadImageFromArticle(link).then((image) => {
+      entry.image = image;
+      entry.expires = Date.now() + (image ? 21600000 : 60000);
+    });
+    defer?.(retrieval);
   }
-  const enhancedImageUrl = await cached.value;
+  const enhancedImageUrl = cached.image;
 
   if (!enhancedImageUrl || enhancedImageUrl === leadArticle.imageUrl) {
     return articles;

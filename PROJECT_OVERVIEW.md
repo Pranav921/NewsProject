@@ -2,17 +2,17 @@
 
 A deep reference for how this codebase actually works: every feature, the data that
 flows through it, and the rules each subsystem follows. Written against the code as
-it stands (Next.js 16.2.0 App Router, React 19.2.4, Supabase, Resend, Vercel).
+it stands (Next.js 16.5.1 App Router, React 19.2.4, Supabase, Resend, Vercel).
 
 For the short version, see [README.md](README.md). For contributor rules, see
 [AGENTS.md](AGENTS.md).
 
-Last reviewed: **November 13, 2026**, against repository HEAD `0d6a4d6` (November 1,
-2026), plus the local AI Briefing implementation described in §21. Production
-migration state and live publisher availability have not been verified. The AI
-feature remains disabled by default. The user reports successful approved local
-Claude generation; production is not enabled. See the final pre-deployment review
-for the latest evidence and rollout blockers.
+Last reviewed: **December 14, 2026**, against the code in the working tree, including the
+local AI Briefing implementation described in §21 and the Ask Kicker release described
+below. Production migration state and live publisher availability have not been
+verified. The AI switch (`AI_BRIEFING_ENABLED`) is off by default; when an operator
+turns it on in production, Ask Kicker turns on with it. See the final pre-deployment
+review for the latest evidence and rollout blockers.
 
 Recent changes reflected in this guide:
 
@@ -30,7 +30,7 @@ Recent changes reflected in this guide:
 
 ## 1. What Kicker News Is
 
-Kicker News aggregates 30 configured RSS/Atom feeds from 18 source names into one
+Kicker News aggregates 26 active RSS/Atom feeds from 14 source names into one
 deduplicated, newest-first feed, and layers personal features on top for signed-in
 users: saved articles, keyword alerts, a configurable email newsletter, and
 per-user email engagement analytics.
@@ -61,7 +61,7 @@ else intact. Never introduce a second notion of article identity.
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 16.2.0, App Router, Turbopack |
+| Framework | Next.js 16.5.1, App Router, Turbopack |
 | UI | React 19.2.4, Tailwind CSS v4 (`@import "tailwindcss"` + `@theme inline`) |
 | Language | TypeScript 5 (strict), `@/*` path alias to repo root |
 | Auth + DB | Supabase (Postgres + Auth) via `@supabase/ssr` and `@supabase/supabase-js` |
@@ -97,12 +97,12 @@ app/
 
 components/                    All UI. Server components unless marked "use client".
 lib/                           All logic. Pure/testable modules + Supabase clients.
-tests/                         Node tests across 21 files (pure functions + route fixtures)
+tests/                         Node unit tests, one file per area (pure functions + route fixtures)
 scripts/                       Feed/Chrome validation and guarded AI smoke test
 docs/                          AI operation, development provenance, follow-up tickets
-supabase/migrations/           Two migrations: article_mode; sort_order + saved category
+supabase/migrations/           Three migrations: article_mode; sort_order + saved category; saved article length limits
 public/                        Logos, favicon, OG/Twitter images
-.github/workflows/ci.yml       lint → tsc → test → build on PR and push to main
+.github/workflows/ci.yml       lint → tsc → test → build → prod audit, plus a browser job (test:e2e), on PR and push to main
 ```
 
 ---
@@ -226,11 +226,29 @@ How it works:
 
 ### 5.3 Fetch, dedupe, sort — `getAllNewsItems({ fresh })`
 
-- All 30 feeds load in parallel with a 12-second timeout per publisher.
-- A process-local, per-feed cache shares pending work and retains successful data
-  for 90 seconds in development and production. Explicit refresh bypasses that TTL.
-- Failed publishers retry after 15 seconds; last-good stories can be used for up
-  to 30 minutes, with unavailable/stale feed counts surfaced to callers.
+- All 26 active feeds load in parallel with a 12-second timeout per publisher.
+- A process-local, per-feed cache shares pending work and keeps successful data
+  fresh for 90 seconds in development and production.
+- Stale-while-revalidate: after 90 seconds, and within 6 hours of the last
+  success, a normal read returns the last-good copy at once and starts one shared
+  background refresh. The homepage, `/api/news` and `/api/ai/ask` hand that refresh
+  to Next's `after()`, so it finishes after the response. A request still waits for
+  a publisher when there is no usable copy (cold start, never loaded, or older than
+  6 hours).
+- Those three callers wait at most 5 seconds for such feeds. A slower feed is
+  reported as unavailable for that response and keeps loading through `after()`.
+  The newsletter and briefing pass no `defer`, so they wait for the whole load.
+- A forced refresh waits for the publisher, but refetches a feed only when its last
+  successful load is older than 20 seconds; otherwise it gets the cached copy.
+- A connection-level failure (socket closed or reset, or another network error;
+  not DNS, TLS or HTTP status) is retried once at once on a fresh connection.
+- Failed publishers retry after 15 seconds (forced refreshes included). An attempt
+  that ran more than 5 seconds past its 12-second timeout (the instance was
+  paused) is logged as `interrupted` and has no retry delay.
+- A failed or interrupted refresh keeps last-good stories for up to 6 hours after
+  the last success, flagged stale, with unavailable/stale feed counts surfaced to
+  callers. A copy being revalidated is not counted as stale unless a refresh has
+  failed.
 - Cold-start failures have no persistent fallback. An entirely unavailable news API
   returns HTTP 503; clients keep their existing stories on failed/empty refreshes.
 - Custom `User-Agent: breaking-news-site/0.1`.
@@ -252,21 +270,26 @@ The hero story deserves a better image than RSS usually provides, so
 3. Any `<img>`: largest `srcset` candidate, then `data-lazy-src`, `data-src`, `src`.
 
 All candidates are resolved against the article URL, so relative paths work. Any
-failure returns the articles unchanged. Called from both the homepage and
-`/api/news` except update polls. Retrieval has a 1.5-second deadline, shares pending
-requests, caches successful images for six hours and failures for one minute.
+failure leaves the RSS image in place. Called from both the homepage and
+`/api/news` except update polls. Enhancement never delays a response: a cached
+image is used, otherwise the response carries the RSS image and retrieval runs in
+the background (via `after()`) for later requests. Retrieval has a 1.5-second
+deadline, shares pending requests, caches successful images for six hours and
+failures for one minute, with at most 100 entries.
 
 ### 5.5 Effective feed caching
 
 | Layer | Where | TTL | Bypass |
 |---|---|---|---|
-| Shared per-feed process cache | `lib/feed-cache.ts`, `lib/rss.ts` | 90s; last-good fallback up to 30min; failure backoff 15s | `fresh: true`, sharing concurrent work and respecting failure backoff |
-| HTTP response cache | `/api/news` headers | `s-maxage=90, stale-while-revalidate=300` | explicit fresh/refresh or partial feed failure produces `no-store` |
+| Shared per-feed process cache | `lib/feed-cache.ts`, `lib/rss.ts` | fresh 90s; then last-good served while refreshing, up to 6h; failure backoff 15s (none after an interrupted attempt) | `fresh: true` waits for a refetch, at most once per 20s per feed, sharing concurrent work and respecting failure backoff |
+| HTTP (CDN) response cache | `/api/news` headers | `s-maxage=60, stale-while-revalidate=300`; `s-maxage=15` when any feed failed or is stale | explicit fresh/refresh and the 503 no-articles response are `no-store` |
 
 `shouldBypassNewsCache()` accepts `1` or `true` for `fresh` and `refresh`.
 `checkForUpdates` uses the shared feed cache and skips lead-image enhancement.
-Homepage and news API no longer use separate merged-list cache keys. These caches
-are process-local: separate workers/cold starts do not share last-good RSS data.
+Update polls request the stable URL `/api/news?checkForUpdates=1`, so the CDN can
+answer them. Homepage and news API no longer use separate merged-list cache keys.
+The feed and image caches are process-local: separate workers/cold starts do not
+share last-good RSS data.
 
 ---
 
@@ -362,8 +385,8 @@ other path: it saves the current links as the baseline, clears pending/handled, 
 then everything newer than that baseline is flagged New.
 
 Client refreshes go through `fetchLatestNews(reason)` in
-[lib/news-client.ts](lib/news-client.ts), which adds a timestamp and either `fresh=1&refresh=1` for manual refreshes or
-`checkForUpdates=1` for cache-aware polls. Requests have a 25-second deadline.
+[lib/news-client.ts](lib/news-client.ts). Manual refreshes add a timestamp and `fresh=1&refresh=1`; polls send only
+`checkForUpdates=1`, so they are CDN-cacheable. Requests have a 25-second deadline.
 
 ### 6.5 Card anatomy
 
@@ -480,8 +503,13 @@ supporting code and tests are intact.
 - **Session refresh** — [proxy.ts](proxy.ts) → `updateSupabaseSession()` calls
   `supabase.auth.getClaims()` for page requests carrying auth cookies and
   propagates refreshed cookies. API handlers still authenticate independently.
-  Supabase requests have a 10-second per-request deadline. The matcher excludes `_next/static`, `_next/image`,
-  `favicon.ico`, and image extensions.
+  Supabase requests have a 10-second per-request deadline. The matcher excludes `/api/`, `/monitoring`
+  and `/sentry-tunnel` (the Sentry tunnel and its handler), `_next/static`, `_next/image`, `favicon.ico`, and image extensions.
+- **Degraded mode** — the proxy and pages give up on the auth lookup after 4 s
+  ([lib/supabase/auth-lookup.ts](lib/supabase/auth-lookup.ts)); route handlers keep 10 s.
+  On a timeout or an unreachable Supabase, `/`, `/account`, `/newsletter` and
+  `/email-analytics` say "Your account is temporarily unavailable. News still works."
+  instead of showing the signed-out view. A missing session is still signed out.
 
 **Auth flows:** [AuthPanel](components/AuthPanel.tsx) posts to
 [/api/auth/login](app/api/auth/login/route.ts) (`signInWithPassword`) and
@@ -510,8 +538,7 @@ Validated in one place —
 
 | Field | Values | Notes |
 |---|---|---|
-| `frequency` | `hourly`, `daily`, `weekly`, `custom` | accepts `frequency` or legacy `preferredFrequency` |
-| `customFrequency` | whole number of hours > 0 | required and only stored when frequency is `custom` |
+| `frequency` | `daily`, `weekly` | accepts `frequency` or legacy `preferredFrequency`; stored `hourly`/`custom` rows show as Daily and are rewritten only on save or resubscribe |
 | `emailFormat` | `standard`, `compact` | legacy `grid` → `standard`, `list` → `compact` |
 | `articleMode` | `all_missed` (default), `personalized` | |
 | `sortOrder` | `default` (default), `category` | stored as `sort_order`; "Group by category" in Account and signup |
@@ -524,50 +551,154 @@ Returns either `{ errorMessage, status }` or the validated settings with
 `canUserReceiveAutomaticNewsletterNow(subscription, now)`:
 
 - Inactive subscription → not eligible.
-- **Daily** uses a calendar-day comparison in `America/New_York`
-  (`Intl.DateTimeFormat("en-CA")`), not a rolling 24 hours — so a daily reader gets
-  at most one email per Eastern day regardless of send time drift.
-- **Hourly / weekly / custom** use rolling windows: 1 h, 7 days, or
-  `customFrequency × 1 h`.
+- There are two cadences, both counted in `America/New_York` calendar days
+  (`Intl.DateTimeFormat("en-CA")`), so send-time drift does not matter.
+  **Daily**: at most one email per Eastern day. **Weekly**: eligible once the
+  previous send's Eastern date is at least 7 days before today's.
+- Stored `hourly` and `custom` frequencies are delivered as daily. The stored
+  values are not changed, and `custom_frequency` is ignored.
 - Never sent before, or an unparseable `last_sent_at` → eligible.
-- A `custom` frequency with an invalid hour value → `invalid-custom-frequency`.
 
-`getRecentNewsletterArticles(articles, now)` then keeps only articles published
-within the last 24 hours (and not in the future).
+`getRecentNewsletterArticles(articles, now, subscription)` then keeps the stories
+in that subscriber's window (never future-dated):
+
+| Cadence | Window | Cap | With no previous send |
+|---|---|---|---|
+| Daily | after the previous `last_sent_at` | 2 days back | 24 hours |
+| Weekly | after the previous `last_sent_at` | 7 days back | 7 days |
+
+The window uses the `last_sent_at` read before the claim; a story published
+exactly then is excluded. Nothing is stored between runs: the RSS feeds hold only
+a few days of stories, so a weekly email covers only what is still in the feeds.
 
 ### 10.3 Send orchestration — [app/api/send-newsletter/route.ts](app/api/send-newsletter/route.ts)
 
 Triggered by the Vercel cron in [vercel.json](vercel.json): `0 13 * * *` (13:00 UTC
 daily). `runtime = "nodejs"`, `dynamic = "force-dynamic"`.
 
-1. **Auth** — outside development, requires `Authorization: Bearer ${CRON_SECRET}`;
-   otherwise 401. Missing `RESEND_API_KEY` → 500.
-2. **Load subscriptions** — all `is_active` rows, oldest first, using `select("*")`
-   so a missing optional preference column does not abort delivery for everyone.
+1. **Auth** — every environment requires `Authorization: Bearer ${CRON_SECRET}`;
+   otherwise 401. The delivery mode (`live`, `dry-run` or `capture`) is then
+   resolved by
+   [lib/newsletter-delivery-mode.ts](lib/newsletter-delivery-mode.ts): only a
+   production build on Vercel production (`VERCEL=1`, `VERCEL_ENV=production`
+   and `NODE_ENV=production`) is live by default, dry-run sends and writes
+   nothing, and capture is limited to a loopback provider URL and a loopback
+   Supabase. The two Vercel production values with any other `NODE_ENV` (values
+   pulled into a local env file) are refused with 500. Live delivery elsewhere
+   needs `TEST_NEWSLETTER_EMAIL`.
+   **Configuration check** — before any subscriber is loaded, `APP_BASE_URL` must
+   be an absolute http(s) URL (in every mode), the Supabase variables must be
+   present, and live or capture mode needs `RESEND_API_KEY`. Otherwise the run
+   logs the error and returns 500 with no writes and no provider call.
+2. **Load subscriptions** — all `is_active` rows, in pages of 1,000 until
+   exhausted, using `select("*")` so a missing optional preference column does not
+   abort delivery for everyone. They are processed by ascending `last_sent_at`,
+   never-sent first.
    `?email=<subscriber-email>` trims/lowercases the value and restricts the query
    to that active subscriber; normal cron authorization and send rules still apply.
 3. **Test gate** — if `TEST_NEWSLETTER_EMAIL` is set, every other subscriber is
    filtered out and counted as skipped. This is the safety valve for production
-   targeted sends. This still sends real email; it is not a dry-run mode.
-4. **Build personalization maps** once for the whole batch (§10.4).
-5. **Fetch articles once** — `getAllNewsItems({ fresh: true })` → last-24h filter
-   → cross-source story deduplication (§10.5).
+   targeted sends. In live mode this still sends real email; it is not a dry-run.
+4. **Fetch articles once** — `getAllNewsItems({ fresh: true })`. Each eligible
+   subscriber's window filter (§10.2) and cross-source story deduplication
+   (§10.5) run once per distinct window.
+5. **Time budget** — the route has `maxDuration = 300` and a 240 s run budget.
+   It claims (and retries) no subscriber with less than 60 s of the budget left,
+   checked before each subscriber and again just before the claim. The
+   service-role client bounds each database request to 10 s
+   ([lib/supabase/fetch.ts](lib/supabase/fetch.ts)). Subscribers not started are
+   counted in `remaining`. They are not re-run the same day (a second cron would
+   be a schedule change); the next scheduled run takes those waiting longest
+   first.
 6. **Per subscriber**:
    - Not eligible → log `skipped` with the reason, continue.
    - No recent articles → log `skipped` / `no-recent-articles`.
-   - Load already-sent links from `newsletter_sent_articles` for this subscription.
+   - Load links sent to this subscription in the last 8 days from
+     `newsletter_sent_articles`, in pages of up to 1,000 rows until exhausted.
+     A lookup error → log `skipped` / `sent-history-unavailable`, send nothing.
+   - Load this subscriber's personalization profile (§10.4).
    - Select articles (§10.5). Empty → log `skipped` / `all-articles-already-sent`.
    - Ensure an unsubscribe token: reuse the existing one, or generate a UUID
      (dashes stripped) with a `.is("unsubscribe_token", null)` guard so two
-     concurrent runs can't overwrite each other. Failure → log `failed`.
-   - Build a tracking context `{ sendLogId: crypto.randomUUID(), subscriptionId, email }`,
-     render HTML + text, POST to Resend with an `Idempotency-Key` and
-     `List-Unsubscribe` / `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers.
-   - On success: log `sent`, insert one `newsletter_sent_articles` row per article,
-     and update `last_sent_at` / `last_status` / clear `last_error`.
-   - On failure: log `failed` with the Resend error (truncated to 1000 chars) and
-     record `last_error`.
-7. Returns a summary: `{ attempted, eligible_users, failed, sent, skipped }`.
+     concurrent runs can't overwrite each other. If the guarded write updates no
+     row, re-read and use the stored token. Failure → log `failed`.
+   - Build a tracking context `{ sendLogId: crypto.randomUUID() }` and render HTML + text.
+     Tracking URLs carry only that send-log id (plus, for clicks, the destination URL);
+     the open and click routes look up the subscriber from the send log.
+   - **Claim** the subscription: set `last_sent_at` to the run's timestamp only if
+     it still holds the value loaded in step 2 (compare-and-set). No row updated →
+     log `skipped` / `claimed-by-another-run`, send nothing. A claim error → log
+     `failed` / `claim-failed`, send nothing.
+   - POST to Resend with `Idempotency-Key: newsletter-<subscription id>-<New York
+     date, YYYY-MM-DD>` and `List-Unsubscribe` /
+     `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers. Every attempt
+     for a subscriber on one New York day carries the same key. A 429 response
+     is retried once with the same `Idempotency-Key`, after the `Retry-After`
+     delay (at most 10 s, 2 s if absent); a second failure counts as below.
+   - On an idempotency conflict (HTTP 409): send nothing more, keep the claim,
+     log `skipped` / `idempotency-conflict` and count the subscriber in
+     `skipped`, not in `sent` or `failed`.
+   - On success (any 2xx): log `sent`, insert one `newsletter_sent_articles` row
+     per article, and update `last_sent_at` / `last_status` / clear `last_error`.
+     If any of these writes fails, the claim stays and the subscriber is counted
+     in `partial` (and in `sent`).
+   - On a definite rejection (a 4xx other than 409, including a second 429) or a
+     failure to connect (DNS failure, refused connection or connect timeout):
+     release the claim (restore `last_sent_at`, only if it still holds this run's
+     value), log `failed` with the Resend error (truncated to 1000 chars) and
+     record `last_error`, so a later run can deliver.
+   - On an unclear outcome (timeout, a network error after the request may have
+     been sent, or a 5xx): keep the claim and record the send as for a success,
+     sent-article rows included, so its links work and its stories are not
+     repeated. The send log and subscription have status `sent` with
+     `provider-response-unknown: <detail>` in `error` / `last_error`.
+   - After 3 unclear outcomes in a row, stop claiming new subscribers
+     (`stoppedReason: "provider-unavailable"`). Any clear provider response
+     restarts the count.
+7. **Retry unconfirmed sends** — before finishing, each unclear send is retried
+   once, if 60 s of the budget remain, with the same `Idempotency-Key` and the
+   identical request body. A 2xx (new or replayed) or a 409 confirms it: it
+   counts in `sent` and the note is cleared. Anything else leaves it unconfirmed.
+8. Returns a summary:
+   `{ attempted, eligible_users, failed, partial, remaining, sent, skipped }`,
+   plus `unconfirmed` and `unconfirmedSubscriptionIds` when sends stay
+   unconfirmed, and `stoppedReason` when the provider stopped the run. HTTP 500
+   if `remaining > 0`, `partial > 0`, or sends failed or stayed unconfirmed and
+   none succeeded; otherwise 200. A dry run returns 500 only for `remaining > 0`.
+
+**Sentry Crons.** When Sentry is enabled, every authorized run checks in to the
+monitor `newsletter-send` (schedule `0 13 * * *`, UTC): `in_progress` at the
+start, then `ok`, or `error` when the response is not 2xx or the run throws. The
+monitor is created by the first check-in, with a 60-minute check-in margin and a
+6-minute maximum runtime, so a missed, stuck or failed run raises an alert. Keep
+the schedule in step with [vercel.json](vercel.json). Alert routing is configured
+in Sentry.
+
+**Health.** `/api/health/newsletter` reports `appBaseUrlConfigured`,
+`resendConfigured`, `testGateActive` (`TEST_NEWSLETTER_EMAIL` is set, so only
+that address is sent to), `deliveryMode` (`null` if the delivery settings are
+refused) and `lastSuccessfulSendAt` (newest `sent` row in `email_send_logs`, or
+`null`; unconfirmed sends are `sent` rows, so they count). It returns 503 with
+`ok: false` when the database cannot be read. The endpoint is public, so each
+server instance caches the database check, failures included, for 30 seconds;
+`ok` and `lastSuccessfulSendAt` can be that old.
+
+**Owner check: Resend plan limits.** The code does not know the plan's daily,
+monthly or per-second sending limits. Check in the Resend dashboard that they
+cover the subscriber count; past a quota, sends fail with 429.
+
+**Delivery guarantees.** At most one email per subscriber per New York day, and
+no repeat within the subscriber's cadence after an unclear provider response. A
+provider outage can delay or skip a reader's email but never duplicates it.
+Overlapping runs cannot both send to a subscriber, and a delivered email keeps
+its claim even when recording it fails. This is not an exactly-once guarantee:
+
+- An unconfirmed email may never have reached Resend. It is still recorded as
+  sent, so that subscriber misses that email.
+- A run killed between the claim and the send leaves the claim in place, so that
+  subscriber misses that send window.
+- After a `partial` send, the send log or sent-article rows may be missing. The
+  claim blocks a repeat only for the subscriber's frequency window.
 
 Sender identity is hardcoded: `Kicker News <latest@kicker.news>`.
 
@@ -578,11 +709,11 @@ read or save `sort_order` and saved-story categories.
 
 ### 10.4 Personalization profile
 
-Built in `getPersonalizationMaps()` and assembled per subscriber in
-`getPersonalizationProfile()`. Click history is gathered by **three independent
-keys** and merged — `subscription_id`, `user_id`, and lowercased `email` (500 rows
-each, newest first) — so history survives a subscription being recreated or an
-account being linked after the fact.
+Built per subscriber in `getPersonalizationProfile()`, reading only that
+subscriber's rows. Click history is gathered by **three independent keys** and
+merged — `subscription_id`, `user_id`, and lowercased `email` (all rows, newest
+first, in pages of 1,000) — so history survives a subscription being recreated or
+an account being linked after the fact.
 
 ```ts
 type PersonalizationProfile = {
@@ -617,11 +748,21 @@ Ties break by newer `publishedAt`, then by original index (stable).
 
 `resolveNewsletterArticleSelection()` decides what actually ships:
 
-- Always filters out links already in `newsletter_sent_articles` for that
-  subscription — **no article is ever sent twice.**
-- `all_missed` mode → every unsent recent article, newest first, **uncapped**.
-- `personalized` mode → ranked, diversified, capped at
-  `NEWSLETTER_ARTICLE_LIMIT = 20`.
+- Always filters out links recorded in `newsletter_sent_articles` for that
+  subscription in the last 8 days (longer than the longest article window). If
+  that history cannot be read, nothing is sent. An article can still repeat if its
+  row was never written (a `partial` send, §10.3); no database constraint enforces
+  uniqueness.
+- Every mode is capped at `NEWSLETTER_ARTICLE_LIMIT = 40` stories.
+- `all_missed` mode → unsent stories in the window, newest first.
+- `personalized` mode → ranked and diversified.
+- When more stories qualify, the email says how many more there are and links to
+  the site homepage (`APP_BASE_URL`) through click tracking. Homepage clicks do
+  not count towards personalization.
+- **Overflow is not carried over.** Only listed stories are recorded as sent, but
+  the next window starts at this send, so a later email does not include the
+  unlisted ones unless their feed gives them a newer publish date. Readers reach
+  them through the "see all" link, while they are still in the feeds.
 - **Personalization gate:** personalized mode silently falls back to `all_missed`
   until the user has clicked **5 unique newsletter articles**
   (`PERSONALIZATION_MIN_UNIQUE_CLICKS`). Repeat clicks on the same article count
@@ -648,7 +789,11 @@ Both include:
   bottom.
 - `NEWSLETTER_MAILING_ADDRESS` in the footer when configured (CAN-SPAM).
 - A 1×1 tracking pixel when tracking context is present.
-- Subject line: `Kicker News: N stories from the last 24 hours` (singular-aware).
+- Subject line: `Kicker News: today's N stories` or `Kicker News: this week's N
+  stories` (singular-aware). The heading and intro line, in HTML and plain text,
+  say "since yesterday" (daily) or "from the past week" (weekly).
+- Indentation is stripped from the HTML, and click-tracking URLs carry no title,
+  to keep a full email under Gmail's ~102 KB clipping limit.
 - Dates rendered in `America/New_York`.
 - New York Times stories labeled **Subscription required** in HTML and plain text.
 - With `sort_order = "category"`, alphabetical category headings in both formats
@@ -666,30 +811,36 @@ sponsor is injected at the midpoint, and only when there are more than 3 article
 | URL builder | Produces |
 |---|---|
 | `buildNewsletterUnsubscribeUrl(token)` | `{base}/api/unsubscribe?token=…` |
-| `buildOpenTrackingUrl(tracking)` | `{base}/api/newsletter/open?sendLogId&subscriptionId&email` |
-| `buildTrackedUrl(dest, tracking, title, source)` | `{base}/api/newsletter/click?…&url=dest` |
+| `buildOpenTrackingUrl(tracking)` | `{base}/api/newsletter/open?sendLogId` |
+| `buildTrackedUrl(dest, tracking)` | `{base}/api/newsletter/click?sendLogId&url=dest` |
 
 `getAppBaseUrl()` reads `APP_BASE_URL`, falls back to `http://localhost:3000` in
 development, and **throws in production if unset** — a deliberate fail-fast so
 nobody ships emails with broken links.
 
-- **[/api/newsletter/open](app/api/newsletter/open/route.ts)** — inserts into
-  `email_open_events` (with user-agent and IP from `x-forwarded-for` / `x-real-ip`),
-  retries without those columns if the insert fails, then always returns a 43-byte
-  transparent GIF with `Cache-Control: no-store`.
-- **[/api/newsletter/click](app/api/newsletter/click/route.ts)** — validates the
-  destination is `http`/`https` (retrying with `encodeURI` for unescaped URLs),
-  inserts into `email_click_events` with article link/title/source, then 302s to the
-  destination. An invalid destination returns 400 — the redirect is never blind.
-- **[/api/unsubscribe](app/api/unsubscribe/route.ts)** — `GET` redirects to
-  `/unsubscribe/success?status=success|invalid|error`; `POST` implements RFC 8058
-  one-click and returns bare status codes (200/400/404/500) with no body. Both look
-  the token up with the admin client and set `is_active = false`.
+Tracking routes trust only the send log id
+([lib/newsletter-tracking.ts](lib/newsletter-tracking.ts)): the subscriber comes
+from `email_send_logs`, and other query parameters are ignored.
 
-The older [/api/email-open](app/api/email-open/route.ts) and
-[/api/email-click](app/api/email-click/route.ts) routes use short `sid`/`sub` params
-and remain for backward compatibility with any already-delivered email. Nothing
-currently generates links to them.
+- **[/api/newsletter/open](app/api/newsletter/open/route.ts)** — for a known send
+  log, inserts into `email_open_events` (with user-agent and IP from
+  `x-forwarded-for` / `x-real-ip`), retrying without those columns if the insert
+  fails. Always returns a 43-byte transparent GIF with `Cache-Control: no-store`.
+- **[/api/newsletter/click](app/api/newsletter/click/route.ts)** — records a click
+  and 302s only to an article in `newsletter_sent_articles` for that send log, a
+  newsletter sponsor CTA URL, or the `APP_BASE_URL` homepage. Anything else,
+  including a lookup error, goes to the homepage with nothing recorded.
+- **[/api/unsubscribe](app/api/unsubscribe/route.ts)** — `GET`/`HEAD` change
+  nothing and serve a confirmation form. The confirmed form `POST` sets
+  `is_active = false` and redirects to
+  `/unsubscribe/success?status=success|invalid|error`; an RFC 8058 one-click
+  `POST` does the same and returns bare status codes (200/400/404/503). A missing
+  service key or a database outage shows "Please try again later" (one-click: 503).
+  In the same cases a click goes to the homepage and an open still returns the pixel.
+
+The older [/api/email-open](app/api/email-open/route.ts) returns the pixel without
+recording, and [/api/email-click](app/api/email-click/route.ts) (`sid`/`url`)
+follows the click rules above. Nothing currently generates links to them.
 
 ### 10.8 Two subscription endpoints
 
@@ -736,24 +887,30 @@ of erroring.
 |---|---|---|---|
 | [/api/news](app/api/news/route.ts) | GET | public | Parsed feed as JSON; honors `fresh`/`refresh`/`checkForUpdates` |
 | [/api/ai/briefing](app/api/ai/briefing/route.ts) | POST | user + origin | On-demand shared AI briefing; disabled by default; no body/query accepted |
+| [/api/ai/ask](app/api/ai/ask/route.ts) | POST | user + origin | Ask Kicker question (`{ "question" }` only); enabled with the AI switch; rate limited |
 | [/api/auth/login](app/api/auth/login/route.ts) | POST | public | Password sign-in; rate limited `auth-login` |
 | [/api/auth/signup](app/api/auth/signup/route.ts) | POST | public | Sign-up; rate limited `auth-signup`; reports `confirmationRequired` |
+| [/api/auth/reset-password](app/api/auth/reset-password/route.ts) | POST | public | Sends a password reset email; rate limited since ticket 40 |
+| [/api/auth/update-password](app/api/auth/update-password/route.ts) | POST | user | Sets a new password; rate limited since ticket 40 |
+| [/auth/confirm](app/auth/confirm/page.tsx) | GET (page) | link | Emailed link landing page; verifies nothing itself and shows a button |
+| [/auth/confirm/verify](app/auth/confirm/verify/route.ts) | POST | link fields | Form post from the button on `/auth/confirm`, carrying the link's fields; rate limited since ticket 40 |
 | [/api/newsletter/subscribe](app/api/newsletter/subscribe/route.ts) | POST | user | Subscribe / reactivate; rate limited `newsletter-subscribe` |
 | [/api/newsletter-subscriptions](app/api/newsletter-subscriptions/route.ts) | POST, PUT, DELETE | user | Full subscription settings CRUD |
 | [/api/send-newsletter](app/api/send-newsletter/route.ts) | GET | `CRON_SECRET` | Cron send orchestrator; optional `?email=` restricts to one active subscriber |
-| [/api/unsubscribe](app/api/unsubscribe/route.ts) | GET, POST | token | Redirect flow + RFC 8058 one-click |
+| [/api/unsubscribe](app/api/unsubscribe/route.ts) | GET, HEAD, POST | token | GET/HEAD: redirect flow; POST: RFC 8058 one-click |
 | [/api/newsletter/open](app/api/newsletter/open/route.ts) | GET | none | Open pixel |
 | [/api/newsletter/click](app/api/newsletter/click/route.ts) | GET | none | Click redirect + logging |
-| [/api/email-open](app/api/email-open/route.ts), [/api/email-click](app/api/email-click/route.ts) | GET | none | Legacy tracking (`sid`/`sub` params) |
+| [/api/email-open](app/api/email-open/route.ts) | GET | none | Legacy: returns the pixel without recording anything |
+| [/api/email-click](app/api/email-click/route.ts) | GET | none | Legacy tracking redirect (`sid`/`url` params) |
 | [/api/email-analytics](app/api/email-analytics/route.ts) | GET | user | User-scoped analytics aggregates |
 | [/api/health](app/api/health/route.ts) | GET | public | Liveness — best default uptime monitor |
-| [/api/health/newsletter](app/api/health/newsletter/route.ts) | GET | public | Reports whether `RESEND_API_KEY` and `APP_BASE_URL` are configured (booleans only, no secrets) |
+| [/api/health/newsletter](app/api/health/newsletter/route.ts) | GET | public | Newsletter configuration, delivery mode, test gate and last successful send (§10.3; no addresses, ids or secrets) |
 
 ---
 
 ## 13. Database Schema (as used by the code)
 
-Eight tables. Two incremental migrations are checked in; the base schema is
+Eight tables. Three incremental migrations are checked in; the base schema is
 managed in the Supabase project:
 
 - [20260424_add_newsletter_article_mode.sql](supabase/migrations/20260424_add_newsletter_article_mode.sql)
@@ -763,6 +920,12 @@ managed in the Supabase project:
   CHECK allowing `default` or `category`) and nullable `saved_articles.category`
   with a CHECK for the ten category keys. Apply it before deploying category
   settings and saved-story changes. Existing subscribers retain their old order.
+- [20261213_add_saved_article_length_limits.sql](supabase/migrations/20261213_add_saved_article_length_limits.sql)
+  adds a `NOT VALID` CHECK on `saved_articles` text lengths (`title` 500,
+  `article_link` 2048, `source` 200, `summary` 2000): existing rows are left
+  alone and every new write is checked. It sets `lock_timeout = '5s'`, so it
+  fails instead of blocking the table behind a long transaction; if it times
+  out, run the whole file again at a quiet time.
 
 | Table | Columns the code reads/writes |
 |---|---|
@@ -819,6 +982,9 @@ whichever providers are configured: `window.dataLayer` (GTM, always), Plausible
 with `pathname`, a `viewport` bucket (mobile <640, tablet <1024, desktop), and
 `viewport_width`.
 
+The app loads none of those provider scripts, so the three variables are currently
+inert: no event reaches Plausible, GA4 or PostHog.
+
 Events currently emitted: `page_view`, `article_original_click`,
 `article_share_channel_click`, `saved_article_click`, `source_filter_change`,
 `newsletter_signup_submit`, `newsletter_signup_success`, `account_login_attempt`,
@@ -837,14 +1003,20 @@ node or edge config by runtime, exports `onRequestError`),
 and [sentry.edge.config.ts](sentry.edge.config.ts). Sampling is 10 % in production,
 100 % in development; `sendDefaultPii: false` everywhere.
 [next.config.ts](next.config.ts) wraps the config with `withSentryConfig`, enabling
-a `/monitoring` tunnel route (ad-blocker evasion), widened source-map upload, and
-Vercel cron monitors. Source-map upload and release creation run only in builds on
+a `/monitoring` tunnel route (ad-blocker evasion) and widened source-map upload.
+Cron monitoring is explicit, not automatic: `app/api/send-newsletter/route.ts` sends
+Sentry Crons check-ins (in progress, then ok or error) when `NEXT_PUBLIC_SENTRY_DSN`
+is set. `automaticVercelMonitors` is not relied on, because it does not cover App
+Router handlers. Source-map upload and release creation run only in builds on
 Vercel (`VERCEL=1`) with `SENTRY_AUTH_TOKEN` set; local and CI builds never upload,
 even though the Sentry plugin reads a local `.env.sentry-build-plugin` token by itself
 (`tests/sentry-build-config.test.mjs`). Stage C registers the shared [privacy allowlist](lib/sentry.ts) in all three
 runtimes: outgoing request data/headers/cookies, private text, arbitrary context,
 attachments and span payloads are removed. SDK logs, breadcrumbs and replay are
-disabled, reducing general diagnostic detail. Deployed telemetry is not verified.
+disabled, reducing general diagnostic detail. Error events keep each exception's type and
+its stack frames (function, app-relative filename, line, column, `in_app`), never its
+value; they group by type plus the in-app frame nearest the throw. Deployed telemetry is
+not verified.
 
 ### Rate limiting — [lib/ratelimit.ts](lib/ratelimit.ts)
 
@@ -894,7 +1066,8 @@ and `role="search"` / `role="group"` on the filter regions.
 
 ## 17. Environment Variables
 
-Copy [.env.example](.env.example) → `.env.local`.
+Copy [.env.example](.env.example) → `.env.local` for `npm run dev:remote` and local production
+builds. The default `npm run dev` never reads `.env.local` and needs no file.
 
 **Required**
 
@@ -913,12 +1086,17 @@ Copy [.env.example](.env.example) → `.env.local`.
 | `NEWSLETTER_MAILING_ADDRESS` | postal address in the email footer |
 | `TEST_NEWSLETTER_EMAIL` | **restricts sends to one address — clear it for real sends** |
 
+**Required for login and sign-up**
+
+| Var | Notes |
+|---|---|
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | rate limiting fails closed: rate-limited routes return 503 in production without them |
+
 **Recommended**
 
 | Var | Effect if missing |
 |---|---|
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | rate-limited routes return 503 in production |
-| `NEXT_PUBLIC_SENTRY_DSN` | no error reporting |
+| `NEXT_PUBLIC_SENTRY_DSN` | no error reporting (this is the variable that enables Sentry; `SENTRY_DSN` is not used by the app) |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | no source-map upload |
 
 **Optional** — `NEXT_PUBLIC_APP_BASE_URL`, `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`,
@@ -926,21 +1104,42 @@ Copy [.env.example](.env.example) → `.env.local`.
 `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED`, and the ten
 `NEWSLETTER_TOP_SPONSOR_*` / `NEWSLETTER_MID_SPONSOR_*` fields.
 
+**Delivery and shared-Redis controls** — `NEWSLETTER_DELIVERY_MODE` (`live`, `dry-run` or
+`capture`; unset means live only on Vercel production, dry-run elsewhere),
+`RESEND_API_BASE_URL` (loopback base URL, used only in capture mode) and
+`REDIS_KEYSPACE` (server-only; `dev` locally, never copied to Vercel). See
+[Redis keyspaces](docs/REDIS_KEYSPACES.md).
+
+**Inert `NEXT_PUBLIC_*` variables** — `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`,
+`NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_POSTHOG_KEY` (no provider script is
+loaded) and `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED` (the card is not rendered).
+
 ---
 
 ## 18. Development, Testing, Deployment
 
 ```bash
 npm install
-npm run dev          # Next dev server (feeds always fetched fresh in development)
+npm run dev          # isolated local dev server at http://localhost:3000 (never loads .env.local)
+npm run dev:remote   # plain next dev with .env.local: production data, deliberate use only
+npm run dev:check    # sign-up, reset and newsletter checks against the local stack
+npm run local:accounts   # local test accounts (kicker-local+ addresses only)
+npm run local:newsletter # send due local newsletters to Mailpit
+npm run stack:start  # local Supabase/Mailpit stack (needs Docker Desktop)
 npm run lint         # ESLint 9 flat config, next/core-web-vitals + next/typescript
 npx tsc --noEmit     # type check
-npm test             # Node test runner
+npm test             # Node test runner (unit tests, mocked services)
+npm run test:e2e     # public browser specs (needs no stack)
+npm run test:e2e:all # all browser projects, including backend (needs the local Supabase stack)
+npm run ui-evidence  # screenshots and axe counts in ui-evidence/
 npm run build        # production build
 ```
 
-**Tests** — 148 tests across 21 files in [tests/](tests/), verified with `npm test`
-on November 13, 2026 using Node 24.12.0. The package script runs
+Browser coverage and the local stack are described in
+[docs/readiness/E2E_COVERAGE.md](docs/readiness/E2E_COVERAGE.md).
+
+**Tests** — the unit suite is the `tests/*.test.mjs` files in [tests/](tests/). Run it with
+`npm test`. The package script runs
 `node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs`.
 There is no test framework or mocking-library dependency. Pure modules use explicit
 `.ts` imports (`allowImportingTsExtensions` is on); route tests also use TypeScript
@@ -993,7 +1192,8 @@ Its cleanup removes the temporary route and generated route types. The initial d
 validation is recorded in the performance and AI pre-deployment reviews.
 
 **CI** — [.github/workflows/ci.yml](.github/workflows/ci.yml) runs lint → tsc → test
-→ build on every PR and every push to `main`, Node 24.
+→ build → production audit on every PR and every push to `main`, Node 24, plus a
+separate browser job that runs `npm run test:e2e`.
 
 **Deploy** — Vercel. Set all production env vars before the first deploy, verify the
 Resend sending domain (SPF, DKIM, DMARC), and confirm `CRON_SECRET` matches what the
@@ -1109,8 +1309,10 @@ are part of this feature.
 - [AI assistance and development provenance](docs/AI_DEVELOPMENT.md)
 - [Separate repository follow-up tickets](docs/FOLLOW_UP_ISSUES.md): Sentry sanitizer
   registration, App Router cron monitoring, effective cache documentation, and
-  newsletter duplicate-send guarantees. Security concerns were investigated for the
-  new path; deployed telemetry verification remains a production rollout requirement.
+  newsletter duplicate-send guarantees. Sentry sanitizer registration and cron
+  check-ins are now done in code (ticket 12); only verification on a deployment
+  remains open. Security concerns were investigated for the new path; deployed
+  telemetry verification remains a production rollout requirement.
 
 Deterministic tests mock model/auth/Redis boundaries. The real-component Chrome
 check is `node scripts/validate-ai-briefing-ui.mjs`; it intercepts all briefing
@@ -1132,8 +1334,9 @@ failures return a sanitized retryable 503 rather than escaping as a 500.
 
 See [Redis keyspaces](docs/REDIS_KEYSPACES.md) for exact prefixes, tests and the
 unapproved future production rollover. Local use requires `REDIS_KEYSPACE=dev`;
-Vercel's server-provided `VERCEL_ENV` selects dev/preview/production. Missing or
-conflicting selection with configured Redis fails closed. IP limiter keys and all
+Vercel's server-provided `VERCEL_ENV` selects dev/preview/production. The
+production keys also require a production build (`NODE_ENV=production`). Missing
+or conflicting selection with configured Redis fails closed. IP limiter keys and all
 AI cache, RSS snapshot, user limit, daily budget, lease and cooldown keys use this
 policy. Dev and preview have separate prefixes and AI hash tags; production keeps
 `@upstash/ratelimit` and `kicker:{ai-briefing}:v1:` unchanged. Legacy keys must not
@@ -1195,8 +1398,9 @@ The Stage C Lua passed 18/18 checks on a disposable local Redis through the real
 Upstash client (`scripts/verify-ask-redis-local.mjs`). Sentry privacy was checked
 through the real SDK (`scripts/verify-sentry-privacy-local.mjs`, also run by
 `npm test`). The mocked Chrome check is `node scripts/validate-ask-kicker-ui.mjs`;
-it intercepts every AI request at the network layer. There is still no enabled
-environment, live Ask test, deployment or production data change. See
+it intercepts every AI request at the network layer. Before the November 15, 2026
+release there was no enabled environment, live Ask test, deployment or production data
+change. See
 [Stage D and the remaining production steps](docs/ASK_KICKER_AI.md#stage-d-dashboard-interface-disabled-by-default).
 
 The live-evaluation readiness review (November 14, 2026) made three changes. Cache

@@ -2,15 +2,7 @@
 
 import { summarizeFeedHealth, type FeedHealthRow } from "@/lib/feed-health";
 import type { FeedStatus } from "@/lib/types";
-import { useSyncExternalStore } from "react";
-
-const noop = () => () => {};
-
-// Times render only after hydration so the server's time zone never leaks into the
-// reader's local display (and never causes a hydration mismatch).
-function useHydrated() {
-  return useSyncExternalStore(noop, () => true, () => false);
-}
+import { useHydrated } from "@/lib/use-hydrated";
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -36,7 +28,7 @@ export function FeedHealthNotice({ status }: { status: FeedStatus | null | undef
       className="rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-sm text-[var(--text-sub)] sm:px-4">
       {summary.rows.length ? (
         <details className="group">
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&::-webkit-details-marker]:hidden">
+          <summary className="hit-target flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&::-webkit-details-marker]:hidden">
             {line}
             <span className="shrink-0 text-xs font-medium text-[var(--accent)]">
               <span className="group-open:hidden">Details</span><span className="hidden group-open:inline">Hide</span>

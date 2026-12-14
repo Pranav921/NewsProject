@@ -23,7 +23,8 @@ function loadRss(fetchImpl, logs = []) {
   return loadAiModule("../../lib/rss.ts", {
     "./news-categories.ts": categories, "./feeds.ts": { RSS_FEEDS: FEEDS }, "./news-updates.ts": updates,
     "./rss-format.ts": format, "./feed-cache.ts": feedCache,
-  }, { fetch: fetchImpl, console: { info() {}, error() {}, warn: (label, data) => logs.push({ label, ...data }) } });
+    "./news-fixture.ts": { readNewsFixtureSnapshot: async () => null },
+  },{ fetch: fetchImpl, console: { info() {}, error() {}, warn: (label, data) => logs.push({ label, ...data }) } });
 }
 
 test("feed failures map to fixed, sanitized categories", () => {
@@ -57,8 +58,11 @@ test("snapshot names unavailable publishers and logs only the failure category",
   assert.ok(!JSON.stringify(logs).match(/https?:|Homepage|fetch failed/), "no URLs, bodies or raw error text in feed logs");
 });
 
-test("a failed refresh keeps last good stories and reports them as stale with their success time", async () => {
+test("a failed refresh keeps last good stories and reports them as stale with their success time", async (t) => {
   let failTech = false;
+  let elapsed = 0;
+  const realNow = Date.now;
+  t.mock.method(Date, "now", () => realNow() + elapsed); // before loadRss, which creates the cache
   const rss = loadRss(async (url) => {
     if (failTech && url.endsWith("tech")) return new Response("Busy", { status: 503 });
     const id = url.includes("moved") ? "m" : url.includes("gone") ? "g" : url.endsWith("tech") ? "tech" : "main";
@@ -68,12 +72,52 @@ test("a failed refresh keeps last good stories and reports them as stale with th
   assert.deepEqual(plain(healthy.feedStatus), { failedFeeds: 0, staleFeeds: 0, issues: [] });
   failTech = true;
   const before = Date.now();
+  elapsed = 21000; // past the forced-refresh throttle
   const snapshot = await rss.getNewsSnapshot({ fresh: true });
   assert.equal(snapshot.articles.length, 4, "the cached technology story is still served (identity and dedupe unchanged)");
   const [issue] = plain(snapshot.feedStatus.issues);
   assert.deepEqual({ ...issue, lastSuccessAt: undefined }, { source: "Working Daily", topic: "technology", state: "stale", lastSuccessAt: undefined });
   assert.ok(Date.parse(issue.lastSuccessAt) <= before, "lastSuccessAt is the earlier successful load");
   assert.deepEqual([snapshot.feedStatus.failedFeeds, snapshot.feedStatus.staleFeeds], [1, 1], "count semantics unchanged for Ask Kicker coverage");
+});
+
+test("a paused attempt is logged as interrupted and retried by the next read", async (t) => {
+  let elapsed = 0;
+  let pause = true;
+  let calls = 0;
+  const logs = [];
+  const realNow = Date.now;
+  t.mock.method(Date, "now", () => realNow() + elapsed);
+  const rss = loadRss(async (url) => {
+    calls++;
+    if (pause && url.endsWith("tech")) {
+      elapsed += 600000;
+      throw Object.assign(new Error("late"), { name: "TimeoutError" });
+    }
+    return new Response(rssXml(url.endsWith("tech") ? "tech" : "main"));
+  }, logs);
+  await rss.getNewsSnapshot();
+  const [entry] = logs;
+  assert.deepEqual([entry.label, entry.reason], ["[rss][feed][unavailable]", "interrupted"]);
+  assert.ok(entry.durationMs >= 600000);
+  pause = false;
+  const before = calls;
+  assert.equal((await rss.getNewsSnapshot()).feedStatus.failedFeeds, 0);
+  assert.ok(calls > before);
+});
+
+test("a reset connection is fetched again without reusing it", async () => {
+  const headers = [];
+  const rss = loadRss(async (url, options) => {
+    if (url.endsWith("tech")) {
+      headers.push(options.headers.Connection);
+      if (headers.length === 1) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    }
+    return new Response(rssXml(url.endsWith("tech") ? "tech" : "main"));
+  });
+  const snapshot = await rss.getNewsSnapshot();
+  assert.equal(snapshot.feedStatus.failedFeeds, 0);
+  assert.deepEqual(headers, [undefined, "close"]);
 });
 
 test("feed-health copy is calm, accurate and groups topics by publisher", () => {

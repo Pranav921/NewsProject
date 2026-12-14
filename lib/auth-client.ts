@@ -1,14 +1,22 @@
 export type AuthResult = { confirmationRequired?: boolean; message?: string };
 
-export async function submitPasswordAuth(
+export function submitPasswordAuth(
   mode: "login" | "signup", email: string, password: string,
   fetcher: typeof fetch = fetch,
 ): Promise<AuthResult> {
+  return postAuth(mode, { email: email.trim(), password }, fetcher);
+}
+
+export async function postAuth(
+  route: "login" | "signup" | "reset-password" | "update-password",
+  body: Record<string, string>,
+  fetcher: typeof fetch = fetch,
+): Promise<AuthResult> {
   try {
-    const response = await fetcher(`/api/auth/${mode}`, {
+    const response = await fetcher(`/api/auth/${route}`, {
       method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email.trim(), password }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(20000),
     });
     let result: { error?: string; message?: string; confirmationRequired?: boolean };

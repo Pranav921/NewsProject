@@ -4,9 +4,11 @@ Stage A implements read-only retrieval; Stage B adds a bounded Claude workflow.
 Stage C wraps them in a disabled-by-default authenticated backend route and
 Ask-only Redis safeguards. Stage D adds the dashboard panel, shown only when the
 same flags are on, and verifies the Stage C Lua against a disposable local Redis and
-Sentry privacy through the real SDK. There is no deployed or enabled Ask feature.
-No paid Ask request, shared/production Redis operation or live telemetry send has
-been performed. Existing authentication, RSS, newsletter and briefing behavior is
+Sentry privacy through the real SDK. Since the November 15, 2026 production release
+(see "Production release" below) Ask Kicker is enabled exactly when the shared AI
+Briefing switch is on (`AI_BRIEFING_ENABLED`, plus `AI_BRIEFING_PRODUCTION_VERIFIED`
+in production). That switch is off by default, so Ask is off by default.
+The paid synthetic evaluation was not run. Existing authentication, RSS, newsletter and briefing behavior is
 preserved. Jump to [Stage D](#stage-d-dashboard-interface-disabled-by-default).
 
 ## Architecture and use
@@ -17,7 +19,7 @@ preserved. Jump to [Stage D](#stage-d-dashboard-interface-disabled-by-default).
 
 The adapter calls existing `getNewsSnapshot()` once, without forcing refresh. That
 function already shares per-feed cache/pending requests, retries failed feeds after
-15 seconds and can return last-good metadata for 30 minutes. No second Ask cache or
+15 seconds and can return last-good metadata for 6 hours. No second Ask cache or
 Redis wrapper is added. Once loaded, all tools use the same frozen snapshot and
 make no network requests. Different server workers still have independent caches.
 No application route calls this loader yet, and tests inject mocked RSS data.
@@ -468,6 +470,9 @@ breadcrumbs and child-span payloads. Standalone spans retain only IDs/timing/sta
 Attachment hints are cleared. SDK logs and browser replay are disabled; application
 Ask metrics remain in the explicit safe logger above. This intentionally reduces
 general Sentry diagnostic detail/grouping to avoid sending arbitrary private text.
+[Dated note, 2026-12-14: this sentence is superseded. Ticket 12 restored grouping:
+the exception type and cleaned, app-relative stack frames are kept (`lib/sentry.ts`),
+and errors group by type and code location. Message and value text are still removed.]
 
 Mocked tests verify hook registration and sentinel removal. Actual deployed Sentry
 envelopes and Vercel platform logging have not been inspected here; third-party
@@ -711,7 +716,7 @@ docker stop kicker-ask-srh kicker-ask-redis && docker network rm kicker-ask-test
 ```
 
 **Sentry, real SDK pipeline.** `scripts/verify-sentry-privacy-local.mjs` initializes
-the real `@sentry/nextjs` 10.51 Node SDK with the app's `sentryPrivacyOptions`, an
+the real `@sentry/nextjs` Node SDK (10.51 when written; the project is now 10.78) with the app's `sentryPrivacyOptions`, an
 in-memory transport and a `.invalid` DSN (no network). It plants one sentinel
 string in the user, tags, extras, contexts, breadcrumbs, request metadata (URL, query,
 cookies, auth headers, body), an attachment, an exception, a message, a raw event,

@@ -7,7 +7,7 @@ export type FeedDefinition = {
 
 // Public, reader-safe feed health: publisher names and timestamps only, never URLs,
 // error text or upstream responses. "unavailable" = no stories from that feed right
-// now; "stale" = its last good stories (under 30 minutes old) are still shown.
+// now; "stale" = its last good stories (under 6 hours old) are still shown.
 export type FeedIssue = {
   source: string;
   topic: string;

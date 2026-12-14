@@ -69,7 +69,7 @@ test("a fatal provider error stops the run: no further attempts, remaining quest
 });
 
 test("the live provider sends the key only in the auth header and never echoes it in errors or CLI output", async () => {
-  const key = "sk-ant-SENTINEL-not-a-real-key";
+  const key = "ask-eval-SENTINEL-not-a-real-key";
   let seen;
   const provider = createLiveProvider(key, async (url, init) => {
     seen = { url: String(url), auth: new Headers(init.headers).get("authorization") ?? new Headers(init.headers).get("x-api-key"), body: init.body };

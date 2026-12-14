@@ -1,0 +1,209 @@
+
+> breaking-news-site@0.1.0 test:e2e:all
+> playwright test --config playwright.all.config.ts
+
+
+Running 81 tests using 1 worker
+
+  ok  1 [desktop] › e2e\a11y.spec.ts:31:5 › 390px › the open auth panel has no serious or critical violations (5.9s)
+  ok  2 [desktop] › e2e\a11y.spec.ts:43:7 › 390px › / has no accessibility violations (9.4s)
+  ok  3 [desktop] › e2e\a11y.spec.ts:43:7 › 390px › /newsletter has no accessibility violations (4.7s)
+  ok  4 [desktop] › e2e\a11y.spec.ts:43:7 › 390px › /privacy has no accessibility violations (4.6s)
+  ok  5 [desktop] › e2e\a11y.spec.ts:43:7 › 390px › /advertise has no accessibility violations (4.9s)
+  ok  6 [desktop] › e2e\a11y.spec.ts:43:7 › 390px › /contact has no accessibility violations (4.8s)
+  ok  7 [desktop] › e2e\a11y.spec.ts:43:7 › 390px › /no-such-page has no accessibility violations (4.6s)
+  ok  8 [desktop] › e2e\a11y.spec.ts:31:5 › 1440px › the open auth panel has no serious or critical violations (5.2s)
+  ok  9 [desktop] › e2e\a11y.spec.ts:43:7 › 1440px › / has no accessibility violations (9.1s)
+  ok 10 [desktop] › e2e\a11y.spec.ts:43:7 › 1440px › /newsletter has no accessibility violations (4.8s)
+  ok 11 [desktop] › e2e\a11y.spec.ts:43:7 › 1440px › /privacy has no accessibility violations (4.5s)
+  ok 12 [desktop] › e2e\a11y.spec.ts:43:7 › 1440px › /advertise has no accessibility violations (4.6s)
+  ok 13 [desktop] › e2e\a11y.spec.ts:43:7 › 1440px › /contact has no accessibility violations (4.6s)
+  ok 14 [desktop] › e2e\a11y.spec.ts:43:7 › 1440px › /no-such-page has no accessibility violations (4.6s)
+  ok 15 [desktop] › e2e\a11y.spec.ts:62:1 › an unknown address shows the branded 404 with a way home (3.2s)
+  ok 16 [desktop] › e2e\a11y.spec.ts:71:1 › phone controls have 44px hit areas (6.1s)
+  ok 17 [desktop] › e2e\a11y.spec.ts:134:1 › phone placeholders reach 4.5:1 against their field (4.5s)
+  ok 18 [desktop] › e2e\a11y.spec.ts:145:1 › reduced motion stops animation, transitions and smooth scrolling (3.8s)
+  ok 19 [desktop] › e2e\filters.spec.ts:15:1 › a card that stays visible keeps its DOM and does not animate again (4.2s)
+  ok 20 [desktop] › e2e\filters.spec.ts:28:1 › the list follows search, category and Clear filters (4.8s)
+  ok 21 [desktop] › e2e\hydration.spec.ts:3:1 › text typed into search before hydration is kept and filters the list (4.0s)
+  ok 22 [desktop] › e2e\hydration.spec.ts:25:5 › browser in America/Los_Angeles › homepage hydrates without errors and shows Eastern times (3.7s)
+  ok 23 [desktop] › e2e\hydration.spec.ts:25:5 › browser in Asia/Tokyo › homepage hydrates without errors and shows Eastern times (3.7s)
+  ok 24 [desktop] › e2e\new-updates.spec.ts:13:5 › desktop › the pill shows the polled stories without another request (4.4s)
+  ok 25 [desktop] › e2e\new-updates.spec.ts:38:5 › desktop › cards already on screen are left alone and only the new ones enter (4.5s)
+  ok 26 [desktop] › e2e\new-updates.spec.ts:66:5 › desktop › a quietly merged recovered feed keeps the loaded cards (4.3s)
+  ok 27 [desktop] › e2e\new-updates.spec.ts:87:5 › desktop › an active category filter is preserved (4.5s)
+  ok 28 [desktop] › e2e\new-updates.spec.ts:13:5 › mobile › the pill shows the polled stories without another request (4.8s)
+  ok 29 [desktop] › e2e\new-updates.spec.ts:38:5 › mobile › cards already on screen are left alone and only the new ones enter (4.4s)
+  ok 30 [desktop] › e2e\new-updates.spec.ts:66:5 › mobile › a quietly merged recovered feed keeps the loaded cards (4.5s)
+  ok 31 [desktop] › e2e\new-updates.spec.ts:87:5 › mobile › an active category filter is preserved (4.6s)
+  ok 32 [desktop] › e2e\newsletter-signup.spec.ts:23:5 › signed out at 390px › /newsletter offers an account instead of a form (3.4s)
+  ok 33 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 390px › "Create a free account" opens the auth panel (3.9s)
+  ok 34 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 390px › "Sign in" opens the auth panel (3.8s)
+  ok 35 [desktop] › e2e\newsletter-signup.spec.ts:23:5 › signed out at 1440px › /newsletter offers an account instead of a form (3.3s)
+  ok 36 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 1440px › "Create a free account" opens the auth panel (4.1s)
+  ok 37 [desktop] › e2e\newsletter-signup.spec.ts:33:7 › signed out at 1440px › "Sign in" opens the auth panel (3.9s)
+[ratelimit][missing-config] {
+  scope: 'auth-login',
+  message: 'Upstash rate limiting is not configured. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.'
+}
+  ok 38 [desktop] › e2e\newsletter-signup.spec.ts:64:3 › signed in › a legacy subscriber resubscribes and manages Daily or Weekly (17.7s)
+  ok 39 [desktop] › e2e\newsletter-signup.spec.ts:106:3 › signed in › a failed save is announced, on a phone-sized form (9.4s)
+  ok 40 [desktop] › e2e\smoke.spec.ts:20:1 › homepage renders the fixture lead and cards (4.1s)
+  ok 41 [desktop] › e2e\smoke.spec.ts:30:1 › the served page lists each story once, for every width (933ms)
+  ok 42 [desktop] › e2e\smoke.spec.ts:36:1 › a signed-out load fetches no Supabase client until sign-in is opened (4.1s)
+  ok 43 [desktop] › e2e\smoke.spec.ts:58:5 › page weight at 390px › small logo, lead image only where it shows, no layout shift (3.1s)
+  ok 44 [desktop] › e2e\smoke.spec.ts:58:5 › page weight at 1440px › small logo, lead image only where it shows, no layout shift (3.4s)
+  ok 45 [desktop] › e2e\smoke.spec.ts:98:1 › pages and API responses carry the security headers (1.2s)
+  ok 46 [desktop] › e2e\smoke.spec.ts:113:1 › share buttons are named after their headline (4.2s)
+  ok 47 [desktop] › e2e\smoke.spec.ts:124:1 › the lead headline is clickable below the desktop layout (4.8s)
+  ok 48 [desktop] › e2e\smoke.spec.ts:140:1 › the lead has a visible Read article link below the desktop layout (4.7s)
+  ok 49 [desktop] › e2e\smoke.spec.ts:154:1 › advertising is a mail link and an address, with no form (2.4s)
+  ok 50 [desktop] › e2e\smoke.spec.ts:168:1 › the share menu works from the keyboard and reports a failed copy (4.5s)
+  ok 51 [desktop] › e2e\smoke.spec.ts:193:1 › the lead share tray is not clipped on tablets (5.4s)
+  ok 52 [desktop] › e2e\smoke.spec.ts:213:1 › a signed-out Save tap brings the sign-in prompt to the reader (3.9s)
+  ok 53 [desktop] › e2e\smoke.spec.ts:222:1 › the story and source count shows at every width (5.0s)
+  ok 54 [desktop] › e2e\smoke.spec.ts:232:1 › filters narrow the list and Clear filters restores it (5.3s)
+  ok 55 [desktop] › e2e\smoke.spec.ts:262:1 › a dead email link opens the sign-in form with a plain message (4.1s)
+  ok 56 [desktop] › e2e\smoke.spec.ts:277:3 › /about renders (2.3s)
+  ok 57 [desktop] › e2e\smoke.spec.ts:277:3 › /privacy renders (2.2s)
+  ok 58 [desktop] › e2e\ui-evidence.spec.ts:481:1 › saves screenshots and a manifest for UI review (5.2m)
+  ok 59 [mobile] › e2e\smoke.spec.ts:20:1 › homepage renders the fixture lead and cards (4.0s)
+  ok 60 [mobile] › e2e\smoke.spec.ts:30:1 › the served page lists each story once, for every width (986ms)
+  ok 61 [mobile] › e2e\smoke.spec.ts:36:1 › a signed-out load fetches no Supabase client until sign-in is opened (4.3s)
+  -  62 [mobile] › e2e\smoke.spec.ts:58:5 › page weight at 390px › small logo, lead image only where it shows, no layout shift
+  -  63 [mobile] › e2e\smoke.spec.ts:58:5 › page weight at 1440px › small logo, lead image only where it shows, no layout shift
+  ok 64 [mobile] › e2e\smoke.spec.ts:98:1 › pages and API responses carry the security headers (957ms)
+  ok 65 [mobile] › e2e\smoke.spec.ts:113:1 › share buttons are named after their headline (3.6s)
+  -  66 [mobile] › e2e\smoke.spec.ts:124:1 › the lead headline is clickable below the desktop layout
+  -  67 [mobile] › e2e\smoke.spec.ts:140:1 › the lead has a visible Read article link below the desktop layout
+  ok 68 [mobile] › e2e\smoke.spec.ts:154:1 › advertising is a mail link and an address, with no form (2.2s)
+  ok 69 [mobile] › e2e\smoke.spec.ts:168:1 › the share menu works from the keyboard and reports a failed copy (4.5s)
+  -  70 [mobile] › e2e\smoke.spec.ts:193:1 › the lead share tray is not clipped on tablets
+  ok 71 [mobile] › e2e\smoke.spec.ts:213:1 › a signed-out Save tap brings the sign-in prompt to the reader (3.9s)
+  -  72 [mobile] › e2e\smoke.spec.ts:222:1 › the story and source count shows at every width
+  ok 73 [mobile] › e2e\smoke.spec.ts:232:1 › filters narrow the list and Clear filters restores it (5.0s)
+  ok 74 [mobile] › e2e\smoke.spec.ts:262:1 › a dead email link opens the sign-in form with a plain message (4.3s)
+  ok 75 [mobile] › e2e\smoke.spec.ts:277:3 › /about renders (2.2s)
+  ok 76 [mobile] › e2e\smoke.spec.ts:277:3 › /privacy renders (2.2s)
+  ok 77 [backend] › e2e\backend\auth-journey.spec.ts:20:1 › the email-link button is sent once, and works again on a restored page (3.5s)
+[browser] Detected `scroll-behavior: smooth` on the `<html>` element. To disable smooth scrolling during route transitions, add `data-scroll-behavior="smooth"` to your <html> element. Learn more: https://nextjs.org/docs/messages/missing-data-scroll-behavior
+  ok 78 [backend] › e2e\backend\auth-journey.spec.ts:46:1 › a reader signs up, confirms, resets the password and signs back in (33.2s)
+  ok 79 [backend] › e2e\backend\backend-smoke.spec.ts:5:1 › a confirmed user signs in through the UI and is cleaned up (5.5s)
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <RedirectErrorBoundary router={{...}}>
+      <InnerLayoutRouter url="/" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+        <SegmentViewNode type="page" pagePath="page.tsx">
+          <SegmentTrieNode>
+          <Home>
+            <div className="mx-auto fl...">
+              <script>
+              <DashboardView aiBriefingEnabled={false} askKickerEnabled={false} articles={[...]} feedErrorMessage={null} ...>
+                <AppShell>
+                <main className="flex flex-col">
+                  <h1>
+                  <NewArticlesPrompt>
+                  <section className="mt-3">
+                    <NewsFeed activeShellTab="feed" articles={[...]} feedErrorMessage={null} ...>
+                      <div className="space-y-5 ..." ref={{current:null}}>
+                        <section className="border-y b...">
+                          <div className={"flex fle..."} role="search" aria-label="News feed ...">
+                            <div className="xl:w-[310p...">
+                              <label>
+                              <div className="relative">
+                                <span>
+                                <input
+                                  id="article-search"
+                                  ref={{current:null}}
+                                  className="min-h-11 w-full rounded-[8px] md:min-h-10 border border-[var(--border)] b..."
+                                  type="search"
+                                  placeholder="Search headlines, sources..."
+                                  value=""
+                                  onChange={function onChange}
+-                                 style={{caret-color:"transparent"}}
+                                >
+                            ...
+                          ...
+                        ...
+              ...
+        ...
+      ...
+ 
+[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <ErrorBoundary errorComponent={undefined} errorStyles={undefined} errorScripts={undefined}>
+      <LoadingBoundary name="account/" loading={null}>
+        <HTTPAccessFallbackBoundary notFound={undefined} forbidden={undefined} unauthorized={undefined}>
+          <RedirectBoundary>
+            <RedirectErrorBoundary router={{...}}>
+              <InnerLayoutRouter url="/account#n..." tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+                <SegmentViewNode type="page" pagePath="account/pa...">
+                  <SegmentTrieNode>
+                  <AccountPage>
+                    <main className="mx-auto fl...">
+                      <div>
+                      <section>
+                      <AccountSettings email="kicker-e2e..." initialAlertKeywords={[...]} initialEmailSendLogs={[...]} ...>
+                        <div className="space-y-5">
+                          <section>
+                          <section>
+                          <section>
+                          <section id="newsletter" className="editorial-...">
+                            <p>
+                            <h2>
+                            <p>
+                            <p>
+                            <div className="mt-4">
+                              <label>
+                              <input
+                                id="newsletter-email"
+                                className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 ..."
+                                type="email"
+                                value="kicker-e2e+mxmjffb1-441686f7-journey@example.test"
+                                readOnly={true}
+-                               style={{caret-color:"transparent"}}
+                              >
+                            <label className="mt-5 flex ...">
+                              <input
+                                className="h-4 w-4 rounded border-slate-300 text-slate-900 focus-visible:outline-2 foc..."
+                                type="checkbox"
+                                checked={true}
+                                onChange={function onChange}
+-                               style={{caret-color:"transparent"}}
+                              >
+                              ...
+                            ...
+                          ...
+                ...
+              ...
+    ...
+ 
+  ok 80 [backend] › e2e\backend\newsletter-journey.spec.ts:84:1 › a reader subscribes, reads, leaves, returns and is removed (42.1s)
+  ok 81 [backend] › e2e\backend\saved-stories.spec.ts:20:1 › a signed-in reader can open Saved stories at every width (14.3s)
+
+  Slow test file: [desktop] › e2e\ui-evidence.spec.ts (5.2m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  6 skipped
+  75 passed (13.5m)

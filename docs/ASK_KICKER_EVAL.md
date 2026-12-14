@@ -244,13 +244,12 @@ $env:NEXT_PUBLIC_APP_BASE_URL = "http://localhost:3000"
 $env:AI_BRIEFING_ENABLED = "true"              # shared AI switch (the Briefing panel also shows; don't click it)
 $env:AI_BRIEFING_MODEL = "claude-haiku-5-5"
 $env:NEXT_PUBLIC_SENTRY_DSN = ""               # no events to live Sentry during this check
-npm run dev
+npm run dev:remote
 ```
 
-Shell values take precedence over `.env.local`. This was verified with the real
-`@next/env` against a fake `.env.local` containing a shared Upstash URL, a Sentry DSN
-and `REDIS_KEYSPACE=prod-legacy`: every shell value won, and the empty DSN stayed
-empty, which disables Sentry. Open exactly `http://localhost:3000` (another host
+The command above must be `npm run dev:remote`, not `npm run dev`: the isolated `npm run dev`
+blanks the AI, Upstash and `REDIS_KEYSPACE` variables, so Ask cannot run under it. `dev:remote`
+reads `.env.local` and lets these shell values override it. The empty DSN disables Sentry. Open exactly `http://localhost:3000` (another host
 fails the origin check). Sign in, ask one question, and check the citations and
 coverage panel. Then **reload the page** and ask the identical question within about
 a minute: the server should report **Saved answer (no new AI request)**. Feeds refresh

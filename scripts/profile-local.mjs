@@ -93,10 +93,10 @@ try {
     await evaluate("(() => { const el=document.getElementById('category-filter'); el.value='technology'; el.dispatchEvent(new Event('change',{bubbles:true})); })()");
     await until(() => evaluate("document.querySelectorAll('article').length > 0 && document.querySelectorAll('article').length <= 60"), "category filtering resets pagination");
     metrics.paginationAndFilterPassed = true;
-    await evaluate("document.querySelector('[aria-label=\"Refresh headlines\"]').click()");
-    await until(() => evaluate("!document.querySelector('[aria-label=\"Refresh headlines\"]').disabled"), "manual refresh completes");
+    await evaluate("document.querySelector('[data-refresh-news]').click()");
+    await until(() => evaluate("!document.querySelector('[data-refresh-news]').disabled"), "manual refresh completes");
     const articleCount = await evaluate("document.querySelectorAll('article').length");
-    await evaluate("window.__mockEmptyNews=true; document.querySelector('[aria-label=\"Refresh headlines\"]').click()");
+    await evaluate("window.__mockEmptyNews=true; document.querySelector('[data-refresh-news]').click()");
     await until(() => evaluate("document.body.textContent.includes('Keeping the current stories')"), "empty refresh reports failure");
     assert.equal(await evaluate("document.querySelectorAll('article').length"), articleCount);
     metrics.manualRefreshAndFailureRecoveryPassed = true;

@@ -77,7 +77,7 @@ export async function GET(request: Request) {
 
   if (!user) {
     return NextResponse.json(
-      { message: "You must be logged in to view analytics." },
+      { message: "You must be signed in to view analytics." },
       { status: 401 },
     );
   }
@@ -106,15 +106,7 @@ export async function GET(request: Request) {
   ].filter(Boolean);
 
   if (subscriptionErrors.length > 0) {
-    console.error(
-      "[email-analytics][subscriptions]",
-      subscriptionErrors.map((error) => ({
-        code: error?.code ?? null,
-        details: error?.details ?? null,
-        hint: error?.hint ?? null,
-        message: error?.message ?? "Unknown Supabase error.",
-      })),
-    );
+    subscriptionErrors.forEach((error) => logSupabaseQueryError("subscriptions", error!));
 
     return NextResponse.json(
       {
@@ -186,15 +178,7 @@ export async function GET(request: Request) {
   ].filter(Boolean);
 
   if (dataErrors.length > 0) {
-    console.error(
-      "[email-analytics][scoped-data]",
-      dataErrors.map((error) => ({
-        code: error?.code ?? null,
-        details: error?.details ?? null,
-        hint: error?.hint ?? null,
-        message: error?.message ?? "Unknown Supabase error.",
-      })),
-    );
+    dataErrors.forEach((error) => logSupabaseQueryError("scoped-data", error!));
 
     return NextResponse.json(
       {
@@ -247,7 +231,10 @@ export async function GET(request: Request) {
       {
         active_subscriptions: subscriptions.filter((subscription) => subscription.is_active)
           .length,
-        total_articles_sent: sumNumbers(rangedLogs, "article_count"),
+        total_articles_sent: sumNumbers(
+          rangedLogs.filter((row) => row.status === "sent"),
+          "article_count",
+        ),
         total_failed: countByStatus(rangedLogs, "failed"),
         total_sent: countByStatus(rangedLogs, "sent"),
         total_skipped: countByStatus(rangedLogs, "skipped"),

@@ -166,11 +166,14 @@ Do not rotate credentials, change Vercel settings, push, deploy or call Claude a
 part of these automated/browser checks. Shared Redis remains logical keyspace
 separation, not credential or resource isolation. The previously documented global
 Sentry sanitization follow-up is not resolved or deployed by this UI refinement.
+[Dated note, 2026-12-14: the sanitizer is now registered in all three runtimes by
+`lib/sentry.ts`, resolved by ticket 12 and later work; ticket 41 corrected the
+docs. Deployed telemetry is still unverified. See FOLLOW_UP_ISSUES.md.]
 
 ## Concrete pre-push plan
 
 Verified GitHub account: `Pranav921`, with repository push permission. Commit author
-configuration: `Pranav921 <pranav.ar921@gmail.com>`. HTTPS GitHub credentials come
+configuration: `Pranav921` (address omitted). HTTPS GitHub credentials come
 from the host-specific `gh auth git-credential` helper, overriding the generic
 Git Credential Manager helper. No identity/remote change is proposed.
 
@@ -211,7 +214,10 @@ fallback), server-only `ANTHROPIC_API_KEY`, provider `anthropic`, configured mod
 Both AI flags default to false; actual deployed flags must be inspected, not assumed.
 Preserve newsletter/cron/analytics credentials and schedules. Global Sentry sanitizer
 registration is still absent in repository configs; feature-local sanitized logs
-do not establish global redaction. Resolve or explicitly review that production
+do not establish global redaction. [Dated note, 2026-12-14: this finding is resolved
+in code. `lib/sentry.ts` is registered in the server, edge and browser configs (ticket
+12 and later work). Ticket 41 only corrected the docs; deployed telemetry remains
+unverified.] Resolve or explicitly review that production
 security gate before paid/live AI verification or the future Ask surface.
 
 For a rollout with no unapproved generation, obtain separate approval to deploy
