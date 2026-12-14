@@ -157,7 +157,7 @@ Vercel → the Kicker News project → **Settings**.
    | `RESEND_API_KEY`, `NEWSLETTER_MAILING_ADDRESS` | Set |
    | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Set. Sign-in, sign-up, password reset, emailed links and newsletter sign-up need them; without Upstash they refuse requests on purpose |
    | `REDIS_KEYSPACE` | Unset, or `prod-legacy` (any other value stops the app on purpose) |
-   | `NEXT_PUBLIC_SENTRY_DSN` | Set (this is the variable that turns error reporting on) |
+   | `NEXT_PUBLIC_SENTRY_DSN` | Set. This is the only variable that turns Sentry on: it alone turns on error reporting and the newsletter Crons check-ins. `SENTRY_DSN` is not read, so a project that sets only `SENTRY_DSN` reports nothing. A change takes effect after a redeploy |
    | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set (used at build time) |
    | `NEWSLETTER_DELIVERY_MODE` | Unset (production then sends for real) |
    | `TEST_NEWSLETTER_EMAIL` | Unset, except during step 9 |
@@ -239,6 +239,9 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
      `"testGateActive":false`;
    - `curl.exe -sI https://www.kicker.news` shows the security headers and
      `Strict-Transport-Security`;
+   - `https://www.kicker.news/api/news?checkForUpdates=1` shows `X-Vercel-Cache: HIT` on a repeat
+     request within a minute, because `app/api/news/route.ts` sends `public, s-maxage=60` when the
+     feeds are healthy;
    - Sentry shows no new error groups in 30 minutes.
    - After the site has been idle for 30 minutes or more, Vercel → **Logs**, search
      `[rss][snapshot]`: `failedFeeds` should stay near 0.
@@ -277,6 +280,7 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
 8. The next day after 13:00 UTC (8 a.m. Eastern in winter, 9 a.m. in summer):
    - Sentry → **Crons** → `newsletter-send` is OK;
    - `/api/health/newsletter` shows a recent `lastSuccessfulSendAt`;
+   - `/api/health/newsletter` shows `"testGateActive":false` after `TEST_NEWSLETTER_EMAIL` was removed;
    - your inbox has the email.
 
 ## Step 10 — Test account afterwards (You)
