@@ -251,7 +251,10 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
      feeds are healthy;
    - Sentry shows no new error groups in 30 minutes.
    - After the site has been idle for 30 minutes or more, Vercel → **Logs**, search
-     `[rss][snapshot]`: `failedFeeds` should stay near 0.
+     `[rss][snapshot]`: `failedFeeds` stays near its busy-hour level, not near 0;
+     `articleCount` stays close to normal instead of falling to a few dozen; a cold instance
+     can report slow feeds once. The full list of log lines is in
+     [`PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md#after-deploy-feeds-survive-idle-spells).
 
 ## Step 9 — One real newsletter to your own inbox (You)
 
