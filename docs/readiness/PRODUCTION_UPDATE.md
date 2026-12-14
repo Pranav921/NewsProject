@@ -64,7 +64,7 @@ the merge deployment starts with the gate on.
 | # | Who | Step | Check |
 |---|---|---|---|
 | 1 | Owner | Supabase → SQL Editor: run `scripts/rollout/production-compatibility.sql` (read-only), then Export → Download CSV. | **Done 2026-12-14.** Findings above. |
-| 2 | Owner, after approving it | Supabase → SQL Editor: paste and run `scripts/rollout/apply-20261030.sql`. If approved, also run `scripts/rollout/enable-email-tables-rls.sql`. Either can run before the push, because the live code works with both. | Each ends with a result table: two column rows for the migration, and four tables with `rls_enabled = true` for the RLS script. |
+| 2 | Owner, after approving it | Supabase → SQL Editor: paste and run `scripts/rollout/apply-20261030.sql`. If approved, also run `scripts/rollout/enable-email-tables-rls.sql`. Either can run before the push, because the live code works with both. | Each ends with a result table: two column rows for the migration, and four tables with `rls_enabled = true` for the RLS script. **Migration applied 2026-12-14:** `sort_order` text, not null, default `'default'`; `category` text, nullable. |
 | 3 | Claude, after approval | Push the branch and open the pull request. | CI passes and the Vercel preview builds. |
 | 4 | Owner | Vercel → Settings → Environment Variables: add `TEST_NEWSLETTER_EMAIL` = the test inbox, **Production** only. Do not redeploy. | Saved. |
 | 5 | Claude, after approval | Merge the pull request; Vercel deploys production. | `/api/health/newsletter` shows `testGateActive: true` and `deliveryMode: "live"`. Claude checks desktop and mobile UI, news, filters and the new-stories button. |
