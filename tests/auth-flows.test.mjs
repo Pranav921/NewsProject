@@ -23,6 +23,7 @@ function authRoute(path, { auth = {}, blocked = null } = {}) {
     "@/lib/auth-redirect": redirects,
     "@/lib/ratelimit": { async enforceRateLimit(_request, scope) { scopes.push(scope); return blocked; } },
     "@/lib/request-guard": loadAiModule("../../lib/request-guard.ts"),
+    "@/lib/supabase/auth-lookup": loadAiModule("../../lib/supabase/auth-lookup.ts"),
     "@/lib/supabase/recovery-session": recovery,
     "@/lib/supabase/server": { async createSupabaseServerClient() { clients += 1; return { auth }; } },
     "next/server": { NextResponse: Response },
@@ -40,6 +41,8 @@ const confirmed = async () => ({ data: { user: { id: "user-1" } }, error: null }
 const confirm = (route, query, headers = { Origin: BASE_URL }) =>
   route.POST(new Request(`${BASE_URL}/auth/confirm/verify`, { method: "POST", headers, body: new URLSearchParams(query) }));
 const FAILURE = "/?auth=link-expired#public-auth-panel-login";
+const UNCHECKED = "/?auth=link-unchecked#public-auth-panel-login";
+const LIMITED = "/?auth=link-limited#public-auth-panel-login";
 
 const LINKS = [
   ["?token_hash=h&type=signup", "Confirm your email"],
@@ -145,13 +148,36 @@ test("confirm: a token hash is verified and a relative next is followed", async 
   assert.deepEqual(verified, { token_hash: "hash-1", type: "recovery" });
 });
 
-test("confirm: a used link, a thrown error or missing parameters open the panel with the expired notice", async () => {
-  const failing = { exchangeCodeForSession: async () => ({ data: { user: null }, error: { code: "otp_expired", name: "AuthApiError" } }),
-    verifyOtp: async () => { throw new Error("network"); } };
+test("confirm: a used or expired link, or missing parameters, open the panel with the expired notice", async () => {
+  const expired = async () => ({ data: { user: null }, error: { code: "otp_expired", name: "AuthApiError", status: 403 } });
+  const failing = { exchangeCodeForSession: expired, verifyOtp: expired };
   for (const query of ["?code=used", "?token_hash=x&type=signup", ...DEAD_LINKS]) {
     const response = await confirm(authRoute("auth/confirm/verify", { auth: failing }), query);
     assert.equal(response.headers.get("Location"), FAILURE, query);
   }
+});
+
+test("confirm: a Supabase failure asks the reader to try the link again", async () => {
+  const answers = [
+    async () => { throw new Error("network"); },
+    ...[
+      { name: "AuthRetryableFetchError", status: 0 },
+      { name: "AuthRetryableFetchError", status: 503 },
+      { name: "AuthApiError", status: 500 },
+      { name: "AuthUnknownError" },
+    ].map(error => async () => ({ data: { user: null }, error })),
+  ];
+  for (const answer of answers) {
+    for (const query of ["?code=abc", "?token_hash=x&type=signup"]) {
+      const route = authRoute("auth/confirm/verify", { auth: { exchangeCodeForSession: answer, verifyOtp: answer } });
+      const response = await confirm(route, query);
+      assert.equal(response.headers.get("Location"), UNCHECKED, query);
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+    }
+  }
+  const throttled = async () => ({ data: { user: null }, error: { name: "AuthApiError", status: 429 } });
+  const response = await confirm(authRoute("auth/confirm/verify", { auth: { verifyOtp: throttled } }), "?token_hash=x&type=signup");
+  assert.equal(response.headers.get("Location"), LIMITED);
 });
 
 test("confirm: a token only in the query string is refused and verifies nothing", async () => {
@@ -165,11 +191,11 @@ test("confirm: a token only in the query string is refused and verifies nothing"
 });
 
 test("confirm: the rate limit, or a limiter outage, redirects before Supabase is called", async () => {
-  for (const status of [429, 503]) {
+  for (const [status, location] of [[429, LIMITED], [503, UNCHECKED]]) {
     const route = authRoute("auth/confirm/verify", { blocked: Response.json({ error: "Refused" }, { status }) });
     const response = await confirm(route, "?token_hash=h&type=signup");
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get("Location"), FAILURE);
+    assert.equal(response.headers.get("Location"), location);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     assert.deepEqual(route.scopes, ["auth-confirm"]);
     assert.equal(route.clientCount(), 0);

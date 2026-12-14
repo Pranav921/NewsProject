@@ -28,8 +28,8 @@ You need:
 Security residual risks that stay the owner's decisions (full list in
 [docs/readiness/SECURITY_REVIEW.md](SECURITY_REVIEW.md#residual-risks-design-or-dashboard-settings-not-code-defects)):
 
-- A "Signed in as …" notice on the reset and confirm pages (not built).
-- HttpOnly and Secure session cookies, and a stricter CSP (not changed).
+- A "Signed in as …" notice on the confirm page (not built; the new-password form has one).
+- HttpOnly session cookies and a protective `script-src` (not built).
 - Reset and sign-up timing that may hint whether an account exists (not changed).
 
 ## Step 1 — Review the branch on your computer (You; Claude can run the checks)
@@ -175,7 +175,8 @@ Vercel → the Kicker News project → **Settings**.
    is unset.
 5. **Sentry** (sentry.io → your organization → **Settings → Security & Privacy**): turn on
    **Prevent Storing of IP Addresses**. The app already drops IP addresses before sending. This
-   is a backstop, because the `/monitoring` tunnel accepts events for any Sentry project.
+   is a backstop: the DSN is public, so anyone can send this project events that the app did not
+   filter.
 
 ## Step 6 — Apply the database migration (You; Claude prepares)
 
@@ -250,6 +251,14 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
      request within a minute, because `app/api/news/route.ts` sends `public, s-maxage=60` when the
      feeds are healthy;
    - Sentry shows no new error groups in 30 minutes.
+   - Sign in on `https://www.kicker.news` with your own test account. In the browser's developer
+     tools (**Application** → **Cookies** in Chrome, **Storage** in Firefox), each
+     `sb-…-auth-token` cookie shows **Secure**.
+   - A POST to `/monitoring` naming another project is refused. In PowerShell, expect an error
+     with `(403) Forbidden`:
+     ```powershell
+     Invoke-WebRequest -UseBasicParsing -Method Post -Uri https://www.kicker.news/monitoring -ContentType "application/x-sentry-envelope" -Body '{"dsn":"https://abc@o1.ingest.sentry.io/1"}'
+     ```
    - After the site has been idle for 30 minutes or more, Vercel → **Logs**, search
      `[rss][snapshot]`: `failedFeeds` stays near its busy-hour level, not near 0;
      `articleCount` stays close to normal instead of falling to a few dozen; a cold instance

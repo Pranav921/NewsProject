@@ -9,6 +9,8 @@ export const CONFIRMATION_SENT_MESSAGE = "Sign-up successful. Check your email t
 export const RESET_REQUESTED_MESSAGE = "If an account exists for that email, we've sent a reset link.";
 export const LINK_EXPIRED_MESSAGE = "This link has expired or was already used. Sign in or request a new link.";
 export const EMAIL_CONFIRMED_MESSAGE = "Email confirmed";
+export const LINK_UNCHECKED_MESSAGE = "We couldn't check your link just now. Open it again from the email in a few minutes, or request a new link if it keeps failing.";
+export const LINK_LIMITED_MESSAGE = "Too many attempts. Wait a minute and open the link again from the email.";
 
 export const MIN_PASSWORD_LENGTH = 8;
 

@@ -75,6 +75,7 @@ test("application rate limiter wires the server namespace and rejects ambiguity 
     }
     const { enforceRateLimit } = loadAiModule("../../lib/ratelimit.ts", {
       "@upstash/redis": { Redis }, "@upstash/ratelimit": { Ratelimit: MockLimit },
+      "./auth-messages": loadAiModule("../../lib/auth-messages.ts"),
       "./redis-keyspace": keyspace, "next/server": { NextResponse: Response },
     }, { process: { env: { NODE_ENV: "production", ...credentials, ...env } }, console: { info() {}, error() {}, warn() {} } });
     // Browser-controlled headers cannot select a namespace.

@@ -1,5 +1,8 @@
 export const UPDATE_PASSWORD_PATH = "/account/update-password";
 export const LINK_EXPIRED_PATH = "/?auth=link-expired#public-auth-panel-login";
+// The link was not used up, so these ask the reader to try it again.
+export const LINK_UNCHECKED_PATH = "/?auth=link-unchecked#public-auth-panel-login";
+export const LINK_LIMITED_PATH = "/?auth=link-limited#public-auth-panel-login";
 
 // Only the types this app's emails send. A sign-in link type would let someone
 // else's link sign a reader into that person's account.

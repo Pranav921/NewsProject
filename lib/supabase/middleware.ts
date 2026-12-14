@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { shouldRefreshSession } from "./session-policy";
 import { AUTH_LOOKUP_TIMEOUT_MS, withDeadline } from "./auth-lookup";
+import { authCookieOptions } from "./cookie-options";
 import { createSupabaseFetch } from "./fetch";
 
 export function updateSupabaseSession(request: NextRequest) {
@@ -13,6 +14,7 @@ export function updateSupabaseSession(request: NextRequest) {
   const { supabaseAnonKey, supabaseUrl } = getSupabaseEnv();
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: authCookieOptions(request.headers.get("x-forwarded-proto") ?? request.nextUrl.protocol),
     global: { fetch: createSupabaseFetch(fetch, AbortSignal.timeout(AUTH_LOOKUP_TIMEOUT_MS)) },
     cookies: {
       getAll() {

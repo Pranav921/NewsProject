@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import { identityRecords, mailpitMessages, removeIdentity, testIdentity } from "./helpers";
 import { expect, test } from "./test";
 
-/** The newest Supabase Auth link of one type sent to the address. */
-async function emailedLink(address: string, type: "signup" | "recovery") {
+/** The newest Supabase Auth link of one type sent to the address, other than `used`. */
+async function emailedLink(address: string, type: "signup" | "recovery", used = "") {
   let link = "";
   await expect
     .poll(async () => {
       const links = (await mailpitMessages(address)).map((message) =>
         (message.HTML.match(/href="([^"]*\/auth\/v1\/verify[^"]*)"/)?.[1] ?? "").replaceAll("&amp;", "&"),
       );
-      link = links.find((candidate) => candidate.includes(`type=${type}`)) ?? "";
+      link = links.find((candidate) => candidate !== used && candidate.includes(`type=${type}`)) ?? "";
       return link;
     }, { timeout: 30_000 })
     .not.toBe("");
@@ -71,7 +71,8 @@ test("a reader signs up, confirms, resets the password and signs back in", async
     await page.goto("/#public-auth-panel-signup");
     await expect(panel.getByLabel("Email address")).toBeFocused({ timeout: 30_000 });
     await panel.getByLabel("Email address").fill(email);
-    await panel.getByLabel("Password").fill(randomUUID());
+    const firstPassword = randomUUID();
+    await panel.getByLabel("Password").fill(firstPassword);
     await panel.locator('button[type="submit"]').click();
     await expect(panel.getByText("Check your email to confirm your account.")).toBeVisible({ timeout: 30_000 });
 
@@ -107,18 +108,37 @@ test("a reader signs up, confirms, resets the password and signs back in", async
     await page.goto("/");
     await signOut();
 
-    await page.goto("/#public-auth-panel-login");
+    // Asks for a reset link, opens it and stops at the new-password form.
+    async function openResetLink(used?: string) {
+      await page.goto("/#public-auth-panel-login");
+      await panel.getByLabel("Email address").fill(email);
+      await panel.getByRole("button", { name: "Forgot password?" }).click();
+      await expect(panel.getByText("If an account exists for that email, we've sent a reset link.")).toBeVisible({ timeout: 30_000 });
+
+      // The default template's link comes back with a code.
+      const link = await emailedLink(email, "recovery", used);
+      await page.goto(link);
+      await visibleButton("Continue").click();
+      await expect(page).toHaveURL(/\/account\/update-password/, { timeout: 30_000 });
+      await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+      // Enabled once the form has hydrated; typing before then would not reach it.
+      await expect(page.getByRole("button", { name: "Set new password" })).toBeEnabled({ timeout: 30_000 });
+      return link;
+    }
+
+    // Someone else's account, say: signing out from the form leaves its password alone.
+    const firstLink = await openResetLink();
+    await page.getByRole("button", { name: "Not your account? Sign out" }).click();
+    await expect(page).toHaveURL(/#public-auth-panel-login/, { timeout: 30_000 });
+    await expect(panel.getByLabel("Email address")).toBeFocused({ timeout: 30_000 });
     await panel.getByLabel("Email address").fill(email);
-    await panel.getByRole("button", { name: "Forgot password?" }).click();
-    await expect(panel.getByText("If an account exists for that email, we've sent a reset link.")).toBeVisible({ timeout: 30_000 });
+    await panel.getByLabel("Password").fill(firstPassword);
+    await panel.getByLabel("Password").press("Enter");
+    await expect(accountLink).toBeVisible({ timeout: 30_000 });
+    await signOut();
 
     const password = randomUUID();
-    // The default template's link comes back with a code.
-    await page.goto(await emailedLink(email, "recovery"));
-    await visibleButton("Continue").click();
-    await expect(page).toHaveURL(/\/account\/update-password/, { timeout: 30_000 });
-    // Enabled once the form has hydrated; typing before then would not reach it.
-    await expect(page.getByRole("button", { name: "Set new password" })).toBeEnabled({ timeout: 30_000 });
+    await openResetLink(firstLink);
     await page.getByLabel(/^New password/).fill(password);
     await page.getByLabel("Confirm new password").fill(password);
     await page.getByRole("button", { name: "Set new password" }).click();

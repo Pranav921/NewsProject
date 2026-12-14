@@ -25,7 +25,7 @@ export default async function UpdatePasswordPage() {
       description="Choose a new password for your Kicker News account."
     >
       {canUpdate ? (
-        <UpdatePasswordForm />
+        <UpdatePasswordForm email={user?.email} />
       ) : (
         <p>
           To set a new password, open the link in your password reset email.{" "}

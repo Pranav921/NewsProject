@@ -504,7 +504,7 @@ supporting code and tests are intact.
   `supabase.auth.getClaims()` for page requests carrying auth cookies and
   propagates refreshed cookies. API handlers still authenticate independently.
   Supabase requests have a 10-second per-request deadline. The matcher excludes `/api/`, `/monitoring`
-  (the Sentry tunnel), `_next/static`, `_next/image`, `favicon.ico`, and image extensions.
+  and `/sentry-tunnel` (the Sentry tunnel and its handler), `_next/static`, `_next/image`, `favicon.ico`, and image extensions.
 - **Degraded mode** — the proxy and pages give up on the auth lookup after 4 s
   ([lib/supabase/auth-lookup.ts](lib/supabase/auth-lookup.ts)); route handlers keep 10 s.
   On a timeout or an unreachable Supabase, `/`, `/account`, `/newsletter` and

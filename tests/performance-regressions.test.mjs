@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadAiModule } from "./helpers/load-ai-module.mjs";
 const keyspace = loadAiModule("../../lib/redis-keyspace.ts");
+const authMessages = loadAiModule("../../lib/auth-messages.ts");
+const UNAVAILABLE = "Request protection is temporarily unavailable. Please try again shortly.";
 
 test("publisher cache shares refreshes, preserves last-good data, backs off failures and expires stale data", async () => {
   let clock = 1000;
@@ -126,7 +128,7 @@ test("lead-image enhancement never waits for the article page and uses the image
 test("the proxy skips API routes and the Sentry tunnel but still covers pages", () => {
   const { config } = loadAiModule("../../proxy.ts", { "@/lib/supabase/middleware": {}, "@/lib/auth-redirect": {}, "next/server": {} });
   const matches = path => new RegExp(`^${config.matcher[0]}$`).test(path);
-  for (const path of ["/api/news", "/api/newsletter-subscriptions", "/monitoring", "/_next/static/a.js", "/logo.png"]) assert.equal(matches(path), false, path);
+  for (const path of ["/api/news", "/api/newsletter-subscriptions", "/monitoring", "/sentry-tunnel", "/_next/static/a.js", "/logo.png"]) assert.equal(matches(path), false, path);
   for (const path of ["/", "/about", "/newsletter", "/monitoring-status"]) assert.equal(matches(path), true, path);
 });
 
@@ -156,6 +158,7 @@ test("session refresh verifies auth-cookie pages while skipping anonymous pages 
   assert.equal(shouldRefreshSession("/api/news", ["sb-project-auth-token"]), false);
   assert.equal(shouldRefreshSession("/api/auth/login", ["sb-project-auth-token"]), false);
   assert.equal(shouldRefreshSession("/_next/static/example.js", ["sb-project-auth-token"]), false);
+  for (const tunnel of ["/monitoring", "/sentry-tunnel"]) assert.equal(shouldRefreshSession(tunnel, ["sb-project-auth-token"]), false, tunnel);
 });
 
 test("Redis construction and request failures fail closed with sanitized retryable 503", async () => {
@@ -169,12 +172,14 @@ test("Redis construction and request failures fail closed with sanitized retryab
     }
     const { enforceRateLimit } = loadAiModule("../../lib/ratelimit.ts", {
       "@upstash/redis": { Redis }, "@upstash/ratelimit": { Ratelimit }, "./redis-keyspace": keyspace,
-      "next/server": { NextResponse: Response },
+      "./auth-messages": authMessages, "next/server": { NextResponse: Response },
     }, { process: { env: { NODE_ENV: "production", VERCEL_ENV: "production", UPSTASH_REDIS_REST_URL: "https://redis.example.test", UPSTASH_REDIS_REST_TOKEN: "fake-test-token" } }, console: { error: (...args) => logs.push(args), warn() {}, info() {} } });
     const response = await enforceRateLimit(new Request("https://app.example.test/api/auth/login"), "login");
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("Retry-After"), "10");
-    assert.doesNotMatch(JSON.stringify(logs) + await response.text(), /secret|fake-test-token|raw provider/);
+    const body = await response.text();
+    assert.deepEqual(JSON.parse(body), { error: UNAVAILABLE });
+    assert.doesNotMatch(JSON.stringify(logs) + body, /secret|fake-test-token|raw provider/);
   }
 });
 
@@ -187,11 +192,18 @@ test("rate protection preserves allowed, throttled and missing-config policies",
     }
     const { enforceRateLimit } = loadAiModule("../../lib/ratelimit.ts", {
       "@upstash/redis": { Redis: class {} }, "@upstash/ratelimit": { Ratelimit }, "./redis-keyspace": keyspace,
-      "next/server": { NextResponse: Response },
+      "./auth-messages": authMessages, "next/server": { NextResponse: Response },
     }, { process: { env: { NODE_ENV: scenario === "missing-development" ? "development" : "production", VERCEL_ENV: scenario === "missing-development" ? "development" : "production", ...(configured ? { UPSTASH_REDIS_REST_URL: "https://redis.example.test", UPSTASH_REDIS_REST_TOKEN: "fake" } : {}) } }, console: { info() {}, error() {}, warn() {} } });
     const response = await enforceRateLimit(new Request("https://app.example.test/api/auth/login", { headers: { "x-forwarded-for": "192.0.2.1, 192.0.2.2" } }), "auth-login");
     assert.equal(response?.status ?? null, scenario === "throttled" ? 429 : scenario === "missing-production" ? 503 : null);
-    if (scenario === "throttled") assert.ok(Number(response.headers.get("Retry-After")) >= 1);
+    if (scenario === "throttled") {
+      assert.ok(Number(response.headers.get("Retry-After")) >= 1);
+      assert.deepEqual(await response.json(), { error: authMessages.RATE_LIMITED_MESSAGE });
+    }
+    if (scenario === "missing-production") {
+      assert.equal(response.headers.get("Retry-After"), null);
+      assert.deepEqual(await response.json(), { error: UNAVAILABLE });
+    }
   }
 });
 

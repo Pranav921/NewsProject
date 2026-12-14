@@ -3,13 +3,20 @@
 import { trackEvent } from "@/lib/analytics";
 import { postAuth, submitPasswordAuth } from "@/lib/auth-client";
 import { requestAccountFocus } from "@/lib/auth-focus";
-import { CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE, LINK_EXPIRED_MESSAGE } from "@/lib/auth-messages";
+import { CONFIRMATION_SENT_MESSAGE, GENERIC_AUTH_MESSAGE, LINK_EXPIRED_MESSAGE, LINK_LIMITED_MESSAGE, LINK_UNCHECKED_MESSAGE } from "@/lib/auth-messages";
 import { preloadSupabaseClient } from "@/lib/supabase/load-client";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 type AuthMode = "login" | "signup";
+
+// What a failed email link leaves in `?auth=`.
+const LINK_NOTICES = new Map([
+  ["link-expired", LINK_EXPIRED_MESSAGE],
+  ["link-unchecked", LINK_UNCHECKED_MESSAGE],
+  ["link-limited", LINK_LIMITED_MESSAGE],
+]);
 
 type AuthPanelProps = {
   syncWithHash?: boolean;
@@ -74,8 +81,9 @@ export function AuthPanel({ syncWithHash = false }: AuthPanelProps) {
       showAndFocusEmail();
 
       const url = new URL(window.location.href);
-      if (url.searchParams.get("auth") !== "link-expired") return;
-      setMessage(LINK_EXPIRED_MESSAGE);
+      const notice = LINK_NOTICES.get(url.searchParams.get("auth") ?? "");
+      if (!notice) return;
+      setMessage(notice);
       url.searchParams.delete("auth");
       window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     }

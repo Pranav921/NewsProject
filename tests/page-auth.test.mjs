@@ -18,9 +18,10 @@ function load({ fetch, signedIn = true }) {
   const cookieList = signedIn ? [{ name: "sb-fixture-auth-token", value: session }] : [];
   const server = loadAiModule("../../lib/supabase/server.ts", {
     "@supabase/ssr": ssr,
-    "next/headers": { async cookies() { return { getAll: () => cookieList, set() {} }; } },
+    "next/headers": { async cookies() { return { getAll: () => cookieList, set() {} }; }, async headers() { return new Headers(); } },
     "@/lib/supabase/env": { getSupabaseEnv: () => ({ supabaseUrl: "https://fixture.supabase.co", supabaseAnonKey: "fixture-anon-key" }) },
     "./auth-lookup": lookup,
+    "./cookie-options": loadAiModule("../../lib/supabase/cookie-options.ts"),
     "./fetch": transport,
   }, globals);
   return { server, lookup };
@@ -105,10 +106,11 @@ test("the proxy lets the page through when the session check hangs", async () =>
     "@/lib/supabase/env": { getSupabaseEnv: () => ({}) },
     "./session-policy": { shouldRefreshSession: () => true },
     "./auth-lookup": { ...lookup, AUTH_LOOKUP_TIMEOUT_MS: 10 },
+    "./cookie-options": loadAiModule("../../lib/supabase/cookie-options.ts"),
     "./fetch": { createSupabaseFetch: () => undefined },
   }, { fetch() {} });
 
-  const response = await updateSupabaseSession({ nextUrl: { pathname: "/" }, cookies: { getAll: () => [] } });
+  const response = await updateSupabaseSession({ headers: new Headers(), nextUrl: { pathname: "/", protocol: "http:" }, cookies: { getAll: () => [] } });
 
   assert.equal(response, passThrough);
 });

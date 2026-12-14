@@ -17,9 +17,27 @@ It made no edits and started nothing. Ticket 40 then fixed every confirmed code-
 |---|---|---|
 | Sign-up checked only that a password was present. The 8-character minimum lived only in the Supabase dashboard (default 6). | Low | `POST /api/auth/signup` refuses passwords shorter than `MIN_PASSWORD_LENGTH` before calling Supabase, with the same response whether or not the address has an account. |
 | The confirm form posted the token in the URL, so request logs held it twice. An unused recovery token stays valid for about 1 hour. | Low | The form carries `token_hash`, `type`, `code` and `next` as hidden fields in the POST body. Only the GET of the emailed link still logs it, and that cannot be avoided. |
-| `/auth/confirm/verify` was the only Supabase Auth route without a rate limit. | Low | `enforceRateLimit(request, "auth-confirm")` runs before Supabase is called. A tripped limit (429), or an Upstash outage in production (503), lands on the link-expired page without calling Supabase. This is the same fail-closed rule as the other auth routes, so while Upstash is down, emailed links do not work. |
+| `/auth/confirm/verify` was the only Supabase Auth route without a rate limit. | Low | `enforceRateLimit(request, "auth-confirm")` runs before Supabase is called. A tripped limit (429), or an Upstash outage in production (503), does not call Supabase. This is the same fail-closed rule as the other auth routes, so while Upstash is down, emailed links do not work. Since ticket 47 each has its own notice instead of the link-expired one. |
 | The interstitial accepted `invite` and `magiclink` links, which the app never sends. A magic-link hash from the attacker's own account is the cleanest "one click signs you into my account" trick. | Low | Those two types are refused as dead links. `signup`, `email`, `recovery` and `email_change` remain. |
 | Firefox can restore the confirm button's `disabled` state after Back or reload (ticket 39 review). | Minor | The button opts out of form-state restoration. |
+
+## Fixed in ticket 47
+
+| Finding | Fix | Where |
+|---|---|---|
+| The Sentry tunnel (`/monitoring`) forwarded to any Sentry organisation or project. | A route handler forwards only envelopes whose DSN is `NEXT_PUBLIC_SENTRY_DSN` and refuses others (403). Without that variable it answers 404. The Sentry build plugin rewrites `/monitoring` to it. | `app/sentry-tunnel/route.ts` |
+| Session cookies had no `Secure` flag. | All three Supabase clients add `Secure` when the page or request is https. Plain-http local development is unchanged. A cookie written before the deploy gains the flag the next time it is rewritten (sign-in or token refresh). They are still not HttpOnly (below). | `lib/supabase/cookie-options.ts`, used by `client.ts`, `server.ts` and `middleware.ts` |
+| An Upstash outage or a tripped limit told readers their emailed link had expired. | The link is not sent to Supabase, and the sign-in panel says to open it again from the email. A network or 5xx failure from Supabase says the same. Only real refusals say the link expired. A `?code=` link (Supabase's default template) may still need to be requested again; the notice says so for outages. | `app/auth/confirm/verify/route.ts`, `lib/auth-messages.ts`, `components/AuthPanel.tsx` |
+| A recovery link did not say which account it signs into. | The new-password form shows "Signed in as <address>" with "Not your account? Sign out", which leaves the password unchanged. | `app/account/update-password/page.tsx`, `components/UpdatePasswordForm.tsx` |
+
+## Open owner decisions
+
+Neither is built, and neither is an accepted risk.
+
+| Decision | What is exposed today | What building it takes |
+|---|---|---|
+| **HttpOnly session cookies** | The cookies are readable by JavaScript, so any XSS can read the session and take over the account. | An auth redesign. The browser Supabase client reads the session from `document.cookie`, and `components/AccountSettings.tsx`, `components/NewsFeed.tsx` (saved stories and preferences), and `components/UserMenu.tsx` and `components/UpdatePasswordForm.tsx` (sign out) use it. HttpOnly would hide the session from them, so each of those calls would move behind server routes. |
+| **A protective `script-src`** | The CSP has no `script-src`, so it does not stop an injected script. | Next.js inlines scripts in every page, so a policy without `'unsafe-inline'` needs per-request nonces, which force every page to render dynamically (`node_modules/next/dist/docs/app/guides/content-security-policy.md`). The homepage would lose its CDN cache, which the runbook's `X-Vercel-Cache: HIT` check and the idle-feed design rely on: an architecture and hosting-cost change. `connect-src`, if added, would have to include the Supabase URL. The experimental SRI option covers script files, not inline scripts, and `'unsafe-inline'` would still run injected ones while possibly blocking a future analytics script. |
 
 ## Checked and sound
 
@@ -46,12 +64,12 @@ It made no edits and started nothing. Ticket 40 then fixed every confirmed code-
 |---|---|---|
 | Scanner protection works only with the `token_hash` email templates. A default `{{ .ConfirmationURL }}` link is used up as soon as a scanner opens it. Scanners that run JavaScript and click buttons can still use up links. | Set the templates exactly as in the runbook, step 4. | Owner |
 | Sign-up hides whether an address has an account only while "Confirm email" is on. | Runbook, step 4. | Owner |
-| Someone can still be socially engineered into the attacker's account with a recovery link from that account: the page does not say which account it signs into. | Possible later change: a "Signed in as …" notice. Not built. | Owner decision |
+| Someone can still be socially engineered into the attacker's account with a recovery link from that account. | The new-password form names the account (ticket 47); the reader has to notice it. | Everyone |
 | A recovery session is a full session for 60 minutes, not limited to changing the password. Tokens already issued stay valid until they expire. | Turn on Supabase **Secure password change** (runbook, step 4). | Owner |
-| Session cookies from `@supabase/ssr` are not HttpOnly and have no explicit `Secure` flag, and the CSP has no `script-src`. Any XSS would mean full account takeover. This predates the branch. | Possible later change: `cookieOptions: { secure: true }` in production and a stricter CSP. Not changed, because both affect every signed-in session and need their own testing. | Owner decision |
+| Session cookies are not HttpOnly and the CSP has no `script-src`. Any XSS would mean full account takeover. This predates the branch. | See "Open owner decisions" above. | Owner decision |
 | Reset and sign-up responses wait for Supabase, so timing may hint whether an account exists. Rate limits are per IP. | Possible later change: send the reset email in `after()`. | Owner decision |
 | Supabase's per-IP auth limits see Vercel's server IPs, not readers'. The app's own limit uses the first `X-Forwarded-For` entry, which is correct on Vercel. People behind a shared NAT share the 5-per-minute limit. | Keep Upstash configured (runbook, step 5). | Owner |
-| The Sentry tunnel (`/monitoring`) forwards to any Sentry organisation or project, not only this one. | Turn on Sentry's **Prevent storing IP addresses** (runbook, step 5). | Owner |
+| Anyone who reads the public DSN can still send events to this project, through the tunnel or directly to Sentry. | Turn on Sentry's **Prevent storing IP addresses** (runbook, step 5). | Owner |
 | `npm run build`, `npm start` and `npm run dev:remote` use production credentials, by design. | Use plain `npm run dev` locally. | Everyone |
 
 ## `next.config.ts` (ticket 38)
