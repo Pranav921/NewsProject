@@ -984,11 +984,12 @@ export function NewsFeed({
     <div className="space-y-5 focus:outline-none" ref={feedRef}>
       <section className="border-y border-[var(--border)] bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(26,24,20,0.03)] sm:px-4 sm:py-3.5 lg:-mx-7 lg:px-7 xl:-mx-7 xl:px-[28px] xl:py-[10px] 2xl:-mx-8 2xl:px-8">
         <div
-          className="flex flex-col gap-2.5 xl:flex-row xl:flex-wrap xl:items-center xl:gap-[10px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex flex-col gap-2.5 xl:flex-row xl:flex-wrap xl:items-center xl:gap-x-[10px] xl:gap-y-[5px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="search"
           aria-label="News feed filters"
         >
-          <div className="xl:w-[310px] xl:flex-none">
+          {/* At xl: search and the selects fill one row; the toggles and counts make a second. */}
+          <div className="xl:min-w-[240px] xl:flex-1">
             <label className="sr-only" htmlFor="article-search">
               Search articles
             </label>
@@ -1011,7 +1012,7 @@ export function NewsFeed({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 xl:flex xl:flex-wrap xl:flex-1 xl:items-center xl:gap-3 xl:overflow-visible xl:pb-0">
+          <div className="grid grid-cols-2 gap-2 xl:contents">
             <div className="w-full xl:w-[164px] xl:shrink-0">
               <label className="sr-only" htmlFor="coverage-filter">
                 Filter by coverage
@@ -1089,7 +1090,7 @@ export function NewsFeed({
               </select>
             </div>
 
-            <div aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--border)] xl:block" />
+            <div aria-hidden="true" className="hidden xl:block xl:basis-full" />
 
             <div
               className={`col-span-2 flex rounded-full border border-[var(--border)] bg-[var(--background)] p-1 md:col-span-1 xl:col-auto xl:mr-1 ${

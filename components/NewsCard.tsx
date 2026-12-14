@@ -84,17 +84,20 @@ function ArticleMeta({
       </span>
       <span className="mono-meta text-[9px] text-[var(--text-muted)]">{getCategoryLabel(getArticleCategory(article))}</span>
       {isNewYorkTimesSource(article.source) ? (
-        <SubscriptionRequiredBadge />
+        // Below md the badge takes its own line, so the coverage label stays beside the source.
+        <span className="order-last flex w-full md:contents">
+          <SubscriptionRequiredBadge />
+        </span>
       ) : null}
       <span aria-hidden="true" className="hidden text-[10px] text-[var(--border)] md:inline">
         {"·"}
       </span>
+      {/* Below md the rail states the time, so this one is for wider screens only. */}
       <time
-        className="mono-meta text-[9px] font-normal uppercase tracking-[0.1em] text-[var(--text-muted)]"
+        className="mono-meta hidden text-[9px] font-normal uppercase tracking-[0.1em] text-[var(--text-muted)] md:inline"
         dateTime={article.publishedAt ?? undefined}
       >
-        <span className="md:hidden">{formatPublishedCompact(article.publishedAt)}</span>
-        <span className="hidden md:inline">{formatPublishedDate(article.publishedAt)}</span>
+        {formatPublishedDate(article.publishedAt)}
       </time>
       <span className="mono-meta text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)] lg:ml-auto">
         {getCoverageLabel(article.source)}

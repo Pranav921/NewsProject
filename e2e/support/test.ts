@@ -38,6 +38,18 @@ export async function openHome(page: Page) {
   await expect(cards.first()).toBeVisible();
 }
 
+/**
+ * Filters to a category without the fixture's one breaking story, so the lead is
+ * not breaking. Call after openHome. Returns the lead.
+ */
+export async function showNonBreakingLead(page: Page) {
+  await page.getByLabel("Filter by category").selectOption("education");
+  const lead = page.locator("article").filter({ visible: true }).first();
+  // The newest education story in the fixture.
+  await expect(lead).toContainText(fixture.articles[0]!.title);
+  return lead;
+}
+
 /** The visible "N stories" counter, shown at every width. Its layout changes at 1280 px. */
 export function storyCount(page: Page) {
   return page.getByText(/^\d+ stories( ·|$)/).filter({ visible: true });

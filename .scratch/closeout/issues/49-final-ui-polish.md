@@ -13,7 +13,8 @@
 
 **Blocked by:** 48
 
-**Status:** ready-for-agent
+**Status:** done
+<!-- Approved by the owner on 2026-12-14 (commit once every verification passes). Verified with tickets 49 and 51 together by the closeout release gate, run 20261214-133919: unit tests, lint, build and the full browser suite passed; the UI review found no defects; every criterion on this code was met. -->
 
 **Risk:** medium
 

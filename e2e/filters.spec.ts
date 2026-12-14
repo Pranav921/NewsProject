@@ -25,6 +25,16 @@ test("a card that stays visible keeps its DOM and does not animate again", async
   await expect(page.locator("article.fade-up")).toHaveCount(0);
 });
 
+test("Show more stories animates only the cards it reveals", async ({ page }) => {
+  await openHome(page);
+  const cards = page.locator("article").filter({ visible: true });
+  await page.getByRole("button", { name: "Show more stories" }).click();
+  await expect(cards).toHaveCount(60);
+
+  const entering = await cards.evaluateAll((elements) => elements.map((element) => element.classList.contains("fade-up")));
+  expect(entering).toEqual([...Array(30).fill(false), ...Array(30).fill(true)]);
+});
+
 test("the list follows search, category and Clear filters", async ({ page }) => {
   await openHome(page);
   const search = page.getByLabel("Search articles");

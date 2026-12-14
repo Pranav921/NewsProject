@@ -34,7 +34,7 @@ export default async function NewsletterPage() {
   return (
     <PublicPageShell
       badge="Newsletter"
-      title="A cleaner way to catch the day's top stories"
+      title="Recent stories Daily, top stories Weekly"
       description="Kicker News newsletters are designed to deliver recent stories you missed, avoid repeats, and become more useful over time."
     >
       <p>

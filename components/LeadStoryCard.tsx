@@ -245,7 +245,8 @@ export const LeadStoryCard = memo(function LeadStoryCard({
   // One card root either way, so the story is listed once at every width.
   return phoneCard ? (
     <article className={`${entrance} relative`}>
-      <div className="md:hidden">{phoneCard}</div>
+      {/* The lead's Read article is full size on phones, breaking or not. */}
+      <div className="md:hidden [&_.card-read]:min-h-11">{phoneCard}</div>
       <div className={`hidden md:block ${surface}`}>{lead}</div>
     </article>
   ) : (

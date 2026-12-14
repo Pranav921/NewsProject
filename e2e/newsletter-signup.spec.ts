@@ -97,6 +97,8 @@ backendTest.describe("signed in", () => {
     await expect(settings.getByLabel("Email", { exact: true })).toHaveValue(email);
     await expect(settings.getByLabel("Email", { exact: true })).not.toBeEditable();
     await expect(settings.getByText(/up to 40 stories.*latest headlines/)).toBeVisible();
+    await expect(settings.getByRole("option", { name: "Recent stories not yet sent", exact: true })).toHaveCount(1);
+    await expect(settings.getByText(/newsletters will send recent stories you have not been sent yet, up to 40 per email/)).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
 
     await frequency.selectOption("weekly");

@@ -147,7 +147,9 @@ function StoryList({
       {visibleLimit < articles.length ? (
         <div className="flex flex-wrap items-center justify-center gap-3 py-3">
           <p className="text-sm text-text-sub">Showing {visibleArticles.length} of {countLabel(articles.length, "story", "stories")}</p>
-          <button type="button" onClick={() => setPage({ ...page, limit: visibleLimit + 30 })}
+          {/* Only the cards this reveals enter; the ones on screen lose the mark. */}
+          <button type="button" onClick={() => setPage({ ...page, limit: visibleLimit + 30,
+              entering: new Set(orderedArticles.slice(visibleLimit, visibleLimit + 30).map((article) => article.link)) })}
             className="min-h-11 rounded-xl border border-border-strong bg-surface px-5 py-2 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Show more stories
           </button>

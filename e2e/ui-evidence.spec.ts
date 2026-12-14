@@ -5,7 +5,7 @@ import { BACKEND_URL } from "./backend/env";
 import { removeIdentity, signInNewReader, testIdentity } from "./backend/helpers";
 import { isolateBackend } from "./backend/test";
 import { openWithPendingStories, showPendingStories, updatePill } from "./support/new-updates";
-import { axeViolations, expect, fixture, isolate, openHome, test, undersizedTargets } from "./support/test";
+import { axeViolations, expect, fixture, isolate, openHome, showNonBreakingLead, test, undersizedTargets } from "./support/test";
 
 type Capture = {
   state: string;
@@ -198,7 +198,47 @@ const CAPTURES: Capture[] = [
       const settings = page.locator("#newsletter");
       await settings.getByLabel("Receive newsletter emails").check();
       await expect(settings.getByLabel("Preferred frequency")).toBeEnabled();
-      return { frequencyOptions: await settings.getByLabel("Preferred frequency").locator("option").allTextContents() };
+      const articleMode = settings.locator("select").filter({ has: page.locator('option[value="all_missed"]') });
+      return {
+        frequencyOptions: await settings.getByLabel("Preferred frequency").locator("option").allTextContents(),
+        articleModeOptions: await articleMode.locator("option").allTextContents(),
+        // The line under the select.
+        articleModeDescription: await articleMode.locator("xpath=following-sibling::p[1]").textContent(),
+      };
+    },
+  },
+  {
+    state: "lead-nonbreaking-mobile",
+    label: "Lead story that is not breaking, phone",
+    width: 390,
+    height: 844,
+    journey: "browse",
+    action: "Choose the Education category, which has no breaking story",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      const lead = await showNonBreakingLead(page);
+      const link = lead.getByRole("link", { name: /^Read original article:/ }).filter({ visible: true });
+      return { readArticleHeight: (await link.boundingBox())!.height };
+    },
+  },
+  {
+    state: "more-stories-revealed-mobile",
+    label: "Right after Show more stories, phone",
+    width: 390,
+    height: 844,
+    journey: "browse",
+    action: "Tap Show more stories, then scroll to the first revealed card",
+    fullPage: false,
+    open: async (page) => {
+      await openHome(page);
+      const cards = page.locator("article").filter({ visible: true });
+      await page.getByRole("button", { name: "Show more stories" }).click();
+      await expect(cards).toHaveCount(60);
+      await cards.nth(30).evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      return {
+        earlierCardsEntering: await cards.evaluateAll((elements) => elements.slice(0, 30).filter((element) => element.classList.contains("fade-up")).length),
+      };
     },
   },
   {

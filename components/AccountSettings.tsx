@@ -73,8 +73,8 @@ const NEWSLETTER_ARTICLE_MODE_OPTIONS: Array<{
 }> = [
   {
     description:
-      "Recommended. Send recent articles you have not received yet, up to 40 per email, while still avoiding duplicate sends.",
-    label: "All missed articles",
+      "Recommended. Sends recent stories you have not been sent yet, up to 40 per email.",
+    label: "Recent stories not yet sent",
     value: "all_missed",
   },
   {
@@ -605,10 +605,10 @@ export function AccountSettings({
           </p>
           {personalizedSelectedButNotReady ? (
             <p className="mt-1.5 text-sm text-amber-700">
-              Personalized digest is saved on your account, but newsletters
-              will use all missed articles until you reach{" "}
+              Personalized digest is saved on your account, but until you reach{" "}
               {PERSONALIZATION_MIN_UNIQUE_CLICKS} unique newsletter article
-              clicks.
+              clicks, newsletters will send recent stories you have not been
+              sent yet, up to 40 per email.
             </p>
           ) : null}
         </div>

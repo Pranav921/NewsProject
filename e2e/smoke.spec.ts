@@ -1,4 +1,4 @@
-import { expect, fixture, openHome, storyCount, test } from "./support/test";
+import { expect, fixture, openHome, showNonBreakingLead, storyCount, test } from "./support/test";
 
 const LEAD = fixture.articles.find((article) => article.title.startsWith("Breaking:"))!;
 const LEAD_TITLE = LEAD.title;
@@ -149,6 +149,49 @@ test("the lead has a visible Read article link below the desktop layout", async 
     await expect(link).toHaveAttribute("target", "_blank");
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("a lead that is not breaking has a full-size Read article action on phones", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+  const lead = await showNonBreakingLead(page);
+
+  // The phone row, not the dark lead card.
+  await expect(lead.locator(".story-card")).toBeVisible();
+  const link = lead.getByRole("link", { name: /^Read original article:/ }).filter({ visible: true });
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  // The row states its time once, in the rail.
+  await expect(lead.locator("time").filter({ visible: true })).toHaveCount(1);
+});
+
+test("phone rows keep source, category and coverage on one line, with the subscription badge", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+
+  const row = page
+    .locator("article")
+    .filter({ visible: true })
+    .filter({ hasText: "Central bank holds rates steady" });
+  const middle = async (text: string) => {
+    const box = (await row.getByText(text, { exact: true }).boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  await expect(row.getByLabel("Subscription required to read this article")).toBeVisible();
+  expect(Math.abs((await middle("World News")) - (await middle("The New York Times")))).toBeLessThan(4);
+
+  // Every row: the meta line's labels share one line. Only the badge may sit below it.
+  const spreads = await page.locator(".story-meta > div").filter({ visible: true }).evaluateAll((metas) =>
+    metas.map((meta) => {
+      const middles = Array.from(meta.querySelectorAll<HTMLElement>(":scope > span"))
+        .filter((label) => label.offsetParent && !label.querySelector("[aria-label]"))
+        .map((label) => label.getBoundingClientRect())
+        .map((box) => box.top + box.height / 2);
+      return Math.max(...middles) - Math.min(...middles);
+    }),
+  );
+  expect(spreads.length).toBeGreaterThan(1);
+  expect(Math.max(...spreads)).toBeLessThan(4);
 });
 
 test("advertising is a mail link and an address, with no form", async ({ page }) => {
