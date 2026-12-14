@@ -47,6 +47,7 @@
 
 - Owner's brief, section 6. Lead decision B4: privacy wording is proposed, not changed, because
   it is the owner's legal statement and some answers (retention, whether AI is on) are theirs.
+- Answer to the builder's question in run 20261214-001451 (2026-12-14): yes. The builder cannot edit `.env.example`, so the lead adds the exact line it proposed, `# NEXT_PUBLIC_SENTRY_DSN turns Sentry on. SENTRY_DSN is not used by the app and does not enable it.`, directly under `# Optional observability`, before the rerun. The builder leaves `.env.example` alone; the review covers the line as part of this ticket's change.
 - Ticket 29 was split into 29, 41 and 42 on 2026-12-14 because the workflow flagged it as too big for one run (21 relevant files). The criteria are unchanged, only regrouped.
 
 ## Relevant files
