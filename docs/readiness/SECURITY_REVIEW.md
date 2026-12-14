@@ -30,14 +30,61 @@ It made no edits and started nothing. Ticket 40 then fixed every confirmed code-
 | An Upstash outage or a tripped limit told readers their emailed link had expired. | The link is not sent to Supabase, and the sign-in panel says to open it again from the email. A network or 5xx failure from Supabase says the same. Only real refusals say the link expired. A `?code=` link (Supabase's default template) may still need to be requested again; the notice says so for outages. | `app/auth/confirm/verify/route.ts`, `lib/auth-messages.ts`, `components/AuthPanel.tsx` |
 | A recovery link did not say which account it signs into. | The new-password form shows "Signed in as <address>" with "Not your account? Sign out", which leaves the password unchanged. | `app/account/update-password/page.tsx`, `components/UpdatePasswordForm.tsx` |
 
-## Open owner decisions
+## Deferred by the owner (2026-12-14)
 
-Neither is built, and neither is an accepted risk.
+On 14 December 2026 the owner deferred both items below. Neither is built. The risk each one
+describes stays open until it is built; it is recorded here so it is not forgotten, not because
+it is small.
 
-| Decision | What is exposed today | What building it takes |
+### HttpOnly session cookies
+
+- **What stays open:** the Supabase session cookie (`sb-<project>-auth-token`) holds the access
+  token and the refresh token, and page scripts can read it. If an attacker ever gets a script
+  to run on the site (cross-site scripting, XSS), that script can copy the cookie and send it
+  away. With the refresh token the attacker can keep using the account from their own machine
+  after the reader has closed the page.
+- **What HttpOnly would and would not change:** it would stop a script from copying the session.
+  It would not stop an injected script from acting as the reader inside the open page.
+- **What limits the risk today:**
+  - React escapes the text it renders, including feed headlines and summaries. The only raw
+    HTML is the homepage's JSON-LD block, which `serializeJsonLd` (`lib/seo.ts`) escapes.
+  - The CSP already sets `frame-ancestors 'none'`, `base-uri 'self'`, `object-src 'none'` and
+    `form-action 'self'` (`next.config.ts`).
+  - Cookies are Secure on HTTPS (ticket 47) and `SameSite=Lax`.
+  - The app's Sign out calls Supabase's default sign-out, which ends every session of the
+    account and so revokes a stolen refresh token. A stolen access token still works until it
+    expires (Supabase's JWT expiry, one hour by default).
+- **What building it takes:** an auth redesign. The browser Supabase client reads the session
+  from `document.cookie`. `components/AccountSettings.tsx`, `components/NewsFeed.tsx` (saved
+  stories and preferences), `components/UserMenu.tsx` and `components/UpdatePasswordForm.tsx`
+  (sign out) use it. HttpOnly would hide the session from them, so each of those calls would
+  move behind server routes.
+- **Revisit before:** rendering any HTML that comes from outside the app, or loading any
+  third-party script.
+
+### A script-blocking Content Security Policy
+
+- **What stays open:** the CSP has no `script-src`, so it does not stop an injected script.
+  Together with the cookie above, one XSS bug would mean account takeover.
+- **Why the full fix was deferred:** Next.js puts inline scripts in every page. A policy without
+  `'unsafe-inline'` therefore needs a fresh nonce on every request, which forces every page to
+  render per request (`node_modules/next/dist/docs/app/guides/content-security-policy.md`,
+  "Nonces"). The homepage would lose its CDN cache, which the runbook's
+  `X-Vercel-Cache: HIT` check and the idle-feed design rely on. That is an architecture and
+  hosting-cost change.
+
+Alternatives that keep the CDN cache, for a future ticket:
+
+| Option | Blocks an injected inline script? | Notes |
 |---|---|---|
-| **HttpOnly session cookies** | The cookies are readable by JavaScript, so any XSS can read the session and take over the account. | An auth redesign. The browser Supabase client reads the session from `document.cookie`, and `components/AccountSettings.tsx`, `components/NewsFeed.tsx` (saved stories and preferences), and `components/UserMenu.tsx` and `components/UpdatePasswordForm.tsx` (sign out) use it. HttpOnly would hide the session from them, so each of those calls would move behind server routes. |
-| **A protective `script-src`** | The CSP has no `script-src`, so it does not stop an injected script. | Next.js inlines scripts in every page, so a policy without `'unsafe-inline'` needs per-request nonces, which force every page to render dynamically (`node_modules/next/dist/docs/app/guides/content-security-policy.md`). The homepage would lose its CDN cache, which the runbook's `X-Vercel-Cache: HIT` check and the idle-feed design rely on: an architecture and hosting-cost change. `connect-src`, if added, would have to include the Supabase URL. The experimental SRI option covers script files, not inline scripts, and `'unsafe-inline'` would still run injected ones while possibly blocking a future analytics script. |
+| Report-only allowlist: `Content-Security-Policy-Report-Only: script-src 'self' 'unsafe-inline'` plus a report address | No, it only reports | **The safest first step.** It reports scripts loaded from other sites and `eval`, without blocking anything. It needs somewhere to send the reports, such as Sentry's CSP report endpoint, which counts toward the Sentry quota (an owner cost decision). Browser extensions add noise. |
+| Enforced allowlist: `script-src 'self' 'unsafe-inline'` (the guide's "Without Nonces" policy) | No | Blocks scripts loaded from other sites and `eval`. It can be set in `next.config.ts` headers, so pages stay cached. Enforce it only after the report-only version has run quietly, because it could break things: the Vercel toolbar on preview deployments loads from `vercel.live`, and any future analytics script needs its host added. It would need the full browser suite. If `connect-src` is ever added, it must include the Supabase URL (the Sentry tunnel is on the site itself). |
+| Report-only strict policy: `script-src 'self'` | No, it only reports | Of little use: every page view would report Next.js's own inline scripts. |
+| Subresource Integrity (`experimental.sri`) | Not by itself | Experimental in this Next.js version. It checks script files, not inline scripts, so `'unsafe-inline'` is still needed. |
+| Hashes of inline scripts | Yes, in theory | Not practical: the inline page-data scripts change with every render and revalidation. |
+
+- **Revisit before:** adding any third-party script, or when a per-request homepage becomes
+  affordable.
 
 ## Checked and sound
 
@@ -66,7 +113,7 @@ Neither is built, and neither is an accepted risk.
 | Sign-up hides whether an address has an account only while "Confirm email" is on. | Runbook, step 4. | Owner |
 | Someone can still be socially engineered into the attacker's account with a recovery link from that account. | The new-password form names the account (ticket 47); the reader has to notice it. | Everyone |
 | A recovery session is a full session for 60 minutes, not limited to changing the password. Tokens already issued stay valid until they expire. | Turn on Supabase **Secure password change** (runbook, step 4). | Owner |
-| Session cookies are not HttpOnly and the CSP has no `script-src`. Any XSS would mean full account takeover. This predates the branch. | See "Open owner decisions" above. | Owner decision |
+| Session cookies are not HttpOnly and the CSP has no `script-src`. Any XSS would mean full account takeover. This predates the branch. | See "Deferred by the owner" above. | Deferred by the owner (2026-12-14) |
 | Reset and sign-up responses wait for Supabase, so timing may hint whether an account exists. Rate limits are per IP. | Possible later change: send the reset email in `after()`. | Owner decision |
 | Supabase's per-IP auth limits see Vercel's server IPs, not readers'. The app's own limit uses the first `X-Forwarded-For` entry, which is correct on Vercel. People behind a shared NAT share the 5-per-minute limit. | Keep Upstash configured (runbook, step 5). | Owner |
 | Anyone who reads the public DSN can still send events to this project, through the tunnel or directly to Sentry. | Turn on Sentry's **Prevent storing IP addresses** (runbook, step 5). | Owner |

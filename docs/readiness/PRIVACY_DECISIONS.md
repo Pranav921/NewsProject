@@ -22,3 +22,27 @@ says where the answer would go once decided.
    Page: top of the page, below the title.
 9. **Upstash cache duration for AI answers.** The page says answers are cached
    but gives no time limit. Page: "AI features" section, once the owner sets the period.
+
+## Recommendations (2026-12-14)
+
+These are the lead's recommendations, not decisions. Nothing below has been applied to the
+page, and none of it is legal advice: if the site will take sign-ups from the EU, the UK or
+California, have someone qualified read the page before it states legal bases or rights.
+
+"Blocks launch?" asks whether the page should change before the public is invited. Nothing
+here stops the site from working, and the page is accurate today.
+
+| # | Decision | Recommendation | What follows | Blocks launch? |
+|---|---|---|---|---|
+| 1 | How long each kind of data is kept. Today: until the reader asks for deletion. | Keep "until you ask" for accounts, saved stories and newsletter records. Choose a period for email open and click events, the least needed data. | Automatic deletion after a period needs a small scheduled job (a later ticket). Until then the page must keep saying "until you ask". | No |
+| 2 | Who is responsible for the data (a person or a company) and where legal mail goes. | Name the operator on the page and keep `latest@kicker.news` as the contact. Add a postal address only if your situation requires one. | People know who to contact. Data-protection laws such as GDPR expect this when they apply. | Yes, if sign-ups are open to EU or UK readers: one line of text |
+| 3 | Legal bases and readers' rights (access, correction, deletion, complaint). | Add a short rights section only after a qualified review, and only if EU, UK or California law applies to you. | A wrong legal statement is worse than none. The page makes no legal claims today. | Only if those laws apply |
+| 4 | Each email open and click stores the request's IP address and browser string. Nothing in the app reads them. | Stop storing them (a small code change after launch). | Less personal data to hold, secure and delete. Open and click counts are unaffected. | No |
+| 5 | Can readers delete their own account in the app, or must they email? | Keep email for launch. | You delete each account by hand. Deleting the user under Supabase → Authentication is not enough: in the local schema the subscription goes with the account, but send logs and sent-article records stay with the account link cleared (`on delete set null`), and open and click events, which are not linked to the account, stay too. Once the production schema dump (walkthrough step 2) shows the real links, a short written deletion procedure is needed before the first request. Laws such as GDPR expect an answer within a month. | No, but have the procedure ready before the first request |
+| 6 | Consent wording if an analytics tool is added. None is loaded today. | Nothing now. Decide before adding any analytics script, since some regions require consent for non-essential cookies. | None until a tool is added. | No |
+| 7 | Minimum age. | Say the service is not meant for children under 13, or under 16 if you serve the EU. | Sets expectations. The page should not claim age checks the app does not do. | Recommended: one line |
+| 8 | The date this version of the page applies from. | Add "Effective <publish date>" under the title. | Readers can tell when it changed. California's privacy-policy law (CalOPPA) asks for one. | Recommended: one line |
+| 9 | How long cached AI answers last. | State the code's limits: Ask Kicker answers expire within 10 minutes (5 by default), briefings within an hour (15 minutes by default). These come from the limits in `lib/ai/ask-settings.ts` and `lib/ai/settings.ts`, not a new policy. | Accurate as long as those limits stay in the code. | No |
+
+Also worth asking whoever reviews the page: CalOPPA asks the policy to say how the site responds
+to browsers' "Do Not Track" signals. The page does not mention it.

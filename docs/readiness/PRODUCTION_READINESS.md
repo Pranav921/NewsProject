@@ -212,12 +212,16 @@ Still open (owner decisions):
 - **D6:** protect `main` and deploy only from it (section 4, CI and deploys).
 - **D8:** a true "past week" for weekly emails needs a stored article history (schema and
   infrastructure). Until then the weekly email describes the stories it contains.
-- **Privacy wording and retention periods** on `app/privacy/page.tsx`: proposed in
-  [PRIVACY_REVIEW.md](PRIVACY_REVIEW.md), not applied; the owner's legal statement.
+- **Privacy decisions:** `app/privacy/page.tsx` now describes what the code does (tickets 48
+  and 50). Retention periods, the legal contact, rights wording and the other open points are
+  listed with recommendations in [PRIVACY_DECISIONS.md](PRIVACY_DECISIONS.md).
 - **KN-47 and KN-54:** Upstash as a hard dependency of sign-in; per-email rate limits or CAPTCHA.
 
 Security residual risks, owner decisions (full list in [SECURITY_REVIEW.md](SECURITY_REVIEW.md#residual-risks-design-or-dashboard-settings-not-code-defects)):
 
-- A "Signed in as …" notice on the reset and confirm pages. Not built.
-- HttpOnly and Secure session cookies, and a stricter CSP. Not changed.
+- A "Signed in as …" notice on the confirm page. Not built; the new-password page has one
+  (ticket 47).
+- Secure session cookies on HTTPS: done (ticket 47).
+- HttpOnly session cookies and a script-blocking CSP: deferred by the owner on 2026-12-14.
+  The open risk and the cache-friendly alternatives are in `SECURITY_REVIEW.md`.
 - Reset and sign-up timing may hint whether an account exists. Not changed.

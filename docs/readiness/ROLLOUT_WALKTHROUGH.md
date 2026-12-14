@@ -51,7 +51,7 @@ the day.
 - **Where:** your computer, in the repository folder.
 - **Do:**
   - Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (each decision says how to undo it) and
-    `docs/readiness/SECURITY_REVIEW.md` (open owner decisions).
+    `docs/readiness/SECURITY_REVIEW.md` (deferred and open decisions).
   - Ask Claude: "run the release checks". Claude runs `npm test`, `npm run lint` and
     `npm run build`, then the local stack and `npm run test:e2e:all`.
 - **Check:** every command passes; Claude reports the results.
@@ -311,11 +311,13 @@ Notes:
 
 ## Decisions that stay yours
 
-Not built, documented in `SECURITY_REVIEW.md`, and not accepted on your behalf:
+Deferred by you on 2026-12-14 (not built; the open risk and the alternatives are in
+`SECURITY_REVIEW.md`):
 - HttpOnly session cookies (needs an auth redesign);
 - a script-blocking Content Security Policy (needs every page rendered per request, which
-  removes the homepage cache);
-- reset and sign-up timing hints.
+  removes the homepage cache).
 
-Privacy-page decisions (retention, legal entity, rights wording) are listed in
-`PRIVACY_DECISIONS.md`.
+Still open, not accepted on your behalf: reset and sign-up timing hints.
+
+Privacy-page decisions (retention, legal entity, rights wording and six more) are listed in
+`PRIVACY_DECISIONS.md`, each with a recommendation and whether it blocks launch.

@@ -39,12 +39,13 @@ Security residual risks that stay the owner's decisions (full list in
 [docs/readiness/SECURITY_REVIEW.md](SECURITY_REVIEW.md#residual-risks-design-or-dashboard-settings-not-code-defects)):
 
 - A "Signed in as …" notice on the confirm page (not built; the new-password form has one).
-- HttpOnly session cookies and a protective `script-src` (not built).
+- HttpOnly session cookies and a protective `script-src`: deferred by the owner on 2026-12-14
+  (not built; the open risk and the cache-friendly alternatives are in `SECURITY_REVIEW.md`).
 - Reset and sign-up timing that may hint whether an account exists (not changed).
 
 ## Step 1 — Review the branch on your computer (You; Claude can run the checks)
 
-1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8, B1–B21 and C1–C5). Each says how to
+1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8, B1–B21 and C1–C8). Each says how to
    undo it.
 2. Look at the commits:
    ```powershell
