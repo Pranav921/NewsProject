@@ -29,9 +29,9 @@ Stop at the first unexpected result and roll back (section 6).
 | 1 | Take the read-only schema dump, replace the reconstructed test baseline, rerun `npm run test:e2e:all` (section 4, Database) | Backend suite passes on the real schema |
 | 2 | Push the branch and open a pull request | CI `checks` and `e2e` are green |
 | 3 | Vercel preview deployment | Homepage, filters, pill, sign-in and `/newsletter` work; security headers present; `/api/health/newsletter` shows `deliveryMode: "dry-run"` on preview |
-| 4 | Set production variables (section 3), apply the migration, finish the Supabase Auth checklist | Vercel and Supabase show them |
-| 5 | Merge to `main`; production deploy | Homepage loads; `X-Vercel-Cache: HIT` on `/api/news?checkForUpdates=1` from a browser; health shows `deliveryMode: "live"`; no new Sentry error groups in 30 minutes |
-| 6 | Staged newsletter test with one real inbox: runbook Step 9 (dry run, then one live send) | Real inbox: arrival, spam folder, SPF/DKIM/DMARC pass, links, unsubscribe and resubscribe |
+| 4 | Set production variables (section 3), including the newsletter safety settings `TEST_NEWSLETTER_EMAIL` (your own address) and `NEWSLETTER_DELIVERY_MODE=dry-run`, before the merge; apply the migration; finish the Supabase Auth checklist | Vercel and Supabase show them |
+| 5 | Merge to `main`; production deploy | Homepage loads; `X-Vercel-Cache: HIT` on `/api/news?checkForUpdates=1` from a browser; health shows `deliveryMode: "dry-run"` and `testGateActive: true`; no new Sentry error groups in 30 minutes |
+| 6 | Staged newsletter test with one real inbox: runbook Step 9 (dry run, then remove `NEWSLETTER_DELIVERY_MODE` for one live send, still limited to `TEST_NEWSLETTER_EMAIL`) | Real inbox: arrival, spam folder, SPF/DKIM/DMARC pass, links, unsubscribe and resubscribe |
 | 7 | Remove `TEST_NEWSLETTER_EMAIL` (runbook Step 9, item 7); watch the next 13:00 UTC cron | Sentry Crons check-in OK; health shows `lastSuccessfulSendAt`; `testGateActive: false` |
 
 The steps for stages 3 to 7 are in [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md); this table
@@ -62,8 +62,8 @@ Names only. Check them in the Vercel dashboard; never paste values into chat or 
 |---|---|
 | `VERCEL`, `VERCEL_ENV` | Set by Vercel. `/api/health/newsletter` must report `deliveryMode: "live"`; otherwise the cron only dry-runs, or fails when it is `null`. Live delivery and the production Redis keys also require a production build (`NODE_ENV=production`, set by the build; never set it by hand). The health check's database result (`ok`, `lastSuccessfulSendAt`) is cached per server instance for 30 seconds |
 | `CRON_SECRET` | Set, long and random. Vercel Cron sends it automatically |
-| `NEWSLETTER_DELIVERY_MODE` | Unset (production defaults to `live`) or `live`. Setting `dry-run` stops all sends at once (kill switch) |
-| `TEST_NEWSLETTER_EMAIL` | Unset, except during stage 6. While set, every send, including the daily cron, goes only to that address |
+| `NEWSLETTER_DELIVERY_MODE` | `dry-run` from stage 4 (before the merge) until stage 6's live send; then unset (production defaults to `live`) or `live`. Setting `dry-run` stops all sends at once (kill switch) |
+| `TEST_NEWSLETTER_EMAIL` | Your own address from stage 4 (before the merge) until stage 7; then unset. While set, every send, including the daily cron, goes only to that address |
 | `RESEND_API_BASE_URL` | Unset (capture mode is for local tests only) |
 | `APP_BASE_URL`, `NEXT_PUBLIC_APP_BASE_URL` | `https://www.kicker.news`; emailed links are built from them |
 | `RESEND_API_KEY`, `NEWSLETTER_MAILING_ADDRESS` | Set |
@@ -171,7 +171,10 @@ See `NEWSLETTER_VERIFICATION.md`, "Staged production plan". It uses only the add
 ## 6. Rollback
 
 The rollback table is in [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md#rollback). In short:
-promote the previous Vercel deployment, set `NEWSLETTER_DELIVERY_MODE=dry-run` to stop sends,
+disable cron jobs first (Vercel → **Schedules** → **Cron Jobs**), because a promoted older
+deployment runs the old sender, which ignores `NEWSLETTER_DELIVERY_MODE` and keeps the settings it
+was built with; then promote the previous Vercel deployment. On the new code, set
+`NEWSLETTER_DELIVERY_MODE=dry-run` to stop sends,
 revert bad code on `main`, drop the length-limit constraint if the migration causes trouble, and
 restore the previous Supabase Auth email settings. The branch has no destructive migration and
 changes no existing data, so rolling back code never needs a data restore.

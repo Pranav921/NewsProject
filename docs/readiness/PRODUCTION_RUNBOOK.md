@@ -13,7 +13,17 @@ Never paste a password, API key or connection string into the chat, a commit or 
 step needs one, it shows how to type it into your own terminal without saving it.
 
 What ships is described in `PRODUCTION_READINESS.md`. Decisions taken without you are in
-`AUTONOMOUS_DECISIONS.md`.
+`AUTONOMOUS_DECISIONS.md`. A guided version of these steps, to follow with Claude one step at a
+time, is [`ROLLOUT_WALKTHROUGH.md`](ROLLOUT_WALKTHROUGH.md).
+
+**Newsletter safety rule.** Real subscribers must not be emailed while the new code is checked.
+- Step 5 sets `TEST_NEWSLETTER_EMAIL` (your own address) and `NEWSLETTER_DELIVERY_MODE=dry-run`
+  in Production *before* the merge, so the new deployment starts with both. Step 9 removes them
+  only after your own inbox proves that sending works.
+- Vercel applies a settings change only to deployments built after it, and the code live today
+  ignores `NEWSLETTER_DELIVERY_MODE`. So before any code rollback, first disable cron jobs
+  (Vercel → your project → **Schedules** → **Cron Jobs** → **Disable**). That project setting
+  takes effect at once and stays off through rollbacks and promotions.
 
 ---
 
@@ -34,7 +44,7 @@ Security residual risks that stay the owner's decisions (full list in
 
 ## Step 1 — Review the branch on your computer (You; Claude can run the checks)
 
-1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8 and B1–B21). Each says how to
+1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8, B1–B21 and C1–C5). Each says how to
    undo it.
 2. Look at the commits:
    ```powershell
@@ -166,11 +176,13 @@ Vercel → the Kicker News project → **Settings**.
    | `REDIS_KEYSPACE` | Unset, or `prod-legacy` (any other value stops the app on purpose) |
    | `NEXT_PUBLIC_SENTRY_DSN` | Set. This is the only variable that turns Sentry on: it alone turns on error reporting and the newsletter Crons check-ins. `SENTRY_DSN` is not read, so a project that sets only `SENTRY_DSN` reports nothing. A change takes effect after a redeploy |
    | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set (used at build time) |
-   | `NEWSLETTER_DELIVERY_MODE` | Unset (production then sends for real) |
-   | `TEST_NEWSLETTER_EMAIL` | Unset, except during step 9 |
+   | `NEWSLETTER_DELIVERY_MODE` | `dry-run` now, before the merge; step 9 removes it (unset, production sends for real) |
+   | `TEST_NEWSLETTER_EMAIL` | Your own address now, before the merge, for example `you+kicker@gmail.com`; step 9 removes it. Every send then goes only to that address |
    | `RESEND_API_BASE_URL` | Unset (local tests only) |
    | `AI_*`, `ANTHROPIC_API_KEY` | Unchanged; AI stays off unless you turn it on |
 
+   Do not redeploy after adding the two newsletter settings: they take effect with the merge in
+   step 8. Until then, the site you have today keeps its normal daily email.
 4. **Preview** environment: `REDIS_KEYSPACE` is `preview` (or unset), and `TEST_NEWSLETTER_EMAIL`
    is unset.
 5. **Sentry** (sentry.io → your organization → **Settings → Security & Privacy**): turn on
@@ -240,11 +252,13 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
    - require the `checks` and `e2e` status checks;
    - block force pushes.
 5. **You (or Claude after you approve "merge"):** merge the pull request with **Create a merge
-   commit**. Vercel deploys `main` to production.
+   commit**. Vercel deploys `main` to production. Merge early in the day, before 12:00 UTC, so
+   steps 8 and 9 can finish before the 13:00 UTC send. Otherwise subscribers skip that day's
+   email, because the safety settings hold it back.
 6. **You or Claude (read-only checks):**
    - `https://www.kicker.news` loads;
-   - `https://www.kicker.news/api/health/newsletter` shows `"deliveryMode":"live"` and
-     `"testGateActive":false`;
+   - `https://www.kicker.news/api/health/newsletter` shows `"deliveryMode":"dry-run"` and
+     `"testGateActive":true`: the safety settings from step 5 are active;
    - `curl.exe -sI https://www.kicker.news` shows the security headers and
      `Strict-Transport-Security`;
    - `https://www.kicker.news/api/news?checkForUpdates=1` shows `X-Vercel-Cache: HIT` on a repeat
@@ -267,8 +281,8 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
 
 ## Step 9 — One real newsletter to your own inbox (You)
 
-1. Pick an address you read, for example `you+kicker@gmail.com` (Gmail delivers `+` addresses to
-   you).
+1. Use the address you set as `TEST_NEWSLETTER_EMAIL` in step 5 (Gmail delivers `+` addresses
+   to you).
 2. On https://www.kicker.news, create an account with it. The confirmation email arrives:
    - click the link;
    - press the button on the page that opens;
@@ -276,17 +290,18 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
 
    This proves step 3 and step 4.
 3. Account → Newsletter: subscribe (Daily).
-4. Vercel → Environment Variables → Production: set `TEST_NEWSLETTER_EMAIL` to that address, then
-   redeploy (**Deployments → … → Redeploy**). Every send now goes only to that address.
-5. Dry run first. In Vercel, also set `NEWSLETTER_DELIVERY_MODE` to `dry-run` (Production) and
-   redeploy. Then, in PowerShell:
+4. The safety settings from step 5 are live: every send goes only to that address, and nothing
+   is sent while `NEWSLETTER_DELIVERY_MODE` is `dry-run`.
+5. Dry run first. In PowerShell:
    ```powershell
    $env:CRON = Read-Host "CRON_SECRET"
    curl.exe -H "Authorization: Bearer $env:CRON" "https://www.kicker.news/api/send-newsletter?email=you%2Bkicker%40gmail.com"
    ```
    Expect a summary naming one recipient and `dry-run`, and no email.
 6. Live send to yourself:
-   - remove `NEWSLETTER_DELIVERY_MODE` and redeploy (`TEST_NEWSLETTER_EMAIL` stays set);
+   - remove `NEWSLETTER_DELIVERY_MODE` and redeploy (**Deployments → … → Redeploy**;
+     `TEST_NEWSLETTER_EMAIL` stays set);
+   - `/api/health/newsletter` shows `"deliveryMode":"live"` and `"testGateActive":true`;
    - run the same `curl.exe` command again.
 
    Then check the inbox:
@@ -295,7 +310,10 @@ Expect: both return a record. Final proof is the real email in step 9 showing SP
    - a story link opens the right article;
    - **Unsubscribe** shows a confirmation page, and pressing its button unsubscribes you;
    - Account → Newsletter: subscribe again.
-7. Remove `TEST_NEWSLETTER_EMAIL` and redeploy. Run `Remove-Item Env:CRON`.
+7. Remove `TEST_NEWSLETTER_EMAIL` and redeploy. `/api/health/newsletter` now shows
+   `"deliveryMode":"live"` and `"testGateActive":false`. Run `Remove-Item Env:CRON`. From now on,
+   do not trigger a send by hand: without the gate, a send without `?email=` goes to every
+   subscriber. The 13:00 UTC schedule does the sending.
 8. The next day after 13:00 UTC (8 a.m. Eastern in winter, 9 a.m. in summer):
    - Sentry → **Crons** → `newsletter-send` is OK;
    - `/api/health/newsletter` shows a recent `lastSuccessfulSendAt`;
@@ -330,10 +348,13 @@ Only run this after step 2 confirmed the schema. It touches no other account.
 
 | Problem | What to do | Who | Time |
 |---|---|---|---|
-| Anything wrong after deploy | Vercel → **Deployments** → previous production deployment → **Promote** | You | 1 minute |
+| Anything wrong after deploy | 1. Vercel → **Schedules** → **Cron Jobs** → **Disable**. 2. **Deployments** → previous production deployment → **Promote**. The previous deployment runs the old sender, which ignores `NEWSLETTER_DELIVERY_MODE` and has none of the round 1 send fixes. Re-enable cron jobs only after a fixed deployment is live and `/api/health/newsletter` looks right | You | 2 minutes |
 | Newsletter misbehaving | Vercel → set `NEWSLETTER_DELIVERY_MODE` = `dry-run` (Production) → Redeploy. Nothing is sent until you remove it | You | 2 minutes |
-| Bad code on `main` | `git revert -m 1 <merge commit>` and push; Vercel deploys the revert | Claude (after you approve) | 5 minutes |
+| Bad code on `main` | Cron jobs disabled first (as above). Then `git revert -m 1 <merge commit>` and push; Vercel deploys the revert | Claude (after you approve) | 5 minutes |
 | Migration problem | SQL Editor: `alter table public.saved_articles drop constraint saved_articles_length_limits;` | You | seconds |
 | Sign-up emails failing | Supabase → SMTP Settings → turn custom SMTP off (team-only email again); restore the old templates | You | minutes |
+
+An Instant Rollback (**Promote** of an older deployment) pauses automatic production deploys
+until you promote a deployment again, so a new push does not go live on its own.
 
 No step deletes or rewrites existing data, so rolling back the code never needs a data restore.
