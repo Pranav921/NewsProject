@@ -1,5 +1,7 @@
 # Production rollout runbook
 
+> **Updating the live site with this branch: use [PRODUCTION_UPDATE.md](PRODUCTION_UPDATE.md)** (owner decision, 2026-12-14). This file is reference only.
+
 A step-by-step guide to putting branch `readiness/product-hardening` into production. Follow the
 steps in order and stop at the first result that does not match what the step says to expect.
 Rollback is at the end.

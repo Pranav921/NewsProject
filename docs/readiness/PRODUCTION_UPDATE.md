@@ -1,0 +1,83 @@
+# Updating the live site with this branch (short path)
+
+Kicker News is already live. This is a normal update of the running app: it does not reconfigure
+services that already work. It replaces `ROLLOUT_WALKTHROUGH.md` for this deploy; that file and
+`PRODUCTION_RUNBOOK.md` stay as reference.
+
+## What the branch actually needs (checked against `origin/main` on 2026-12-14)
+
+| Area | Needed for this deploy | Evidence |
+|---|---|---|
+| Database | **Nothing to apply.** One read-only compatibility query. | The only new migration, `20261213` (saved-article length limits), is optional: `lib/saved-articles.ts` already caps those fields. The branch adds no table or column. Its duplicate-send protection reuses `last_sent_at`. Its new status values (`in_progress`, `locked`) never reach the database. |
+| Environment variables | **None.** One temporary safety variable for the test send. | The branch reads two new names: `NEWSLETTER_DELIVERY_MODE` (unset means live in production) and `RESEND_API_BASE_URL` (tests only). Upstash and `APP_BASE_URL` were already required by the live code, and the live health check shows the base URL and Resend key are set. The live client bundle already carries the public Sentry DSN, the only one the branch reads. |
+| Supabase auth settings | **None.** | Sign-up works with "Confirm email" on or off. The app enforces 8-character passwords itself. The new links are built from the template, so the redirect allow-list is not involved. |
+| Email templates | **Two link lines**, changed right after the deploy. | **Reset password** must change, because password reset is new and needs the `/auth/confirm` link. **Confirm signup** turns on the new confirmation page; without the change, sign-up still works as it does today. |
+| Cron | Unchanged (`/api/send-newsletter`, daily at 13:00 UTC). | `vercel.json` is the same as on `main`. |
+
+**Deferred (optional):**
+- migration `20261213`;
+- "Confirm email", the minimum password length and Secure password change;
+- the Sentry IP setting and branch protection;
+- the privacy-page update (owner decisions 2, 4, 7, 8 and 9);
+- the 90-day event deletion job and the deletion procedure;
+- HttpOnly cookies and a script-blocking CSP.
+
+The deploy changes no existing users, subscriptions, saved articles, analytics or AI settings.
+
+## Newsletter safety
+
+`TEST_NEWSLETTER_EMAIL` (Production only) is set **before** the merge. The send route then keeps
+only that address's subscription, in memory, before anything is sent or written
+(`app/api/send-newsletter/route.ts`), so other subscribers are not touched. Vercel applies
+variable changes to new deployments only: the deployment live today keeps sending normally, and
+the merge deployment starts with the gate on.
+
+- Merge after the day's 13:00 UTC send.
+- Remove the gate and redeploy before the next 13:00 UTC send.
+- If that slips, subscribers miss one day's email. Nobody gets an unintended one.
+
+## Steps
+
+| # | Who | Step | Check |
+|---|---|---|---|
+| 1 | Owner | Supabase → SQL Editor: run `scripts/rollout/production-compatibility.sql` (read-only), then Export → Download CSV. | Claude runs `node scripts/rollout/check-production-catalog.mjs <file>`: every required table, column, key, policy and allowed value present. |
+| 2 | Claude, after approval | Push the branch and open the pull request. | CI passes and the Vercel preview builds. |
+| 3 | Owner | Vercel → Settings → Environment Variables: add `TEST_NEWSLETTER_EMAIL` = the test inbox, **Production** only. Do not redeploy. | Saved. |
+| 4 | Claude, after approval | Merge the pull request; Vercel deploys production. | `/api/health/newsletter` shows `testGateActive: true` and `deliveryMode: "live"`. Claude checks desktop and mobile UI, news, filters and the new-stories button. |
+| 5 | Owner | Supabase → Authentication → Emails. First save the current link lines, then change them. | Each template saves. |
+| 6 | Owner | Account tests on kicker.news, with Claude checking each result. | See "Verification". |
+| 7 | Owner | Vercel: delete `TEST_NEWSLETTER_EMAIL`, then Deployments → current production → Redeploy. | Health shows `testGateActive: false`. |
+| 8 | Owner | Clean up: Supabase → Authentication → Users → delete the test user. Claude provides SQL, scoped to the test address, for its leftover newsletter rows. | The test address is gone. |
+
+Template links for step 5 (change only the link):
+- **Confirm signup:** `https://www.kicker.news/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+- **Reset password:** `https://www.kicker.news/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/update-password`
+
+## Verification
+
+**Claude checks, read-only:**
+- the UI on desktop and on a phone;
+- news loading, filters and the new-stories button;
+- the health endpoint;
+- the AI routes answering without a model call (a signed-out request is refused before any paid call).
+
+**The owner checks** (each needs an inbox or a password):
+1. Sign in with an existing account.
+2. Register the test account, then confirm it from the email.
+3. Subscribe it to the Daily newsletter.
+4. Vercel → Settings → Cron Jobs → `/api/send-newsletter` → **Run**. Only the test inbox receives the email. Check the inbox, the spam folder, the links and the unsubscribe link.
+5. Unsubscribe from the email's link.
+6. "Forgot password?" for the test account: the page says "Signed in as …", and the new password works.
+7. Optional: open the AI briefing once while signed in. It is usually served from cache.
+
+## Rollback
+
+1. Vercel → Settings → **Cron Jobs → Disable**. This takes effect at once and survives
+   rollbacks.
+2. Vercel → Deployments → the previous production deployment (`24df74d`, 2026-11-15) →
+   **Instant Rollback**. Later pushes to `main` no longer go live automatically until that
+   deployment is promoted again.
+3. Supabase → Emails: paste back the saved link lines. The old app has no `/auth/confirm` page.
+4. Re-enable cron jobs once Claude has confirmed the state.
+
+No database change was made, so there is nothing to undo there.

@@ -1,5 +1,7 @@
 # Production rollout walkthrough
 
+> **Updating the live site with this branch: use [PRODUCTION_UPDATE.md](PRODUCTION_UPDATE.md)** (owner decision, 2026-12-14). This file is reference only.
+
 A beginner-friendly companion to [`PRODUCTION_RUNBOOK.md`](PRODUCTION_RUNBOOK.md), written to be
 followed together with Claude Code, one step at a time. The runbook has the full reference
 detail; this page says what each step is for, where to click, how to know it worked, and how to
