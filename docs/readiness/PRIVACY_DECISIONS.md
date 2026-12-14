@@ -49,14 +49,14 @@ to browsers' "Do Not Track" signals. The page does not mention it.
 
 ## Owner decisions (2026-12-14)
 
-None of these is on the live page yet. Items 4, 7, 8 and 9 (and 2, once confirmed) go into one
+None of these is on the live page yet. Items 2, 4, 7, 8 and 9 go into one
 privacy ticket after the production schema check in walkthrough step 2, because item 4 depends on
 the real `email_open_events` and `email_click_events` columns.
 
 | # | Decision | Status |
 |---|---|---|
 | 1 | A 90-day retention period for raw email open and click events is **proposed, not published**. It is published only once a scheduled job reliably deletes older events. | Designing the job needs the real schema (step 2). Until it runs, the page keeps saying records are kept until a reader asks. |
-| 2 | The privacy contact stays `latest@kicker.news`. The controller's identity is published only after the owner confirms the legal operator. | Waiting for the owner's confirmation. |
+| 2 | The privacy contact stays `latest@kicker.news`. The controller's identity is published only after the owner confirms the legal operator. | Confirmed by the owner on 2026-12-14: Kicker News is operated by Pranav Annapareddy, as an individual. It goes into the privacy ticket as "Kicker News is operated by Pranav Annapareddy", with `latest@kicker.news` as the privacy contact. |
 | 3 | No legal bases, compliance claims or legal commitments are added. | Nothing to build. |
 | 4 | Stop recording the IP address and user agent on newsletter open and click events, keeping open and click counts. | Code check: they are written only in `lib/newsletter-tracking.ts`, and nothing in `app/`, `lib/`, `components/` or `scripts/` reads them. Step 2 checks the production schema for views, functions, triggers or `not null` rules that use these columns. Existing stored values are not deleted without a separate decision, because that is a production data change. |
 | 5 | Account deletion stays email-based. A complete deletion procedure is written after step 2 has verified the real foreign keys. | After step 2. |
