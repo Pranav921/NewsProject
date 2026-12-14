@@ -8,7 +8,7 @@ services that already work. It replaces `ROLLOUT_WALKTHROUGH.md` for this deploy
 
 | Area | Needed for this deploy | Evidence |
 |---|---|---|
-| Database | **Nothing to apply.** One read-only compatibility query. | The only new migration, `20261213` (saved-article length limits), is optional: `lib/saved-articles.ts` already caps those fields. The branch adds no table or column. Its duplicate-send protection reuses `last_sent_at`. Its new status values (`in_progress`, `locked`) never reach the database. |
+| Database | **Apply migration `20261030`** (`scripts/rollout/apply-20261030.sql`) before the merge. | The read-only compatibility query (2026-12-14) found production without `newsletter_subscriptions.sort_order` and `saved_articles.category`. The code live today already reads and writes both, as does this branch, so saving stories and the newsletter settings are probably failing on the live site now. The migration only adds the two columns; existing rows get the current order and no topic. The branch adds no other table or column. Its duplicate-send protection reuses `last_sent_at`. Its new status values (`in_progress`, `locked`) never reach the database. Migration `20261213` (saved-article length limits) is optional: `lib/saved-articles.ts` already caps those fields. |
 | Environment variables | **None.** One temporary safety variable for the test send. | The branch reads two new names: `NEWSLETTER_DELIVERY_MODE` (unset means live in production) and `RESEND_API_BASE_URL` (tests only). Upstash and `APP_BASE_URL` were already required by the live code, and the live health check shows the base URL and Resend key are set. The live client bundle already carries the public Sentry DSN, the only one the branch reads. |
 | Supabase auth settings | **None.** | Sign-up works with "Confirm email" on or off. The app enforces 8-character passwords itself. The new links are built from the template, so the redirect allow-list is not involved. |
 | Email templates | **Two link lines**, changed right after the deploy. | **Reset password** must change, because password reset is new and needs the `/auth/confirm` link. **Confirm signup** turns on the new confirmation page; without the change, sign-up still works as it does today. |
@@ -23,6 +23,29 @@ services that already work. It replaces `ROLLOUT_WALKTHROUGH.md` for this deploy
 - HttpOnly cookies and a script-blocking CSP.
 
 The deploy changes no existing users, subscriptions, saved articles, analytics or AI settings.
+
+## Found in production, not caused by this branch
+
+The compatibility check (`node scripts/rollout/check-production-catalog.mjs <csv>`, 100 of 107
+checks pass) also found the following:
+
+- **Row level security is off** on `email_send_logs`, `newsletter_sent_articles`,
+  `email_open_events` and `email_click_events`, and none of them has a policy.
+  - The public key in every visitor's browser may be able to read or change these rows through
+    the Supabase REST API. They hold subscriber emails, send history, and the IP addresses and
+    user agents of opens and clicks.
+  - The fix is `scripts/rollout/enable-email-tables-rls.sql`: it turns RLS on and adds one
+    policy that lets a signed-in user read only their own send history.
+  - It works with both the live code and this branch. Everything else that uses these tables
+    goes through the service role key.
+  - **The owner decides** whether to apply it. Claude recommends applying it together with the
+    migration.
+- `newsletter_subscriptions` has no unique `user_id`. A user with two subscription rows would see
+  an error on the account and newsletter pages. The same is true today. Not a blocker.
+- The open and click events record `opened_at` and `clicked_at` instead of `created_at`. The
+  analytics code already reads those columns. Not a blocker.
+- A `profiles` table and an `auth.users` trigger, `on_auth_user_created` →
+  `public.handle_new_user()`, exist. They matter only for the deferred deletion procedure.
 
 ## Newsletter safety
 
@@ -40,16 +63,17 @@ the merge deployment starts with the gate on.
 
 | # | Who | Step | Check |
 |---|---|---|---|
-| 1 | Owner | Supabase → SQL Editor: run `scripts/rollout/production-compatibility.sql` (read-only), then Export → Download CSV. | Claude runs `node scripts/rollout/check-production-catalog.mjs <file>`: every required table, column, key, policy and allowed value present. |
-| 2 | Claude, after approval | Push the branch and open the pull request. | CI passes and the Vercel preview builds. |
-| 3 | Owner | Vercel → Settings → Environment Variables: add `TEST_NEWSLETTER_EMAIL` = the test inbox, **Production** only. Do not redeploy. | Saved. |
-| 4 | Claude, after approval | Merge the pull request; Vercel deploys production. | `/api/health/newsletter` shows `testGateActive: true` and `deliveryMode: "live"`. Claude checks desktop and mobile UI, news, filters and the new-stories button. |
-| 5 | Owner | Supabase → Authentication → Emails. First save the current link lines, then change them. | Each template saves. |
-| 6 | Owner | Account tests on kicker.news, with Claude checking each result. | See "Verification". |
-| 7 | Owner | Vercel: delete `TEST_NEWSLETTER_EMAIL`, then Deployments → current production → Redeploy. | Health shows `testGateActive: false`. |
-| 8 | Owner | Clean up: Supabase → Authentication → Users → delete the test user. Claude provides SQL, scoped to the test address, for its leftover newsletter rows. | The test address is gone. |
+| 1 | Owner | Supabase → SQL Editor: run `scripts/rollout/production-compatibility.sql` (read-only), then Export → Download CSV. | **Done 2026-12-14.** Findings above. |
+| 2 | Owner, after approving it | Supabase → SQL Editor: paste and run `scripts/rollout/apply-20261030.sql`. If approved, also run `scripts/rollout/enable-email-tables-rls.sql`. Either can run before the push, because the live code works with both. | Each ends with a result table: two column rows for the migration, and four tables with `rls_enabled = true` for the RLS script. |
+| 3 | Claude, after approval | Push the branch and open the pull request. | CI passes and the Vercel preview builds. |
+| 4 | Owner | Vercel → Settings → Environment Variables: add `TEST_NEWSLETTER_EMAIL` = the test inbox, **Production** only. Do not redeploy. | Saved. |
+| 5 | Claude, after approval | Merge the pull request; Vercel deploys production. | `/api/health/newsletter` shows `testGateActive: true` and `deliveryMode: "live"`. Claude checks desktop and mobile UI, news, filters and the new-stories button. |
+| 6 | Owner | Supabase → Authentication → Emails. First save the current link lines, then change them. | Each template saves. |
+| 7 | Owner | Account tests on kicker.news, with Claude checking each result. | See "Verification". |
+| 8 | Owner | Vercel: delete `TEST_NEWSLETTER_EMAIL`, then Deployments → current production → Redeploy. | Health shows `testGateActive: false`. |
+| 9 | Owner | Clean up: Supabase → Authentication → Users → delete the test user. Claude provides SQL, scoped to the test address, for its leftover newsletter rows. | The test address is gone. |
 
-Template links for step 5 (change only the link):
+Template links for step 6 (change only the link):
 - **Confirm signup:** `https://www.kicker.news/auth/confirm?token_hash={{ .TokenHash }}&type=email`
 - **Reset password:** `https://www.kicker.news/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/update-password`
 
@@ -62,7 +86,8 @@ Template links for step 5 (change only the link):
 - the AI routes answering without a model call (a signed-out request is refused before any paid call).
 
 **The owner checks** (each needs an inbox or a password):
-1. Sign in with an existing account.
+1. Sign in with an existing account. Save a story, then find it under Saved stories. This path
+   needed migration `20261030`.
 2. Register the test account, then confirm it from the email.
 3. Subscribe it to the Daily newsletter.
 4. Vercel → Settings → Cron Jobs → `/api/send-newsletter` → **Run**. Only the test inbox receives the email. Check the inbox, the spam folder, the links and the unsubscribe link.
@@ -80,4 +105,5 @@ Template links for step 5 (change only the link):
 3. Supabase → Emails: paste back the saved link lines. The old app has no `/auth/confirm` page.
 4. Re-enable cron jobs once Claude has confirmed the state.
 
-No database change was made, so there is nothing to undo there.
+Leave the database as it is. The code on `24df74d` also reads and writes the two new columns.
+It also works with RLS on, because its account page reads only the user's own send history.

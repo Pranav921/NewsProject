@@ -35,7 +35,9 @@ const WRITTEN = {
 let valueProblems = 0;
 for (const [key, values] of Object.entries(WRITTEN)) {
   const [table, column] = key.split(".");
-  const checks = catalog.checks.filter((check) => check.table_name === table && check.definition.startsWith("CHECK") && new RegExp(`\\b${column}\\b`).test(check.definition));
+  // Only allowed-value lists ("column = ANY (ARRAY[...])"), not checks that merely mention the column.
+  const valueList = new RegExp(`\\b${column}\\)?\\s*=\\s*ANY\\s*\\(\\s*\\(?ARRAY\\[`);
+  const checks = catalog.checks.filter((check) => check.table_name === table && check.definition.startsWith("CHECK") && valueList.test(check.definition));
   for (const check of checks) {
     const missing = values.filter((value) => !check.definition.includes(`'${value}'`));
     if (missing.length) {
