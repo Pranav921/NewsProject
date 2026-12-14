@@ -362,8 +362,9 @@ ones. Local runs default to dry-run: no provider call, no database writes, and a
 per-subscriber report without email addresses. Live email is never sent from a
 local machine except to `TEST_NEWSLETTER_EMAIL`, which also requires
 `NEWSLETTER_DELIVERY_MODE=live`. Only Vercel production
-(`VERCEL=1` and `VERCEL_ENV=production`) is live by default. Never set
-`VERCEL_ENV` in local env files.
+(`VERCEL=1`, `VERCEL_ENV=production` and `NODE_ENV=production`, which a production
+build sets) is live by default. Vercel production values without a production build
+refuse to send rather than dry-run. Never set `VERCEL_ENV` in local env files.
 
 `NEWSLETTER_DELIVERY_MODE=capture` is for local end-to-end tests. It sends the
 same provider request as live mode to `${RESEND_API_BASE_URL}/emails` (a local

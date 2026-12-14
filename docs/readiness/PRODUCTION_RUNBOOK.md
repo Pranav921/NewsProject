@@ -25,6 +25,13 @@ You need:
 - Docker Desktop (running) and Node 24.12 on your computer;
 - 2–3 hours for steps 1–8. Step 9 waits for the next 13:00 UTC send.
 
+Security residual risks that stay the owner's decisions (full list in
+[docs/readiness/SECURITY_REVIEW.md](SECURITY_REVIEW.md#residual-risks-design-or-dashboard-settings-not-code-defects)):
+
+- A "Signed in as …" notice on the reset and confirm pages (not built).
+- HttpOnly and Secure session cookies, and a stricter CSP (not changed).
+- Reset and sign-up timing that may hint whether an account exists (not changed).
+
 ## Step 1 — Review the branch on your computer (You; Claude can run the checks)
 
 1. Read `docs/readiness/AUTONOMOUS_DECISIONS.md` (decisions A1–A8 and B1–B18). Each says how to
