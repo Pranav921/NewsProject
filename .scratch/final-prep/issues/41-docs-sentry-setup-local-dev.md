@@ -60,6 +60,14 @@
 - Owner's brief, section 6. Lead decision B4: privacy wording is proposed, not changed, because
   it is the owner's legal statement and some answers (retention, whether AI is on) are theirs.
 - Ticket 29 was split into 29, 41 and 42 on 2026-12-14 because the workflow flagged it as too big for one run (21 relevant files). The criteria are unchanged, only regrouped.
+- Answer to the builder's question in run 20261214-005818 (2026-12-14): yes. Before the rerun the lead replaces the `# Optional rate limiting` comment in `.env.example` with the lines below. The builder leaves `.env.example` alone. The wording differs from the proposal because `lib/ratelimit.ts` and its seven callers refuse more than the auth routes, and the emailed-link step redirects instead of returning 503:
+  ```
+  # Rate limiting (Upstash). Required in production: when NODE_ENV=production (Vercel, or a local `npm start`)
+  # and these are unset or Upstash is unreachable, sign-in, sign-up, password reset and change, newsletter
+  # sign-up and the AI briefing return 503, and emailed links open the expired-link page.
+  # Optional under `npm run dev`, which allows the requests and logs a warning.
+  ```
+- The rerun's builder also fixes the two minor mismatches the same review found, both under the first criterion: `README.md` (about 458) must say the Sentry build plugin loads when `VERCEL=1`, `SENTRY_AUTH_TOKEN` or `NEXT_PUBLIC_SENTRY_DSN` is set (`shouldUseSentryBuildPlugin` in `next.config.ts`); `PROJECT_OVERVIEW.md` (about 1301) must say Sentry sanitizer registration and cron check-ins are done in code, with only verification on a deployment still open.
 
 ## Relevant files
 
