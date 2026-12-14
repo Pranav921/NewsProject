@@ -240,7 +240,7 @@ When editing feeds:
 
 ### Topics and newsletter ordering
 
-The catalog includes 30 feeds from 18 source names. New publishers include Ars
+The catalog includes 26 active feeds from 14 source names. New publishers include Ars
 Technica, TechCrunch, NASA, ScienceDaily, PBS NewsHour, and Deutsche Welle.
 Dedicated topic feeds expand BBC, Guardian, and NPR coverage. Publisher feed
 references: [BBC](https://support.bbc.co.uk/platform/feeds/NewsFeeds.htm),
@@ -515,12 +515,8 @@ Suggested manual checks:
 
 ## Account Hygiene Roadmap
 
-The account settings page now includes a visible `Account & data` section with:
-
-- `Export my data` placeholder
-- `Delete my account` placeholder
-
-These are intentionally marked as coming soon. Destructive deletion is not enabled yet.
+The account settings page does not offer self-service data export or account deletion.
+Both are handled manually: send a request to `latest@kicker.news`.
 
 ## Local performance diagnostics
 

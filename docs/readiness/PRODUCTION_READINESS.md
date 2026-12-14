@@ -31,8 +31,11 @@ Stop at the first unexpected result and roll back (section 6).
 | 3 | Vercel preview deployment | Homepage, filters, pill, sign-in and `/newsletter` work; security headers present; `/api/health/newsletter` shows `deliveryMode: "dry-run"` on preview |
 | 4 | Set production variables (section 3), apply the migration, finish the Supabase Auth checklist | Vercel and Supabase show them |
 | 5 | Merge to `main`; production deploy | Homepage loads; `X-Vercel-Cache: HIT` on `/api/news?checkForUpdates=1` from a browser; health shows `deliveryMode: "live"`; no new Sentry error groups in 30 minutes |
-| 6 | Staged newsletter test with the one approved account (`NEWSLETTER_VERIFICATION.md`, stages 1–9) | Real inbox: arrival, spam folder, SPF/DKIM/DMARC pass, links, unsubscribe and resubscribe |
-| 7 | Remove `TEST_NEWSLETTER_EMAIL`; watch the next 13:00 UTC cron | Sentry Crons check-in OK; summary `remaining: 0`; health shows `lastSuccessfulSendAt` and `testGateActive: false` |
+| 6 | Staged newsletter test with one real inbox: runbook Step 9 (dry run, then one live send) | Real inbox: arrival, spam folder, SPF/DKIM/DMARC pass, links, unsubscribe and resubscribe |
+| 7 | Remove `TEST_NEWSLETTER_EMAIL` (runbook Step 9, item 7); watch the next 13:00 UTC cron | Sentry Crons check-in OK; health shows `lastSuccessfulSendAt`; `testGateActive: false` |
+
+The steps for stages 3 to 7 are in [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md); this table
+only states the order and the checks.
 
 ### After deploy: feeds survive idle spells
 
@@ -65,8 +68,9 @@ Names only. Check them in the Vercel dashboard; never paste values into chat or 
 | `APP_BASE_URL`, `NEXT_PUBLIC_APP_BASE_URL` | `https://www.kicker.news`; emailed links are built from them |
 | `RESEND_API_KEY`, `NEWSLETTER_MAILING_ADDRESS` | Set |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Set; the service role key only on the server |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `REDIS_KEYSPACE` | Set; sign-in and sign-up rate limits depend on Upstash |
-| `NEXT_PUBLIC_SENTRY_DSN` (the variable that enables reporting; `SENTRY_DSN` is unused), `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set; the auth token only at build time |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Set. Required in production: sign-in, sign-up, password reset and change, emailed links and newsletter sign-up fail closed without it (ticket 40) |
+| `REDIS_KEYSPACE` | Unset, or `prod-legacy` (runbook Step 5) |
+| `NEXT_PUBLIC_SENTRY_DSN` (the only variable that turns Sentry on, for error reporting and newsletter Crons check-ins; `SENTRY_DSN` is not read), `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set; the auth token only at build time. Dashboard setting: Sentry "Prevent Storing of IP Addresses" (runbook Step 5) |
 | `AI_*`, `ANTHROPIC_API_KEY` | Unchanged by this branch; AI features stay off unless deliberately enabled |
 | Sponsor and analytics `NEXT_PUBLIC_*` | Unchanged |
 
@@ -97,29 +101,24 @@ The local production audit (`npm audit --omit=dev --audit-level=high`, 2026-12-1
 
 ### Supabase Auth
 
-In the production Supabase project:
+The exact settings and template text are in [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md),
+Step 4 and Step 3. This checklist is the same list, not a second version:
 
 - [ ] **Confirm email** is on.
-- [ ] **Custom SMTP** is configured. The default SMTP only delivers to team members, so real
-      readers would get no confirmation or reset email.
-- [ ] **Site URL** is `https://www.kicker.news`.
-- [ ] **Redirect allowlist** contains `https://www.kicker.news/auth/confirm`. Password reset links
-      add a query string, so also add
-      `https://www.kicker.news/auth/confirm?next=/account/update-password`.
+- [ ] **Custom SMTP** is configured. The default SMTP only delivers to team members.
 - [ ] **Minimum password length** is 8.
-- [ ] **Email templates** (Confirm signup, Reset password) are reviewed: sender, wording and link.
-      The default `{{ .ConfirmationURL }}` link works, but only in the browser that asked for it.
-      For links that also work on another device, use:
-  - Confirm signup: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
-  - Reset password:
-    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/account/update-password`
+- [ ] **Secure password change** is on (a password change then needs a recent sign-in;
+      see the residual risks below).
+- [ ] **Site URL** is `https://www.kicker.news`; the redirect allowlist has
+      `https://www.kicker.news/auth/confirm` and
+      `https://www.kicker.news/auth/confirm?next=/account/update-password`.
+- [ ] **Confirm signup** and **Reset password** templates use the `token_hash` links from the
+      runbook. Leave Magic link and Invite user alone.
 
-  The `token_hash` templates are still required. `/auth/confirm` is an interstitial page: opening
-  it verifies nothing, and its one button posts to the app, which verifies the token. Mail
-  scanners such as Safe Links open every link in an email, so a link that verified on opening
-  would be used up before the reader clicked it. It would also let anyone sign a victim into the
-  sender's account just by sending them a link. The default `{{ .ConfirmationURL }}` link gets no
-  scanner protection: it verifies at Supabase as soon as it is opened.
+`/auth/confirm` is an interstitial page: opening it verifies nothing, and its one button (labels in runbook Step 4) posts
+to the app, which verifies the token. Mail scanners open every link in an email, so a link that
+verified on opening would be used up before the reader clicked it. The default
+`{{ .ConfirmationURL }}` link gets no scanner protection.
 
 The app also needs `APP_BASE_URL=https://www.kicker.news`: the emailed links are built from it.
 
@@ -171,16 +170,11 @@ See `NEWSLETTER_VERIFICATION.md`, "Staged production plan". It uses only the add
 
 ## 6. Rollback
 
-| Problem | Action | Time |
-|---|---|---|
-| Any regression after deploy | Vercel → Deployments → the previous production deployment → Promote (instant rollback) | about 1 minute |
-| Newsletter misbehaving | Set `NEWSLETTER_DELIVERY_MODE=dry-run` and redeploy, or remove the cron from `vercel.json` | about 2 minutes |
-| Bad code on `main` | `git revert` the merge commit and push; Vercel deploys the revert | about 5 minutes |
-| Migration problem | `alter table public.saved_articles drop constraint saved_articles_length_limits;` | seconds |
-| Auth email problems | Restore the previous Supabase Auth templates and redirects; `{{ .ConfirmationURL }}` still works | minutes |
-
-The branch has no destructive migration and changes no existing data, so rolling back code never
-needs a data restore.
+The rollback table is in [PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md#rollback). In short:
+promote the previous Vercel deployment, set `NEWSLETTER_DELIVERY_MODE=dry-run` to stop sends,
+revert bad code on `main`, drop the length-limit constraint if the migration causes trouble, and
+restore the previous Supabase Auth email settings. The branch has no destructive migration and
+changes no existing data, so rolling back code never needs a data restore.
 
 ## 7. Risks
 
@@ -191,16 +185,36 @@ needs a data restore.
 | `TEST_NEWSLETTER_EMAIL` is left set | Low | High: nobody else receives the newsletter | Stage 7 removes it; health shows `testGateActive` |
 | Supabase's default SMTP is still in use | High until configured | High: confirmation and reset emails don't reach readers | Custom SMTP before announcing sign-up |
 | The Vercel CDN does not cache polls | Low | Low: each poll costs a function call | Check `X-Vercel-Cache` at stage 5 |
-| Homepage HTML is 658 KB (target 500 KB) | Certain | Low to medium on slow phones | Owner decision: load older stories on demand (changes search and filters) |
-| Keystrokes in the first seconds on a slow phone wait for hydration | Certain on slow phones | Low | Same as above |
+| Homepage HTML is about 522 KB (target 500 KB; 111 KB with Brotli) | Certain | Low on slow phones | Accepted by the owner on 2026-12-13; see "Limitations the owner accepted" in [PERFORMANCE.md](PERFORMANCE.md) |
+| Pill on a slow phone takes about 0.6 s from click to new stories (4× CPU) | Certain on slow phones | Low | Accepted by the owner on 2026-12-13 (PERFORMANCE.md) |
+| Keystrokes in the first ~9 s on a slow phone wait for hydration | Certain on slow phones | Low | Accepted by the owner on 2026-12-13 (PERFORMANCE.md) |
 | Free-plan limits (Sentry Crons, Resend, Upstash) | Medium | Medium | Check the plans before promoting the site |
 | Delivery is proven only by a local capture server | Certain until stage 6 | Medium | Stage 6 proves one real inbox |
 
-## 8. Open owner decisions
+## 8. Decisions
 
-- D5: a shared feed snapshot in Upstash across server instances (decide after production measurements).
-- D6: protect `main` and deploy only from it (section 4, CI and deploys).
-- D7: advertising inquiries are discarded: replace the form with a contact email or remove it.
-- The 500 KB page-weight target (risks above).
-- KN-47 and KN-54: Upstash as a hard dependency of sign-in; per-email rate limits or CAPTCHA.
-- The privacy page's retention periods (KN-37).
+Decided:
+
+- **D5, shared feed cache: no shared snapshot for now.** Degraded pages come from each instance's
+  own state; the fix is in the code, not in Upstash. Revisit when production logs still show
+  degraded snapshots after ticket 35, when several instances regularly show readers different
+  stories, or when a deploy-time cold fetch becomes slow. Details: [D5_SHARED_CACHE.md](D5_SHARED_CACHE.md).
+- **D7, advertising inquiries: done (ticket 27).** The page offers a `mailto:latest@kicker.news`
+  link; the form that discarded inquiries is deleted.
+- **Accepted by the owner (2026-12-13):** homepage HTML about 522 KB, and the slow-phone pill
+  (about 0.6 s at 4× CPU). See "Limitations the owner accepted" in [PERFORMANCE.md](PERFORMANCE.md).
+
+Still open (owner decisions):
+
+- **D6:** protect `main` and deploy only from it (section 4, CI and deploys).
+- **D8:** a true "past week" for weekly emails needs a stored article history (schema and
+  infrastructure). Until then the weekly email describes the stories it contains.
+- **Privacy wording and retention periods** on `app/privacy/page.tsx`: proposed in
+  [PRIVACY_REVIEW.md](PRIVACY_REVIEW.md), not applied; the owner's legal statement.
+- **KN-47 and KN-54:** Upstash as a hard dependency of sign-in; per-email rate limits or CAPTCHA.
+
+Security residual risks, owner decisions (full list in [SECURITY_REVIEW.md](SECURITY_REVIEW.md#residual-risks-design-or-dashboard-settings-not-code-defects)):
+
+- A "Signed in as …" notice on the reset and confirm pages. Not built.
+- HttpOnly and Secure session cookies, and a stricter CSP. Not changed.
+- Reset and sign-up timing may hint whether an account exists. Not changed.

@@ -7,12 +7,12 @@ it stands (Next.js 16.5.1 App Router, React 19.2.4, Supabase, Resend, Vercel).
 For the short version, see [README.md](README.md). For contributor rules, see
 [AGENTS.md](AGENTS.md).
 
-Last reviewed: **November 13, 2026**, against repository HEAD `0d6a4d6` (November 1,
-2026), plus the local AI Briefing implementation described in §21. Production
-migration state and live publisher availability have not been verified. The AI
-feature remains disabled by default. The user reports successful approved local
-Claude generation; production is not enabled. See the final pre-deployment review
-for the latest evidence and rollout blockers.
+Last reviewed: **December 14, 2026**, against the code in the working tree, including the
+local AI Briefing implementation described in §21 and the Ask Kicker release described
+below. Production migration state and live publisher availability have not been
+verified. The AI switch (`AI_BRIEFING_ENABLED`) is off by default; when an operator
+turns it on in production, Ask Kicker turns on with it. See the final pre-deployment
+review for the latest evidence and rollout blockers.
 
 Recent changes reflected in this guide:
 
@@ -30,7 +30,7 @@ Recent changes reflected in this guide:
 
 ## 1. What Kicker News Is
 
-Kicker News aggregates 30 configured RSS/Atom feeds from 18 source names into one
+Kicker News aggregates 26 active RSS/Atom feeds from 14 source names into one
 deduplicated, newest-first feed, and layers personal features on top for signed-in
 users: saved articles, keyword alerts, a configurable email newsletter, and
 per-user email engagement analytics.
@@ -100,7 +100,7 @@ lib/                           All logic. Pure/testable modules + Supabase clien
 tests/                         Node unit tests, one file per area (pure functions + route fixtures)
 scripts/                       Feed/Chrome validation and guarded AI smoke test
 docs/                          AI operation, development provenance, follow-up tickets
-supabase/migrations/           Two migrations: article_mode; sort_order + saved category
+supabase/migrations/           Three migrations: article_mode; sort_order + saved category; saved article length limits
 public/                        Logos, favicon, OG/Twitter images
 .github/workflows/ci.yml       lint → tsc → test → build → prod audit, plus a browser job (test:e2e), on PR and push to main
 ```
@@ -226,7 +226,7 @@ How it works:
 
 ### 5.3 Fetch, dedupe, sort — `getAllNewsItems({ fresh })`
 
-- All 30 feeds load in parallel with a 12-second timeout per publisher.
+- All 26 active feeds load in parallel with a 12-second timeout per publisher.
 - A process-local, per-feed cache shares pending work and keeps successful data
   fresh for 90 seconds in development and production.
 - Stale-while-revalidate: after 90 seconds, and within 6 hours of the last
@@ -887,15 +887,21 @@ of erroring.
 |---|---|---|---|
 | [/api/news](app/api/news/route.ts) | GET | public | Parsed feed as JSON; honors `fresh`/`refresh`/`checkForUpdates` |
 | [/api/ai/briefing](app/api/ai/briefing/route.ts) | POST | user + origin | On-demand shared AI briefing; disabled by default; no body/query accepted |
+| [/api/ai/ask](app/api/ai/ask/route.ts) | POST | user + origin | Ask Kicker question (`{ "question" }` only); enabled with the AI switch; rate limited |
 | [/api/auth/login](app/api/auth/login/route.ts) | POST | public | Password sign-in; rate limited `auth-login` |
 | [/api/auth/signup](app/api/auth/signup/route.ts) | POST | public | Sign-up; rate limited `auth-signup`; reports `confirmationRequired` |
+| [/api/auth/reset-password](app/api/auth/reset-password/route.ts) | POST | public | Sends a password reset email; rate limited since ticket 40 |
+| [/api/auth/update-password](app/api/auth/update-password/route.ts) | POST | user | Sets a new password; rate limited since ticket 40 |
+| [/auth/confirm](app/auth/confirm/page.tsx) | GET (page) | link | Emailed link landing page; verifies nothing itself and shows a button |
+| [/auth/confirm/verify](app/auth/confirm/verify/route.ts) | POST | link fields | Form post from the button on `/auth/confirm`, carrying the link's fields; rate limited since ticket 40 |
 | [/api/newsletter/subscribe](app/api/newsletter/subscribe/route.ts) | POST | user | Subscribe / reactivate; rate limited `newsletter-subscribe` |
 | [/api/newsletter-subscriptions](app/api/newsletter-subscriptions/route.ts) | POST, PUT, DELETE | user | Full subscription settings CRUD |
 | [/api/send-newsletter](app/api/send-newsletter/route.ts) | GET | `CRON_SECRET` | Cron send orchestrator; optional `?email=` restricts to one active subscriber |
-| [/api/unsubscribe](app/api/unsubscribe/route.ts) | GET, POST | token | Redirect flow + RFC 8058 one-click |
+| [/api/unsubscribe](app/api/unsubscribe/route.ts) | GET, HEAD, POST | token | GET/HEAD: redirect flow; POST: RFC 8058 one-click |
 | [/api/newsletter/open](app/api/newsletter/open/route.ts) | GET | none | Open pixel |
 | [/api/newsletter/click](app/api/newsletter/click/route.ts) | GET | none | Click redirect + logging |
-| [/api/email-open](app/api/email-open/route.ts), [/api/email-click](app/api/email-click/route.ts) | GET | none | Legacy tracking (`sid`/`sub` params) |
+| [/api/email-open](app/api/email-open/route.ts) | GET | none | Legacy: returns the pixel without recording anything |
+| [/api/email-click](app/api/email-click/route.ts) | GET | none | Legacy tracking redirect (`sid`/`url` params) |
 | [/api/email-analytics](app/api/email-analytics/route.ts) | GET | user | User-scoped analytics aggregates |
 | [/api/health](app/api/health/route.ts) | GET | public | Liveness — best default uptime monitor |
 | [/api/health/newsletter](app/api/health/newsletter/route.ts) | GET | public | Newsletter configuration, delivery mode, test gate and last successful send (§10.3; no addresses, ids or secrets) |
@@ -1392,8 +1398,9 @@ The Stage C Lua passed 18/18 checks on a disposable local Redis through the real
 Upstash client (`scripts/verify-ask-redis-local.mjs`). Sentry privacy was checked
 through the real SDK (`scripts/verify-sentry-privacy-local.mjs`, also run by
 `npm test`). The mocked Chrome check is `node scripts/validate-ask-kicker-ui.mjs`;
-it intercepts every AI request at the network layer. There is still no enabled
-environment, live Ask test, deployment or production data change. See
+it intercepts every AI request at the network layer. Before the November 15, 2026
+release there was no enabled environment, live Ask test, deployment or production data
+change. See
 [Stage D and the remaining production steps](docs/ASK_KICKER_AI.md#stage-d-dashboard-interface-disabled-by-default).
 
 The live-evaluation readiness review (November 14, 2026) made three changes. Cache

@@ -133,7 +133,9 @@ In the production Supabase project:
      `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change`
 
    These links work on any device. They open a short page with one button, so mail scanners that
-   open links in advance cannot use them up. Leave the **Magic link** and **Invite user** templates
+   open links in advance cannot use them up. The button label depends on the link type:
+   **Confirm your email** (sign-up), **Continue to reset your password** (reset),
+   **Confirm your new email** (email change), and **Continue** for any other type. Leave the **Magic link** and **Invite user** templates
    alone: the app never sends them, and since ticket 40 it refuses links of those types.
 
 Expect: each setting saves.

@@ -4,9 +4,11 @@ Stage A implements read-only retrieval; Stage B adds a bounded Claude workflow.
 Stage C wraps them in a disabled-by-default authenticated backend route and
 Ask-only Redis safeguards. Stage D adds the dashboard panel, shown only when the
 same flags are on, and verifies the Stage C Lua against a disposable local Redis and
-Sentry privacy through the real SDK. There is no deployed or enabled Ask feature.
-No paid Ask request, shared/production Redis operation or live telemetry send has
-been performed. Existing authentication, RSS, newsletter and briefing behavior is
+Sentry privacy through the real SDK. Since the November 15, 2026 production release
+(see "Production release" below) Ask Kicker is enabled exactly when the shared AI
+Briefing switch is on (`AI_BRIEFING_ENABLED`, plus `AI_BRIEFING_PRODUCTION_VERIFIED`
+in production). That switch is off by default, so Ask is off by default.
+The paid synthetic evaluation was not run. Existing authentication, RSS, newsletter and briefing behavior is
 preserved. Jump to [Stage D](#stage-d-dashboard-interface-disabled-by-default).
 
 ## Architecture and use
