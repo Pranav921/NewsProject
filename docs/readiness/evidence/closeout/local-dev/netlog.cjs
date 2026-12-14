@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS preload for node --require */
 // Preloaded into `npm run dev` (NODE_OPTIONS=--require) to record every host the server
 // processes connect to. Records host and port only, never a URL path, header or body.
 const fs = require("node:fs");
