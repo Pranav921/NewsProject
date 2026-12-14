@@ -213,14 +213,15 @@ working changes first. No repository move or cache deletion was performed here.
 ## Manual local checks and environment work
 
 1. In the Upstash console, verify the active database's REST URL and token and
-   update the matching values in `.env.local` if necessary. Check DNS/VPN/network
+   update the matching values in your shell (`npm run dev` does not read `.env.local`;
+   only `npm run dev:remote` does). Check DNS/VPN/network
    access if the correct hostname still fails. Never paste credentials into logs.
    Do not bypass rate limiting to make login appear to work.
 2. Keep `AI_BRIEFING_ENABLED=false` and
    `AI_BRIEFING_PRODUCTION_VERIFIED=false`. No additional AI configuration or paid
    smoke test is required for this performance verification. No env file was edited.
 3. Stop duplicate Next processes for this repository, then run `npm run dev` from
-   the project root. Local origin configuration must match the browser origin.
+   the project root (the isolated default; it does not load `.env.local`). Local origin configuration must match the browser origin.
    Open `http://localhost:3000` in one fresh browser profile first.
 4. Confirm stories appear, unavailable publishers show a warning, filters and
    Show more work, and Refresh headlines returns to its normal state. Network

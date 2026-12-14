@@ -468,6 +468,9 @@ breadcrumbs and child-span payloads. Standalone spans retain only IDs/timing/sta
 Attachment hints are cleared. SDK logs and browser replay are disabled; application
 Ask metrics remain in the explicit safe logger above. This intentionally reduces
 general Sentry diagnostic detail/grouping to avoid sending arbitrary private text.
+[Dated note, 2026-12-14: this sentence is superseded. Ticket 12 restored grouping:
+the exception type and cleaned, app-relative stack frames are kept (`lib/sentry.ts`),
+and errors group by type and code location. Message and value text are still removed.]
 
 Mocked tests verify hook registration and sentinel removal. Actual deployed Sentry
 envelopes and Vercel platform logging have not been inspected here; third-party
@@ -711,7 +714,7 @@ docker stop kicker-ask-srh kicker-ask-redis && docker network rm kicker-ask-test
 ```
 
 **Sentry, real SDK pipeline.** `scripts/verify-sentry-privacy-local.mjs` initializes
-the real `@sentry/nextjs` 10.51 Node SDK with the app's `sentryPrivacyOptions`, an
+the real `@sentry/nextjs` Node SDK (10.51 when written; the project is now 10.78) with the app's `sentryPrivacyOptions`, an
 in-memory transport and a `.invalid` DSN (no network). It plants one sentinel
 string in the user, tags, extras, contexts, breadcrumbs, request metadata (URL, query,
 cookies, auth headers, body), an attachment, an exception, a message, a raw event,

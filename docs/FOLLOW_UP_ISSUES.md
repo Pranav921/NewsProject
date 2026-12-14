@@ -28,6 +28,11 @@ breadcrumbs and replay are disabled. Mocked sentinel tests verify hooks actually
 register in all three runtimes. General Sentry detail/grouping is reduced by design.
 Actual deployed envelopes/platform logging remain an approval-gated Stage D check;
 this local repair does not establish universal telemetry safety.
+[Dated note, 2026-12-14: the registration is resolved in code (`lib/sentry.ts`, all
+three runtimes; ticket 12 and later work). Ticket 12 also restored grouping: exception
+type and cleaned app-relative frames are kept, and errors group by type and code
+location, so the "reduced detail/grouping" sentence above no longer holds. Still open:
+deployed envelopes.]
 
 Live-evaluation review update: synthetic sentinels sent through the real
 `@sentry/nextjs` Node pipeline (in-memory transport, `.invalid` DSN) produce no
@@ -46,6 +51,11 @@ not work with App Router handlers. The newsletter uses such a handler.
 
 Acceptance: verify actual cron monitoring and use supported explicit instrumentation
 if needed; correct the overview to distinguish configuration from observed monitoring.
+
+[Dated note, 2026-12-14: explicit Sentry Crons check-ins are implemented in
+`app/api/send-newsletter/route.ts` (`withCronCheckIn`, when `NEXT_PUBLIC_SENTRY_DSN` is
+set), and `PROJECT_OVERVIEW.md` now describes them under ticket 41. Observing a real
+monitor in Sentry is still a production check.]
 
 ## KN-DOC-003 ? Effective feed-cache behavior (addressed locally; deployment unchanged)
 

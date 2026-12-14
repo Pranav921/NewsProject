@@ -113,9 +113,11 @@ resets, rollback overlap and continued old deployments need explicit handling.
 
 ## Local setup and current verification
 
-Add the non-secret `REDIS_KEYSPACE=dev` to `.env.local`, keeping the existing URL
-and token private. The example contains this setting; `.env.local` was not edited
-by this change. Stop all old local Next processes before restarting: an old
+`npm run dev` never reads `.env.local`, blanks `REDIS_KEYSPACE` and runs with Upstash off, so
+it cannot reach the shared Redis database. To use it locally, run `npm run dev:remote`, which
+is the only mode that reads `.env.local`; add the non-secret `REDIS_KEYSPACE=dev` there (the
+URL and token stay private).
+This change did not edit `.env.local`. Stop all old local Next processes before restarting: an old
 process can still use legacy keys. Do not manually set VERCEL_ENV locally. Do not
 copy the dev override into Vercel Production or Preview settings.
 

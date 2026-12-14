@@ -35,7 +35,7 @@ Core article identity is based on `article.link`, which is treated as the canoni
 ## Local Setup
 
 1. Clone the repository
-2. Install dependencies
+2. Install dependencies. Use Node 24.12 (the version in `.nvmrc` and `package.json` `engines`).
 
 ```bash
 npm install
@@ -196,12 +196,22 @@ Setting these has no visible effect today:
 ## Common Commands
 
 ```bash
-npm run dev
+npm run dev            # isolated local dev server (never loads .env.local)
+npm run dev:remote     # next dev with .env.local: production data, deliberate use only
+npm run dev:check      # sign-up, reset and newsletter checks against the local stack
+npm run local:accounts # local test accounts (kicker-local+ addresses only)
+npm run local:newsletter # send due local newsletters to Mailpit
 npm run lint
 npx tsc --noEmit
-npm test
+npm test               # unit tests (Node test runner, mocked services, no network)
+npm run test:e2e       # public browser specs
+npm run test:e2e:all   # all browser projects; needs the local Supabase stack (npm run stack:start)
+npm run ui-evidence    # screenshots and axe counts in ui-evidence/
 npm run build
 ```
+
+Browser test coverage, the local stack and each project are described in
+[docs/readiness/E2E_COVERAGE.md](docs/readiness/E2E_COVERAGE.md).
 
 ## RSS Feed Architecture
 
@@ -419,13 +429,17 @@ Keep user-scoped queries scoped by `user_id` or the authenticated user session.
 
 ### Sentry
 
-Sentry is configured through the official Next.js SDK pattern using:
+Sentry (`@sentry/nextjs` 10.78) is configured through the official Next.js SDK pattern using:
 
 - `instrumentation.ts`
 - `instrumentation-client.ts`
 - `sentry.server.config.ts`
 - `sentry.edge.config.ts`
-- `next.config.ts`
+- `next.config.ts` (the `/monitoring` tunnel route)
+- `lib/sentry.ts`, the privacy allowlist registered in all three runtimes
+
+Cron monitoring is an explicit check-in in `app/api/send-newsletter/route.ts`, not
+automatic Vercel monitors.
 
 Required env vars for a real Sentry project:
 
@@ -441,8 +455,10 @@ Source map upload stays optional and only runs in builds on Vercel with the auth
 configured. Local and CI builds never upload, even if `.env.sentry-build-plugin` holds a token.
 
 Local builds skip the Sentry build plugin, so `next.config.ts` loads faster; Vercel builds use it.
-Setting `SENTRY_AUTH_TOKEN` or `NEXT_PUBLIC_SENTRY_DSN` (including in `.env.local`) also turns
-it on.
+The Sentry build plugin loads when `VERCEL=1`, `SENTRY_AUTH_TOKEN` or `NEXT_PUBLIC_SENTRY_DSN`
+is set (`shouldUseSentryBuildPlugin` in `next.config.ts`). Error reporting and Crons check-ins
+are enabled only by `NEXT_PUBLIC_SENTRY_DSN`, which is the variable the app reads. `SENTRY_DSN`
+is not used and does nothing.
 
 Errors group by exception type and code location. Reports carry stack frames with
 app-relative paths, never messages, request data or user details.

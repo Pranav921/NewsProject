@@ -97,12 +97,12 @@ app/
 
 components/                    All UI. Server components unless marked "use client".
 lib/                           All logic. Pure/testable modules + Supabase clients.
-tests/                         Node tests across 21 files (pure functions + route fixtures)
+tests/                         Node unit tests, one file per area (pure functions + route fixtures)
 scripts/                       Feed/Chrome validation and guarded AI smoke test
 docs/                          AI operation, development provenance, follow-up tickets
 supabase/migrations/           Two migrations: article_mode; sort_order + saved category
 public/                        Logos, favicon, OG/Twitter images
-.github/workflows/ci.yml       lint → tsc → test → build on PR and push to main
+.github/workflows/ci.yml       lint → tsc → test → build → prod audit, plus a browser job (test:e2e), on PR and push to main
 ```
 
 ---
@@ -997,8 +997,11 @@ node or edge config by runtime, exports `onRequestError`),
 and [sentry.edge.config.ts](sentry.edge.config.ts). Sampling is 10 % in production,
 100 % in development; `sendDefaultPii: false` everywhere.
 [next.config.ts](next.config.ts) wraps the config with `withSentryConfig`, enabling
-a `/monitoring` tunnel route (ad-blocker evasion), widened source-map upload, and
-Vercel cron monitors. Source-map upload and release creation run only in builds on
+a `/monitoring` tunnel route (ad-blocker evasion) and widened source-map upload.
+Cron monitoring is explicit, not automatic: `app/api/send-newsletter/route.ts` sends
+Sentry Crons check-ins (in progress, then ok or error) when `NEXT_PUBLIC_SENTRY_DSN`
+is set. `automaticVercelMonitors` is not relied on, because it does not cover App
+Router handlers. Source-map upload and release creation run only in builds on
 Vercel (`VERCEL=1`) with `SENTRY_AUTH_TOKEN` set; local and CI builds never upload,
 even though the Sentry plugin reads a local `.env.sentry-build-plugin` token by itself
 (`tests/sentry-build-config.test.mjs`). Stage C registers the shared [privacy allowlist](lib/sentry.ts) in all three
@@ -1057,7 +1060,8 @@ and `role="search"` / `role="group"` on the filter regions.
 
 ## 17. Environment Variables
 
-Copy [.env.example](.env.example) → `.env.local`.
+Copy [.env.example](.env.example) → `.env.local` for `npm run dev:remote` and local production
+builds. The default `npm run dev` never reads `.env.local` and needs no file.
 
 **Required**
 
@@ -1086,13 +1090,19 @@ Copy [.env.example](.env.example) → `.env.local`.
 
 | Var | Effect if missing |
 |---|---|
-| `NEXT_PUBLIC_SENTRY_DSN` | no error reporting |
+| `NEXT_PUBLIC_SENTRY_DSN` | no error reporting (this is the variable that enables Sentry; `SENTRY_DSN` is not used by the app) |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | no source-map upload |
 
 **Optional** — `NEXT_PUBLIC_APP_BASE_URL`, `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`,
 `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_POSTHOG_KEY`,
 `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED`, and the ten
 `NEWSLETTER_TOP_SPONSOR_*` / `NEWSLETTER_MID_SPONSOR_*` fields.
+
+**Delivery and shared-Redis controls** — `NEWSLETTER_DELIVERY_MODE` (`live`, `dry-run` or
+`capture`; unset means live only on Vercel production, dry-run elsewhere),
+`RESEND_API_BASE_URL` (loopback base URL, used only in capture mode) and
+`REDIS_KEYSPACE` (server-only; `dev` locally, never copied to Vercel). See
+[Redis keyspaces](docs/REDIS_KEYSPACES.md).
 
 **Inert `NEXT_PUBLIC_*` variables** — `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`,
 `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_POSTHOG_KEY` (no provider script is
@@ -1104,15 +1114,26 @@ loaded) and `NEXT_PUBLIC_IN_FEED_SPONSOR_ENABLED` (the card is not rendered).
 
 ```bash
 npm install
-npm run dev          # Next dev server (feeds always fetched fresh in development)
+npm run dev          # isolated local dev server at http://localhost:3000 (never loads .env.local)
+npm run dev:remote   # plain next dev with .env.local: production data, deliberate use only
+npm run dev:check    # sign-up, reset and newsletter checks against the local stack
+npm run local:accounts   # local test accounts (kicker-local+ addresses only)
+npm run local:newsletter # send due local newsletters to Mailpit
+npm run stack:start  # local Supabase/Mailpit stack (needs Docker Desktop)
 npm run lint         # ESLint 9 flat config, next/core-web-vitals + next/typescript
 npx tsc --noEmit     # type check
-npm test             # Node test runner
+npm test             # Node test runner (unit tests, mocked services)
+npm run test:e2e     # public browser specs (needs no stack)
+npm run test:e2e:all # all browser projects, including backend (needs the local Supabase stack)
+npm run ui-evidence  # screenshots and axe counts in ui-evidence/
 npm run build        # production build
 ```
 
-**Tests** — 148 tests across 21 files in [tests/](tests/), verified with `npm test`
-on November 13, 2026 using Node 24.12.0. The package script runs
+Browser coverage and the local stack are described in
+[docs/readiness/E2E_COVERAGE.md](docs/readiness/E2E_COVERAGE.md).
+
+**Tests** — the unit suite is the `tests/*.test.mjs` files in [tests/](tests/). Run it with
+`npm test`. The package script runs
 `node --experimental-strip-types --experimental-specifier-resolution=node --test --test-isolation=none tests/*.test.mjs`.
 There is no test framework or mocking-library dependency. Pure modules use explicit
 `.ts` imports (`allowImportingTsExtensions` is on); route tests also use TypeScript
@@ -1165,7 +1186,8 @@ Its cleanup removes the temporary route and generated route types. The initial d
 validation is recorded in the performance and AI pre-deployment reviews.
 
 **CI** — [.github/workflows/ci.yml](.github/workflows/ci.yml) runs lint → tsc → test
-→ build on every PR and every push to `main`, Node 24.
+→ build → production audit on every PR and every push to `main`, Node 24, plus a
+separate browser job that runs `npm run test:e2e`.
 
 **Deploy** — Vercel. Set all production env vars before the first deploy, verify the
 Resend sending domain (SPF, DKIM, DMARC), and confirm `CRON_SECRET` matches what the
@@ -1281,8 +1303,10 @@ are part of this feature.
 - [AI assistance and development provenance](docs/AI_DEVELOPMENT.md)
 - [Separate repository follow-up tickets](docs/FOLLOW_UP_ISSUES.md): Sentry sanitizer
   registration, App Router cron monitoring, effective cache documentation, and
-  newsletter duplicate-send guarantees. Security concerns were investigated for the
-  new path; deployed telemetry verification remains a production rollout requirement.
+  newsletter duplicate-send guarantees. Sentry sanitizer registration and cron
+  check-ins are now done in code (ticket 12); only verification on a deployment
+  remains open. Security concerns were investigated for the new path; deployed
+  telemetry verification remains a production rollout requirement.
 
 Deterministic tests mock model/auth/Redis boundaries. The real-component Chrome
 check is `node scripts/validate-ai-briefing-ui.mjs`; it intercepts all briefing

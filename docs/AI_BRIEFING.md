@@ -121,11 +121,13 @@ accounted for separately. Monitor provider billing in addition to application lo
 
 ## Local setup
 
-1. Keep `.env.local` private; use `.env.example` for placeholders. Configure existing
-   Supabase URL/anon key and Upstash REST URL/token. For the shared Redis database,
-   set server-only `REDIS_KEYSPACE=dev` locally and restart old local processes.
-   This isolates application keys, not credentials or resource limits. Prefer a
-   development Supabase account for account testing.
+1. Keep `.env.local` private; use `.env.example` for placeholders. Plain `npm run dev` is
+   the isolated default: it never reads `.env.local` and blanks the AI, Upstash and
+   `REDIS_KEYSPACE` variables, so the AI Briefing cannot run under it. Testing the AI
+   Briefing needs production-side values, so use `npm run dev:remote`, which reads
+   `.env.local` (keep `REDIS_KEYSPACE=dev` there, server-only, for the shared Redis
+   database) and restart old local processes first. This isolates application keys, not
+   credentials or resource limits. Prefer a development Supabase account for account testing.
 2. Set `APP_BASE_URL=http://localhost:3000` (match the browser origin exactly),
    `ANTHROPIC_API_KEY`, `AI_BRIEFING_PROVIDER=anthropic`, and
    `AI_BRIEFING_MODEL=claude-haiku-5-5`. Install dependencies with `npm ci`.
@@ -133,7 +135,8 @@ accounted for separately. Monitor provider billing in addition to application lo
    Remove the old provider/key settings from your private local environment yourself;
    the migration does not read, print, or modify private credentials.
 3. Leave `AI_BRIEFING_ENABLED=false` until paid testing is approved. After approval,
-   set it to `true`, restart `npm run dev`, sign in, and click **View AI Briefing**.
+   set it to `true` in `.env.local` and run `npm run dev:remote` (plain `npm run dev`
+   blanks this flag), restart it, sign in, and click **View AI Briefing**.
    This may incur a paid API call on a cache miss.
 4. Production additionally requires `AI_BRIEFING_PRODUCTION_VERIFIED=true` after
    explicit rollout approval and the security/configuration review below. Do not
@@ -211,10 +214,11 @@ fallback, streaming, personalization, or automated model judge in this milestone
 
 Before production approval: verify provider model/schema compatibility and budget,
 exercise real Redis concurrency/rollover, review browser behavior, confirm origin
-and proxy IP handling, and inspect telemetry for leakage. Existing Sentry
-sanitization is not wired up; the new route contains/sanitizes its errors and sends
-no account data to the provider, but that does not replace reviewing actual deployed
-telemetry. See the separate [follow-up tickets](FOLLOW_UP_ISSUES.md).
+and proxy IP handling, and inspect telemetry for leakage. The `lib/sentry.ts`
+allowlist is registered in the server, edge and browser runtimes (corrected 2026-12-14
+under ticket 41; the earlier "not wired up" finding was resolved by ticket 12 and later
+work). The route contains/sanitizes its errors and sends no account data to the
+provider, but that does not replace reviewing actual deployed telemetry. See the separate [follow-up tickets](FOLLOW_UP_ISSUES.md).
 
 Official Anthropic references, checked November 13, 2026:
 

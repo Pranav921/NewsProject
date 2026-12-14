@@ -66,7 +66,7 @@ Names only. Check them in the Vercel dashboard; never paste values into chat or 
 | `RESEND_API_KEY`, `NEWSLETTER_MAILING_ADDRESS` | Set |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Set; the service role key only on the server |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `REDIS_KEYSPACE` | Set; sign-in and sign-up rate limits depend on Upstash |
-| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set; the auth token only at build time |
+| `NEXT_PUBLIC_SENTRY_DSN` (the variable that enables reporting; `SENTRY_DSN` is unused), `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Set; the auth token only at build time |
 | `AI_*`, `ANTHROPIC_API_KEY` | Unchanged by this branch; AI features stay off unless deliberately enabled |
 | Sponsor and analytics `NEXT_PUBLIC_*` | Unchanged |
 
