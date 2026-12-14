@@ -3,10 +3,5 @@
   "commands": {
     "e2e": "npm run test:e2e:all",
     "e2e_targeted": "npm run test:e2e:all -- {specs}"
-  },
-  "limits": {
-    "check_timeouts": {
-      "e2e": 3600
-    }
   }
 }
