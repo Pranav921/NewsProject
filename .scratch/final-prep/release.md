@@ -1,6 +1,6 @@
 # Release gate: Kicker News final optimization and production preparation
 
-**What to build:** Nothing new. This is the feature-level review of round 2 on branch `readiness/product-hardening`: tickets 26–44 (ticket 29 was split into 29, 41 and 42 on 2026-12-14; 40, 43 and 44 are follow-ups from the reviews). They came on top of tickets 01–25, which the first release gate reviewed against `origin/main` and passed at 5f3f71f (run 20261213-085624). This gate reviews every change since 5f3f71f, which is all of round 2. Its checks and the full browser suite run on the whole branch. This gate checks the owner's second brief as a whole:
+**What to build:** Nothing new. This is the feature-level review of round 2 on branch `readiness/product-hardening`: tickets 26–45 (ticket 29 was split into 29, 41 and 42 on 2026-12-14; 40, 43, 44 and 45 are follow-ups from the reviews). They came on top of tickets 01–25, which the first release gate reviewed against `origin/main` and passed at 5f3f71f (run 20261213-085624). This gate reviews every change since 5f3f71f, which is all of round 2. Its checks and the full browser suite run on the whole branch. This gate checks the owner's second brief as a whole:
 
 - safe local development;
 - newsletter correctness under unclear outcomes;
