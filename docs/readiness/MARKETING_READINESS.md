@@ -33,8 +33,8 @@ confirmations may never arrive.
 - Path to a subscriber: `/newsletter`, then "Create a free account" (which leaves the page), then
   email and password, then the confirmation email. The link lands on `/?auth=confirmed`, not on
   `/newsletter`, so the visitor must find Newsletter again and click Join. That is about seven
-  actions and an inbox round trip. `app/auth/confirm/route.ts` already supports a `next`
-  destination, but signup does not pass one (`app/api/auth/signup/route.ts`).
+  actions and an inbox round trip. `app/auth/confirm/page.tsx` and `app/auth/confirm/verify/route.ts`
+  carry a `next` destination through the confirm form (checked by `safeNextPath`), but signup does not pass one (`app/api/auth/signup/route.ts` sets `emailRedirectTo: authConfirmUrl()` without one).
 - The `/newsletter` copy reads like product notes. It gives no send time (the cron runs daily at
   13:00 UTC), no sample issue and no social proof.
 - On phones the benefits panel is hidden and the header has no "Create account". The sign-in
