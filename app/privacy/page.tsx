@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         You can unsubscribe from newsletters at any time using the unsubscribe
         link included in newsletter emails. To have your account and newsletter
         data deleted, or to ask a privacy question, email{" "}
-        <a className="font-medium text-[var(--accent)] hover:text-[var(--navy)]" href="mailto:latest@kicker.news">
+        <a className="font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--navy)]" href="mailto:latest@kicker.news">
           latest@kicker.news
         </a>{" "}
         from the address the data belongs to.

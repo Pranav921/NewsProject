@@ -1,4 +1,5 @@
 import { PublicPageShell } from "@/components/PublicPageShell";
+import { SingleUseSubmitButton } from "@/components/SingleUseSubmitButton";
 import { LINK_EXPIRED_PATH, readConfirmLink, safeNextPath } from "@/lib/auth-redirect";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -59,12 +60,12 @@ export default async function ConfirmPage({ searchParams }: ConfirmPageProps) {
     <PublicPageShell badge="Account" title={heading} description={description}>
       {/* A plain form, so it works before and without JavaScript, and never submits itself. */}
       <form className="max-w-md" method="post" action={`/auth/confirm/verify?${query}`}>
-        <button
-          className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-          type="submit"
+        <SingleUseSubmitButton
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+          pendingLabel="Please wait..."
         >
           {button}
-        </button>
+        </SingleUseSubmitButton>
       </form>
     </PublicPageShell>
   );

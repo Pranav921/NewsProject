@@ -35,6 +35,34 @@ for (const { name, use } of VIEWPORTS) {
       expect(requests.length).toBe(before);
     });
 
+    test("cards already on screen are left alone and only the new ones enter", async ({ page }) => {
+      await openWithPendingStories(page);
+      const cards = page.locator("article").filter({ visible: true });
+      await cards.evaluateAll((elements) => {
+        const changed: (string | null)[] = [];
+        const note = (records: MutationRecord[]) => changed.push(...records.map((record) => record.attributeName));
+        const observer = new MutationObserver(note);
+        for (const element of elements) observer.observe(element, { attributes: true });
+        Object.assign(window, {
+          cardChanges: () => {
+            note(observer.takeRecords());
+            return { changed, kept: elements.filter((element) => element.isConnected).length };
+          },
+        });
+      });
+
+      await showPendingStories(page);
+
+      await expect(page.locator("[data-new-story]").filter({ visible: true })).toHaveCount(NEW_STORIES.length);
+      for (const { title } of NEW_STORIES) {
+        await expect(cards.filter({ hasText: title })).toHaveClass(/(^| )fade-up( |$)/);
+      }
+      const { changed, kept } = await page.evaluate(() =>
+        (window as unknown as { cardChanges: () => { changed: string[]; kept: number } }).cardChanges());
+      expect(kept).toBeGreaterThan(20);
+      expect(changed).not.toContain("class");
+    });
+
     test("a quietly merged recovered feed keeps the loaded cards", async ({ page }) => {
       const recovered = { ...NEW_STORIES[0], title: "Recovered feed files a late report", source: "Recovered Gazette" };
       await page.route((url) => url.pathname === "/api/news", (route) => route.fulfill({

@@ -1,8 +1,8 @@
 "use client";
 
 import { LeadStoryCard } from "@/components/LeadStoryCard";
-import { NewsCard, StoryCardBody } from "@/components/NewsCard";
-import { getLeadArticle, isBreakingStory } from "@/lib/news-presentation";
+import { NewsCard } from "@/components/NewsCard";
+import { getLeadArticle } from "@/lib/news-presentation";
 import { normalizeArticleLink } from "@/lib/news-updates";
 import { countLabel } from "@/lib/plural";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
@@ -74,7 +74,15 @@ function StoryList({
     const sameFilter = page.filterKey === filterKey;
     const onlyAdded = sameFilter && page.articles.every((article) => links.has(article.link));
     const arrived = sameFilter ? [...links].filter((link) => !previousLinks.has(link)) : [];
-    setPage({ articles, filterKey, limit: onlyAdded ? page.limit : 30, entering: new Set(arrived) });
+    const limit = onlyAdded ? page.limit : 30;
+    // A card that stays mounted keeps its `animate`, so its memoised render is
+    // skipped. One that remounts (pushed off, or to or from lead) does not replay.
+    const previousLead = getLeadArticle(page.articles)?.link;
+    const staying = sameFilter
+      ? orderedArticles.slice(0, limit).map((article) => article.link).filter((link) =>
+          page.entering.has(link) && (link === previousLead) === (link === leadArticle?.link))
+      : [];
+    setPage({ articles, filterKey, limit, entering: new Set([...staying, ...arrived]) });
   }
   const newArticleLinkSet = new Set(newArticleLinks);
   const savedArticleLinkSet = new Set(savedArticleLinks);
@@ -121,9 +129,7 @@ function StoryList({
             {...storyProps(leadArticle)}
             key={normalizeArticleLink(leadArticle.link)}
             animate={page.entering.has(leadArticle.link)}
-            phoneCard={isBreakingStory(leadArticle) ? undefined : (
-              <StoryCardBody {...storyProps(leadArticle)} viewMode={viewMode} />
-            )}
+            viewMode={viewMode}
           />
         ) : null}
 

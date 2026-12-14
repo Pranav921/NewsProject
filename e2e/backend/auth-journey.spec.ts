@@ -17,6 +17,32 @@ async function emailedLink(address: string, type: "signup" | "recovery") {
   return link;
 }
 
+test("the email-link button is sent once, and works again on a restored page", async ({ page }) => {
+  test.setTimeout(120_000);
+  let posts = 0;
+  // 204 leaves the reader on the page, as a slow response would.
+  await page.route("**/auth/confirm/verify**", (route) => {
+    posts++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/auth/confirm?token_hash=unused&type=email");
+  await page.waitForLoadState("networkidle");
+  const button = page.locator('main button[type="submit"]');
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute("aria-busy", "true");
+  await expect(button).toHaveText("Please wait...");
+  await page.keyboard.press("Enter");
+  await button.click({ force: true });
+  expect(posts).toBe(1);
+
+  // What the browser fires when Back restores the page from its cache.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveText("Confirm your email");
+});
+
 test("a reader signs up, confirms, resets the password and signs back in", async ({ page }) => {
   // The dev server compiles each route on first use.
   test.setTimeout(300_000);
@@ -52,8 +78,19 @@ test("a reader signs up, confirms, resets the password and signs back in", async
       expect(scanned.headers()["set-cookie"]).toBeUndefined();
     }
     await page.goto(confirmation);
-    await visibleButton("Confirm your email").click();
+    // A click before hydration would not be guarded.
+    await page.waitForLoadState("networkidle");
+    // Held for a moment, so the second click lands while the first POST is in flight.
+    await page.route("**/auth/confirm/verify**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await route.fallback();
+    });
+    const confirmPosts = () =>
+      requestedUrls.filter((url) => new URL(url).pathname === "/auth/confirm/verify").length;
+    await visibleButton("Confirm your email").dblclick();
     await expect(page.getByRole("status").filter({ hasText: "Email confirmed" })).toBeVisible({ timeout: 30_000 });
+    expect(confirmPosts()).toBe(1);
+    await page.unroute("**/auth/confirm/verify**");
     await expect(accountLink).toBeVisible();
     await page.goto("/account");
     await expect(page.getByRole("link", { name: "contact support" })).toHaveAttribute(

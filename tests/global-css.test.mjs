@@ -37,6 +37,22 @@ test("globals.css has no unlayered typography rule on form controls (KN-UI-005)"
   assert.deepEqual(offenders.map((rule) => rule.selector), []);
 });
 
+const unlayeredLinkRules = (css) => topLevelRules(css).filter((rule) => /(^|[\s,>+~(}])a(?![\w-])/.test(rule.selector)
+  && /(^|;|\s)(color|text-decoration(-[a-z]+)?)\s*:/.test(rule.body));
+
+test("globals.css has no unlayered colour or decoration rule on links", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.deepEqual(unlayeredLinkRules(css).map((rule) => rule.selector), []);
+});
+
+test("the link rule check rejects an unlayered reset and accepts a layered one", () => {
+  assert.equal(unlayeredLinkRules("a {\n  color: inherit;\n  text-decoration: none;\n}").length, 1);
+  assert.equal(unlayeredLinkRules("p, a:hover { text-decoration-line: none; }").length, 1);
+  assert.equal(unlayeredLinkRules("@media (min-width: 1px) { nav a { color: red; } }").length, 1);
+  assert.equal(unlayeredLinkRules("@layer base { a { color: inherit; } }").length, 0);
+  assert.equal(unlayeredLinkRules(".a, [data-a], abbr { color: red; } a { background-color: red; }").length, 0);
+});
+
 test("the KN-UI-005 parser rejects the original defect and accepts the same rule inside @layer base", () => {
   const defect = "body { color: red; }\nbutton,\ninput,\nselect,\ntextarea {\n  font: inherit;\n}";
   const flagged = topLevelRules(defect).filter((rule) => /button/.test(rule.selector) && /font\s*:/.test(rule.body));

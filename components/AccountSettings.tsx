@@ -411,7 +411,7 @@ export function AccountSettings({
             onChange={(event) => setAlertKeywordInput(event.target.value)}
           />
           <button
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-4.5 py-2.5 text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-slate-900 px-4.5 py-2.5 text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
             type="submit"
             disabled={isSavingAlert}
           >
@@ -695,10 +695,10 @@ export function AccountSettings({
         <p className="mt-2 text-sm leading-6 text-[var(--text-sub)]">
           To delete your account or export your data,{" "}
           <a
-            className="hit-target inline-block underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="hit-target inline-block font-medium text-[var(--accent)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             href="mailto:latest@kicker.news?subject=Account%20deletion%20or%20data%20export%20request"
           >
-            <span className="font-medium text-[var(--accent)]">contact support</span>
+            contact support
           </a>
           .
         </p>

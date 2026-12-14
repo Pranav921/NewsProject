@@ -375,6 +375,7 @@ const CAPTURES: Capture[] = [
     { state: "advertise-mobile", path: "/advertise", width: 390, height: 844 },
     { state: "advertise-desktop", path: "/advertise", width: 1440, height: 900 },
     { state: "contact-desktop", path: "/contact", width: 1440, height: 900 },
+    { state: "contact-mobile", path: "/contact", width: 390, height: 844 },
   ].map(({ path, ...size }) => ({
     ...size,
     label: `${path} page, ${size.width}px`,
@@ -386,6 +387,60 @@ const CAPTURES: Capture[] = [
       await page.waitForLoadState("networkidle");
     },
   })),
+  {
+    state: "confirm-pending-mobile",
+    label: "Emailed link right after the button is pressed, phone",
+    width: 390,
+    height: 844,
+    journey: "auth",
+    action: "Tap Confirm your email; the verify request is stubbed to leave the page waiting",
+    open: async (page) => {
+      await openEmailLink(page, "signup", "Confirm your email");
+      await page.waitForLoadState("networkidle");
+      // 204 keeps the page as the reader sees it while the response is on its way.
+      await page.route("**/auth/confirm/verify**", (route) => route.fulfill({ status: 204 }));
+      const button = page.locator('main button[type="submit"]');
+      await button.click();
+      await expect(button).toBeDisabled();
+      return { buttonLabel: await button.textContent(), ariaBusy: await button.getAttribute("aria-busy") };
+    },
+  },
+  ...[
+    { state: "account-mobile", width: 390, height: 844 },
+    { state: "account-desktop", width: 1440, height: 900 },
+  ].map((size) => ({
+    ...size,
+    label: `Signed-in account page, ${size.width}px`,
+    journey: "account",
+    action: "Open /account",
+    signedIn: true,
+    open: async (page: Page) => {
+      await page.goto("/account");
+      await page.waitForLoadState("networkidle");
+      const support = page.getByRole("link", { name: "contact support" });
+      await expect(support).toBeVisible();
+      // The "Saved alerts" button: one line is the 44px minimum height.
+      const addKeyword = page.locator("#alerts").getByRole("button", { name: "Add keyword" });
+      return {
+        addKeywordHeight: (await addKeyword.boundingBox())!.height,
+        supportLinkDecoration: await support.evaluate((element) => getComputedStyle(element).textDecorationLine),
+        pageOverflow: await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      };
+    },
+  })),
+  {
+    state: "pill-clicked-mobile",
+    label: "After using the pill, phone",
+    width: 390,
+    height: 844,
+    journey: "new-updates",
+    action: "Tap the 3 new updates pill",
+    fullPage: false,
+    open: async (page) => {
+      await openWithPendingStories(page);
+      await showPendingStories(page);
+    },
+  },
 ];
 
 // Opening the link verifies nothing, so a made-up token shows the real page.

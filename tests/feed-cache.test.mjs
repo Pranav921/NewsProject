@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { createFeedCache } from "../lib/feed-cache.ts";
+import { createFeedCache, isConnectionError, isDeadSocketError } from "../lib/feed-cache.ts";
 import { freshConnectionOptions } from "../lib/rss.ts";
 
 const HOUR = 3600000;
@@ -74,6 +74,31 @@ test("a connection reset is retried once on a fresh connection before it counts 
   const alwaysClosed = async () => { calls++; throw networkError("UND_ERR_SOCKET"); };
   assert.equal((await cache.read("closed", alwaysClosed)).failed, true);
   assert.equal(calls, 2, "only one retry");
+});
+
+test("only a reset or closed socket is retried", async () => {
+  for (const code of ["ECONNRESET", "ECONNABORTED", "EPIPE", "UND_ERR_SOCKET", "UND_ERR_CLOSED"]) {
+    assert.equal(isDeadSocketError(networkError(code)), true, code);
+  }
+  const timeouts = ["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"];
+  const unreachable = ["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH"];
+  for (const code of [...timeouts, ...unreachable]) {
+    assert.equal(isDeadSocketError(networkError(code)), false, code);
+    assert.equal(isConnectionError(networkError(code)), true, `${code} is still labelled "network"`);
+  }
+  for (const name of ["AbortError", "TimeoutError"]) {
+    assert.equal(isDeadSocketError(new DOMException("stopped", name)), false, name);
+  }
+});
+
+test("a timed-out or refused feed is attempted once", async () => {
+  const { cache } = setup();
+  const errors = [new DOMException("timed out", "TimeoutError"), networkError("UND_ERR_CONNECT_TIMEOUT"), networkError("ECONNREFUSED")];
+  for (const [index, error] of errors.entries()) {
+    let calls = 0;
+    assert.equal((await cache.read(`slow-${index}`, async () => { calls++; throw error; })).failed, true);
+    assert.equal(calls, 1, error.message);
+  }
 });
 
 test("DNS, TLS and HTTP status failures are not retried", async () => {

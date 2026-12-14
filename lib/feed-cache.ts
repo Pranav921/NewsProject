@@ -13,12 +13,21 @@ const WAIT_BUDGET_MS = 5000;
 // An attempt that ran this far past its own timeout was paused with the instance.
 export const isInterrupted = (durationMs: number) => durationMs > FEED_TIMEOUT_MS + 5000;
 
+function errorCode(error: unknown): string {
+  const failure = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  return String(failure?.cause?.code ?? failure?.code ?? "");
+}
+
 // Socket closed or reset and other network causes. DNS, TLS and HTTP status
 // failures do not match.
 export function isConnectionError(error: unknown): boolean {
-  const failure = error as { code?: unknown; cause?: { code?: unknown } } | null;
-  const code = String(failure?.cause?.code ?? failure?.code ?? "");
-  return /^(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE)$|^UND_ERR/.test(code);
+  return /^(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE)$|^UND_ERR/.test(errorCode(error));
+}
+
+// A reset or closed socket, as when a pooled one died while the instance was
+// idle. Retrying a timeout or a refusal would only double the reader's wait.
+export function isDeadSocketError(error: unknown): boolean {
+  return /^(ECONNRESET|ECONNABORTED|EPIPE|UND_ERR_SOCKET|UND_ERR_CLOSED)$/.test(errorCode(error));
 }
 
 // Per-feed last-good values prevent one failed publisher from removing its
@@ -48,7 +57,7 @@ export function createFeedCache<T>(now: () => number = Date.now) {
           let startedAt = now();
           try {
             const items = await load().catch((error: unknown) => {
-              if (!isConnectionError(error)) throw error;
+              if (!isDeadSocketError(error)) throw error;
               startedAt = now();
               return load(true);
             });

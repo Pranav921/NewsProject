@@ -60,10 +60,9 @@ body {
   font-family: var(--font-sans);
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+/* No link reset here: Tailwind's preflight already makes links inherit colour and
+   decoration inside @layer base. An unlayered copy beats every layered utility,
+   hiding text-* and underline classes on links (tests/global-css.test.mjs). */
 
 ::selection {
   background: color-mix(in srgb, var(--accent) 18%, white);

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoryCardBody } from "@/components/NewsCard";
 import { ShareArticleButton } from "@/components/ShareArticleButton";
 import { SubscriptionRequiredBadge } from "@/components/SubscriptionRequiredBadge";
 import { trackEvent } from "@/lib/analytics";
@@ -14,7 +15,7 @@ import {
 } from "@/lib/news-presentation";
 import type { SmartAlertImportance } from "@/lib/smart-alerts";
 import type { NewsItem } from "@/lib/types";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useState } from "react";
 
 type LeadStoryCardProps = {
   alertImportance?: SmartAlertImportance | null;
@@ -25,8 +26,8 @@ type LeadStoryCardProps = {
   onToggleSaved?: (article: NewsItem) => void;
   saveButtonLabel?: string;
   animate?: boolean;
-  /** Shown below md instead of the lead design, for a lead that is not breaking. */
-  phoneCard?: ReactNode;
+  /** For the story card shown below md by a lead that is not breaking. */
+  viewMode?: "standard" | "compact";
 };
 
 const EMPTY_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -82,9 +83,22 @@ export const LeadStoryCard = memo(function LeadStoryCard({
   onToggleSaved,
   saveButtonLabel = "Save",
   animate = true,
-  phoneCard,
+  viewMode,
 }: LeadStoryCardProps) {
   const isBreaking = isBreakingStory(article);
+  // Built here: an element passed as a prop would re-render this memoised card every time.
+  const phoneCard = isBreaking ? null : (
+    <StoryCardBody
+      alertImportance={alertImportance}
+      article={article}
+      isNew={isNew}
+      isSaved={isSaved}
+      onAlertAction={onAlertAction}
+      onToggleSaved={onToggleSaved}
+      saveButtonLabel={saveButtonLabel}
+      viewMode={viewMode}
+    />
+  );
   const isImportantAlert = alertImportance === "important";
   const isNormalAlert = alertImportance === "normal";
   const metadataTone =

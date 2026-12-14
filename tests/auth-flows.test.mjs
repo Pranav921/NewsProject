@@ -75,6 +75,7 @@ async function renderPage(query) {
   const imports = {
     "react/jsx-runtime": { jsx: element, jsxs: element },
     "@/components/PublicPageShell": { PublicPageShell: "shell" },
+    "@/components/SingleUseSubmitButton": { SingleUseSubmitButton: "single-use-submit" },
     "@/lib/auth-redirect": redirects,
     "next/navigation": { redirect: path => { throw new Error(`redirect ${path}`); } },
   };
@@ -85,15 +86,15 @@ async function renderPage(query) {
   } });
   const shell = await exports.default({ searchParams: Promise.resolve(Object.fromEntries(new URLSearchParams(query))) });
   const form = shell.props.children;
-  return { metadata: exports.metadata, form: form.props, button: form.props.children.props };
+  return { metadata: exports.metadata, form: form.props, button: form.props.children };
 }
 
 test("confirm: opening any link verifies nothing and shows one button", async () => {
   for (const [query, label] of LINKS) {
     assert.equal(openLink(query), "page", query);
     const { form, button, metadata } = await renderPage(query);
-    assert.equal(button.children, label, query);
-    assert.equal(button.type, "submit");
+    assert.equal(button.type, "single-use-submit");
+    assert.equal(button.props.children, label, query);
     assert.equal(form.method, "post");
     assert.equal(form.action, `/auth/confirm/verify${query}&next=%2F`);
     assert.equal(metadata.robots.index, false);
