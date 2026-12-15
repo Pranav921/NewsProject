@@ -47,6 +47,51 @@ checks pass) also found the following:
 - A `profiles` table and an `auth.users` trigger, `on_auth_user_created` →
   `public.handle_new_user()`, exist. They matter only for the deferred deletion procedure.
 
+## Outcome (2026-12-14 to 2026-12-15)
+
+Deployed with PR #8 (merge `6a32fab`, 21:01 UTC). Verified on production with a disposable
+plus-address account (`+kickertest`) through an automated browser; the owner's own account was
+not used:
+- sign-up and the confirmation email;
+- saving a story;
+- one gated test send (sent to the test address only; every other subscriber was skipped),
+  delivered to the inbox with SPF, DKIM and DMARC passing;
+- layout at desktop and phone widths;
+- all 41 tracked links, with the clicks and opens recorded;
+- unsubscribe by link, by the confirm button and by one-click POST;
+- password reset, including that the old password stops working.
+
+`TEST_NEWSLETTER_EMAIL` was removed and production redeployed at about 00:17 UTC. Health then
+showed `testGateActive: false`.
+
+Found and fixed in Supabase → Authentication on 2026-12-15. Both problems predate this branch:
+- **Site URL** was `http://localhost:3000` and **Redirect URLs** was empty, so every confirmation
+  link landed on localhost. They are now `https://www.kicker.news` and `https://www.kicker.news/**`.
+- **Confirm signup** template: the link is now the `token_hash` form listed under step 6.
+
+### Prerequisite before any marketing: move auth emails to Resend SMTP (not done yet)
+
+Supabase sends at most **2 auth emails per hour for the whole project**: sign-up confirmations,
+password resets and email changes combined. Supabase marks this service as not for production.
+Once more than 2 people an hour sign up or reset a password, the extra emails are not sent. Fix
+this before any marketing push. This was confirmed on 2026-12-15: a third sign-up within the hour
+was refused (HTTP 429), and the reader saw "Too many attempts. Wait a minute and try again."
+
+To move auth email to the existing Resend account (about 5 minutes, owner only, because it needs
+a key):
+1. Resend → API Keys → Create: name it `supabase-auth-smtp`, permission **Sending access**,
+   domain `kicker.news`. A separate key can be revoked without touching the newsletter's key.
+2. Supabase → Authentication → Emails → **SMTP Settings** → enable custom SMTP:
+   - sender `no-reply@kicker.news`, sender name `Kicker News`;
+   - host `smtp.resend.com`, port `465`;
+   - username `resend`, password the new API key.
+
+   Save.
+3. Supabase → Authentication → **Rate Limits** → "Rate limit for sending emails": raise it from 2
+   (for example to 30 per hour). It can only be changed once custom SMTP is on.
+4. Check: request a password reset for a test address. The email should come from
+   `no-reply@kicker.news` and appear under Resend → Emails.
+
 ## Newsletter safety
 
 `TEST_NEWSLETTER_EMAIL` (Production only) is set **before** the merge. The send route then keeps
@@ -103,6 +148,7 @@ Template links for step 6 (change only the link):
    **Instant Rollback**. Later pushes to `main` no longer go live automatically until that
    deployment is promoted again.
 3. Supabase → Emails: paste back the saved link lines. The old app has no `/auth/confirm` page.
+   Keep the corrected Site URL: the old app also sends confirmations to the Site URL.
 4. Re-enable cron jobs once Claude has confirmed the state.
 
 Leave the database as it is. The code on `24df74d` also reads and writes the two new columns.
