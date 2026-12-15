@@ -68,6 +68,17 @@ Found and fixed in Supabase → Authentication on 2026-12-15. Both problems pred
 - **Site URL** was `http://localhost:3000` and **Redirect URLs** was empty, so every confirmation
   link landed on localhost. They are now `https://www.kicker.news` and `https://www.kicker.news/**`.
 - **Confirm signup** template: the link is now the `token_hash` form listed under step 6.
+  Retested at 00:33 UTC with a second disposable account, `+kickertest2`. Its emailed link
+  confirmed the account and signed it in from a browser that had none of the sign-up's cookies.
+
+Cleanup at 00:35 UTC deleted both test accounts and every record linked to their account IDs, and
+nothing else:
+- all test counts went to 0, and the owner's account was kept;
+- every other count (accounts, subscriptions, send logs, sent articles, opens, clicks, saved
+  articles and profiles) was the same before and after.
+
+Health afterwards showed `testGateActive: false`, with `lastSuccessfulSendAt` back at the
+2026-12-14 13:04 UTC send. The first scheduled send under the new code is 2026-12-15 at 13:00 UTC.
 
 ### Prerequisite before any marketing: move auth emails to Resend SMTP (not done yet)
 
